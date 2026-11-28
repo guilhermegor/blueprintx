@@ -153,10 +153,11 @@ jobs:
           STR_HEAD: ${{ needs.review-gate-runner.outputs.head_sha }}
           GATE_OUTCOME: ${{ needs.review-gate-runner.outputs.gate_outcome }}
           HEAD_STABLE: ${{ needs.review-gate-runner.outputs.head_stable }}
+          JOB_RESULT: ${{ needs.review-gate-runner.result }}
         run: |
           set -euo pipefail
           str_conclusion=failure
-          if [ "$GATE_OUTCOME" = success ] && [ "$HEAD_STABLE" = true ]; then str_conclusion=success; fi
+          if [ "$GATE_OUTCOME" = success ] && [ "$HEAD_STABLE" = true ] && [ "$JOB_RESULT" = success ]; then str_conclusion=success; fi
           gh api -X POST "repos/${GITHUB_REPOSITORY}/check-runs" \
             -f name="Review threads answered" -f head_sha="$STR_HEAD" \
             -f details_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \

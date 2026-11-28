@@ -59,7 +59,7 @@ runs_are_serialized_per_pr() {
 }
 gate_job_holds_no_app_token() { ! awk '/^  publish-app-check:/{f=1} !f' "$1" | grep -qE 'create-github-app-token|REVIEW_APP_'; }
 only_a_passing_gate_publishes_success() {
-	grep -qF 'if [ "$GATE_OUTCOME" = success ] && [ "$HEAD_STABLE" = true ]; then str_conclusion=success; fi' "$1" &&
+	grep -qF 'if [ "$GATE_OUTCOME" = success ] && [ "$HEAD_STABLE" = true ] && [ "$JOB_RESULT" = success ]; then str_conclusion=success; fi' "$1" &&
 		! grep -qF 'cancelled) str_conclusion' "$1"
 }
 head_resolved_before_the_guard() {
@@ -77,6 +77,11 @@ publish_job_runs_no_pr_code() {
 client_id_accepts_a_variable() {
 	wf "$1" "'vars.REVIEW_APP_CLIENT_ID' in d['jobs']['publish-app-check']['env']['REVIEW_APP_CONFIGURED']" &&
 		wf "$1" "$(app_step)['with']['client-id'] == '\${{ vars.REVIEW_APP_CLIENT_ID || secrets.REVIEW_APP_CLIENT_ID }}'"
+}
+publish_follows_the_job_result() {
+	local str_step="[s for s in d['jobs']['publish-app-check']['steps'] if s.get('name') == 'Publish the check run from the review-gate App'][0]"
+	wf "$1" "$str_step['env']['JOB_RESULT'] == '\${{ needs.review-gate-runner.result }}'" &&
+		wf "$1" "'\"\$JOB_RESULT\" = success' in $str_step['run']"
 }
 publish_uses_app_token() { grep -qF 'GH_TOKEN: ${{ steps.app.outputs.token }}' "$1"; }
 
@@ -105,6 +110,7 @@ publish_job_fails_on_empty_head() {
 check "the publish job fails loud when no head SHA came from the gate job" each_workflow publish_job_fails_on_empty_head
 check "the publish job checks out and runs no PR code" each_workflow publish_job_runs_no_pr_code
 check "the App client id may come from vars (it is not a secret)" each_workflow client_id_accepts_a_variable
+check "the App conclusion follows the gate job result, not the gate step alone" each_workflow publish_follows_the_job_result
 check "check publishing uses the App token" each_workflow publish_uses_app_token
 
 dry() { env -u REVIEW_APP_INTEGRATION_ID "$@" bash "$RULES" dry_run; }
