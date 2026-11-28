@@ -22,7 +22,7 @@ check() {
 }
 
 wf() {
-	python3 -c 'import sys,yaml
+	python3 -I -c 'import sys,yaml
 def one(items):
     assert len(items) == 1, f"{len(items)} steps match"
     return items[0]
@@ -62,7 +62,8 @@ reordered_workflow_still_probes_true() {
 	mint_is_gated "$str_copy" && mint_is_sha_pinned "$str_copy" && mint_scopes_are_minimal "$str_copy" &&
 		gate_keeps_github_token "$str_copy" && publish_is_gated "$str_copy" && publish_needs_mint "$str_copy" &&
 		publish_uses_resolved_head "$str_copy" && gate_job_holds_no_app_token "$str_copy" &&
-		publish_job_runs_no_pr_code "$str_copy" && publish_runs_after_a_failed_gate_job "$str_copy"
+		publish_job_runs_no_pr_code "$str_copy" && publish_runs_after_a_failed_gate_job "$str_copy" &&
+		client_id_accepts_a_variable "$str_copy" && publish_follows_the_job_result "$str_copy"
 	int_rc=$?
 	rm -f "$str_copy"
 	return "$int_rc"
@@ -104,7 +105,7 @@ client_id_accepts_a_variable() {
 		wf "$1" "$(app_step)['with']['client-id'] == '\${{ vars.REVIEW_APP_CLIENT_ID || secrets.REVIEW_APP_CLIENT_ID }}'"
 }
 publish_follows_the_job_result() {
-	local str_step="[s for s in d['jobs']['publish-app-check']['steps'] if s.get('name') == 'Publish the check run from the review-gate App'][0]"
+	local str_step="one([s for s in d['jobs']['publish-app-check']['steps'] if s.get('name') == 'Publish the check run from the review-gate App'])"
 	wf "$1" "${str_step}['env']['JOB_RESULT'] == '\${{ needs.review-gate-runner.result }}'" &&
 		wf "$1" "'\"\$JOB_RESULT\" = success' in ${str_step}['run']"
 }
@@ -174,9 +175,12 @@ warns_when_pinned() {
 
 STR_PUT_DIR=""
 INT_APPLY_RC=0
+trap '[ -z "$STR_PUT_DIR" ] || rm -rf "$STR_PUT_DIR"' EXIT
 
 apply_with_live_ruleset() {
 	local str_live="$1" str_env_id="$2" str_get_fails="$3" str_repo
+	local -a list_env=(REVIEW_APP_INTEGRATION_ID="$str_env_id")
+	[ "$str_env_id" != UNSET ] || list_env=(-u REVIEW_APP_INTEGRATION_ID)
 	[ -z "$STR_PUT_DIR" ] || rm -rf "$STR_PUT_DIR"
 	STR_PUT_DIR="$(mktemp -d)"
 	str_repo="$(mktemp -d)"
@@ -188,18 +192,31 @@ case "$*" in
 "auth status") exit 0 ;;
 *"-X PUT"*) cat >"$(dirname "$0")/put.json" ;;
 *"rulesets?per_page"*) echo "7 active" ;;
-*"rulesets/7"*) [ "$STUB_GET_FAILS" = 1 ] && exit 1; echo "$STUB_LIVE" ;;
+*"rulesets/7"*)
+	[ "$STUB_GET_FAILS" = 1 ] && exit 1
+	str_pin=""
+	[ -z "$STUB_LIVE" ] || str_pin=",\"integration_id\":$STUB_LIVE"
+	str_filter=""
+	while [ $# -gt 0 ]; do
+		[ "$1" != --jq ] || str_filter="$2"
+		shift
+	done
+	printf '{"id":7,"name":"pr-quality-gate","rules":[{"type":"pull_request","parameters":{}},{"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":false,"required_status_checks":[{"context":"CodeQL","integration_id":57789},{"context":"Review threads answered"%s}]}}]}' "$str_pin" |
+		jq -r "$str_filter"
+	;;
 esac
 STUB
 	chmod +x "$STR_PUT_DIR/gh"
 	git -C "$str_repo" init -q
 	git -C "$str_repo" remote add origin https://github.com/o/r.git
-	(cd "$str_repo" && env REVIEW_APP_INTEGRATION_ID="$str_env_id" \
+	(cd "$str_repo" && env "${list_env[@]}" \
 		STUB_LIVE="$str_live" STUB_GET_FAILS="$str_get_fails" PATH="$STR_PUT_DIR:$PATH" \
-		timeout 30 bash "$STR_PUT_DIR/enable_repo_rules.sh" >/dev/null 2>&1 </dev/null)
+		timeout 30 bash "$STR_PUT_DIR/enable_repo_rules.sh" >"$STR_PUT_DIR/out.log" 2>&1 </dev/null)
 	INT_APPLY_RC=$?
 	rm -rf "$str_repo"
 }
+
+applied_with_pin() { [ "$INT_APPLY_RC" -eq 0 ] && [ -e "$STR_PUT_DIR/put.json" ] && [ "$(put_pin)" = "$1" ]; }
 
 put_pin() {
 	python3 -I -c 'import json,sys
@@ -210,21 +227,27 @@ print(*[c.get("integration_id", "") for c in checks if c["context"] == "Review t
 
 rerun_without_the_id_keeps_the_live_pin() {
 	apply_with_live_ruleset 12345 "" 0
-	[ "$(put_pin)" = 12345 ]
+	applied_with_pin 12345
+}
+rerun_with_the_id_unset_keeps_the_live_pin() {
+	apply_with_live_ruleset 12345 UNSET 0
+	applied_with_pin 12345
 }
 rerun_with_no_live_pin_stays_unpinned() {
 	apply_with_live_ruleset "" "" 0
-	[ "$INT_APPLY_RC" -eq 0 ] && [ -z "$(put_pin)" ]
+	applied_with_pin ""
 }
 explicit_id_overrides_the_live_pin() {
 	apply_with_live_ruleset 12345 99 0
-	[ "$(put_pin)" = 99 ]
+	applied_with_pin 99
 }
 failed_live_read_aborts_without_writing() {
 	apply_with_live_ruleset "" "" 1
-	[ "$INT_APPLY_RC" -ne 0 ] && [ ! -e "$STR_PUT_DIR/put.json" ]
+	[ "$INT_APPLY_RC" -ne 0 ] && [ ! -e "$STR_PUT_DIR/put.json" ] &&
+		grep -qF 'Could not READ ruleset 7 on o/r' "$STR_PUT_DIR/out.log"
 }
 check "re-applying without the id keeps the live ruleset pin" rerun_without_the_id_keeps_the_live_pin
+check "re-applying with the id truly unset keeps the live ruleset pin" rerun_with_the_id_unset_keeps_the_live_pin
 check "a live ruleset with no pin stays unpinned" rerun_with_no_live_pin_stays_unpinned
 check "an explicit id overrides a different live pin" explicit_id_overrides_the_live_pin
 check "a failed live-ruleset read aborts the apply and writes nothing" failed_live_read_aborts_without_writing
