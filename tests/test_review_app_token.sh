@@ -92,8 +92,8 @@ client_id_accepts_a_variable() {
 }
 publish_follows_the_job_result() {
 	local str_step="[s for s in d['jobs']['publish-app-check']['steps'] if s.get('name') == 'Publish the check run from the review-gate App'][0]"
-	wf "$1" "$str_step['env']['JOB_RESULT'] == '\${{ needs.review-gate-runner.result }}'" &&
-		wf "$1" "'\"\$JOB_RESULT\" = success' in $str_step['run']"
+	wf "$1" "${str_step}['env']['JOB_RESULT'] == '\${{ needs.review-gate-runner.result }}'" &&
+		wf "$1" "'\"\$JOB_RESULT\" = success' in ${str_step}['run']"
 }
 publish_uses_app_token() { grep -qF 'GH_TOKEN: ${{ steps.app.outputs.token }}' "$1"; }
 
@@ -158,31 +158,62 @@ warns_when_pinned() {
 	grep -qF 'is pinned to App' <<<"$str_out"
 }
 
-rerun_without_the_id_keeps_the_live_pin() {
-	local str_dir str_repo
-	str_dir="$(mktemp -d)"
+STR_PUT_DIR=""
+INT_APPLY_RC=0
+
+apply_with_live_ruleset() {
+	local str_live="$1" str_env_id="$2" str_get_fails="$3" str_repo
+	[ -z "$STR_PUT_DIR" ] || rm -rf "$STR_PUT_DIR"
+	STR_PUT_DIR="$(mktemp -d)"
 	str_repo="$(mktemp -d)"
-	cp -r "$(dirname "$RULES")"/. "$str_dir"/
-	printf 'Review threads answered\n' >"$str_dir/required-checks.txt"
-	cat >"$str_dir/gh" <<'STUB'
+	cp -r "$(dirname "$RULES")"/. "$STR_PUT_DIR"/
+	printf 'Review threads answered\n' >"$STR_PUT_DIR/required-checks.txt"
+	cat >"$STR_PUT_DIR/gh" <<'STUB'
 #!/bin/bash
 case "$*" in
 "auth status") exit 0 ;;
 *"-X PUT"*) cat >"$(dirname "$0")/put.json" ;;
 *"rulesets?per_page"*) echo "7 active" ;;
-*"rulesets/7"*) echo 12345 ;;
+*"rulesets/7"*) [ "$STUB_GET_FAILS" = 1 ] && exit 1; echo "$STUB_LIVE" ;;
 esac
 STUB
-	chmod +x "$str_dir/gh"
-	env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git -C "$str_repo" init -q
-	env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git -C "$str_repo" remote add origin https://github.com/o/r.git
-	(cd "$str_repo" && env -u REVIEW_APP_INTEGRATION_ID PATH="$str_dir:$PATH" timeout 30 bash "$str_dir/enable_repo_rules.sh" >/dev/null 2>&1 </dev/null)
-	grep -qF '"integration_id":12345' "$str_dir/put.json"
-	local int_rc=$?
-	rm -rf "$str_dir" "$str_repo"
-	return "$int_rc"
+	chmod +x "$STR_PUT_DIR/gh"
+	git -C "$str_repo" init -q
+	git -C "$str_repo" remote add origin https://github.com/o/r.git
+	(cd "$str_repo" && env REVIEW_APP_INTEGRATION_ID="$str_env_id" \
+		STUB_LIVE="$str_live" STUB_GET_FAILS="$str_get_fails" PATH="$STR_PUT_DIR:$PATH" \
+		timeout 30 bash "$STR_PUT_DIR/enable_repo_rules.sh" >/dev/null 2>&1 </dev/null)
+	INT_APPLY_RC=$?
+	rm -rf "$str_repo"
+}
+
+put_pin() {
+	python3 -I -c 'import json,sys
+rules = json.load(open(sys.argv[1]))["rules"]
+checks = [c for r in rules if r["type"] == "required_status_checks" for c in r["parameters"]["required_status_checks"]]
+print(*[c.get("integration_id", "") for c in checks if c["context"] == "Review threads answered"])' "$STR_PUT_DIR/put.json"
+}
+
+rerun_without_the_id_keeps_the_live_pin() {
+	apply_with_live_ruleset 12345 "" 0
+	[ "$(put_pin)" = 12345 ]
+}
+rerun_with_no_live_pin_stays_unpinned() {
+	apply_with_live_ruleset "" "" 0
+	[ "$INT_APPLY_RC" -eq 0 ] && [ -z "$(put_pin)" ]
+}
+explicit_id_overrides_the_live_pin() {
+	apply_with_live_ruleset 12345 99 0
+	[ "$(put_pin)" = 99 ]
+}
+failed_live_read_aborts_without_writing() {
+	apply_with_live_ruleset "" "" 1
+	[ "$INT_APPLY_RC" -ne 0 ] && [ ! -e "$STR_PUT_DIR/put.json" ]
 }
 check "re-applying without the id keeps the live ruleset pin" rerun_without_the_id_keeps_the_live_pin
+check "a live ruleset with no pin stays unpinned" rerun_with_no_live_pin_stays_unpinned
+check "an explicit id overrides a different live pin" explicit_id_overrides_the_live_pin
+check "a failed live-ruleset read aborts the apply and writes nothing" failed_live_read_aborts_without_writing
 check "no pin warning when the review check is not in required-checks" pin_warning_only_when_pinned
 check "the pin warning appears when the review check is pinned" warns_when_pinned
 check "dry_run prints no integration_id when the flag is unset" unpinned_by_default

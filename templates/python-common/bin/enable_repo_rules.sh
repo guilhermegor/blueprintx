@@ -102,7 +102,10 @@ read_ruleset_lines() {
 keep_live_pin() {
 	[ -z "$REVIEW_APP_INTEGRATION_ID" ] || return 0
 	local str_pin
-	str_pin="$(gh api "repos/$1/rulesets/$2" --jq "[.rules[]? | select(.type == \"required_status_checks\") | .parameters.required_status_checks[]? | select(.context == \"$REVIEW_CHECK_NAME\") | .integration_id // empty][0] // empty" 2>/dev/null || true)"
+	if ! str_pin="$(CHECK_NAME="$REVIEW_CHECK_NAME" gh api "repos/$1/rulesets/$2" --jq '[.rules[]? | select(.type == "required_status_checks") | .parameters.required_status_checks[]? | select(.context == $ENV.CHECK_NAME) | .integration_id // empty][0] // empty' 2>"$RULESET_READ_ERR")"; then
+		print_status "error" "Could not READ ruleset $2 on $1, so its existing App pin is unknown and nothing was written: $(cat "$RULESET_READ_ERR" 2>/dev/null)"
+		return 1
+	fi
 	[[ "$str_pin" =~ ^[1-9][0-9]*$ ]] || return 0
 	REVIEW_APP_INTEGRATION_ID="$str_pin"
 	print_status "warning" "REVIEW_APP_INTEGRATION_ID is unset but '$REVIEW_CHECK_NAME' is pinned to App $str_pin on the live ruleset — keeping that pin instead of dropping it (remove it in Settings → Rules)"
@@ -112,6 +115,7 @@ apply_ruleset() {
 	local str_repo="$1"
 	local str_id
 	local str_all
+	local REVIEW_APP_INTEGRATION_ID="$REVIEW_APP_INTEGRATION_ID"
 	if ! str_all=$(read_ruleset_lines "$str_repo"); then
 		print_status "warning" "Could not READ rulesets from $str_repo (so none is created or updated): $(cat "$RULESET_READ_ERR" 2>/dev/null)"
 		return 0
@@ -123,7 +127,7 @@ apply_ruleset() {
 		return 0
 	fi
 
-	[ -z "$str_id" ] || keep_live_pin "$str_repo" "$str_id"
+	[ -z "$str_id" ] || keep_live_pin "$str_repo" "$str_id" || return 1
 
 	local str_err
 	if [ -n "$str_id" ]; then
