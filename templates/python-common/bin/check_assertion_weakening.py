@@ -1036,7 +1036,8 @@ def _with_excerpts(set_labels: set[str], *, cls_fn: ast.AST) -> list[str]:
     """Return the labels with the first line of each ``try`` body appended, for the message only.
 
     The digest stays the comparison key; the excerpt is rendered here, never stored in a label.
-    A digest that names no ``try`` inside the function (a module-level one) gets no excerpt.
+    A digest that no ``try`` inside the function carries (normally a module-level one) gets no
+    excerpt; a module ``try`` whose body equals one inside the function shows that same line.
 
     Parameters
     ----------
@@ -2294,7 +2295,7 @@ def _function_findings(
     list_problems = []
     set_new_markers = _newly_marked(set_old=set_old_marks, set_new=set_new_marks)
     if set_new_markers:
-        str_markers = "/".join(sorted(_with_excerpts(set_new_markers, cls_fn=node_new)))
+        str_markers = "; ".join(sorted(_with_excerpts(set_new_markers, cls_fn=node_new)))
         list_problems.append(f"{str_path}: {str_name}() newly marked {str_markers}")
 
     list_old_checks = _function_checks(node_old)
