@@ -2216,8 +2216,9 @@ def _module_try_clearing_in_else() -> str:
     str
         The module source.
     """
-    str_try = "try:\n    import x\n    pytestmark = pytest.mark.skip\nexcept ImportError:\n    pass\n"
-    return "import pytest\n" + str_try + "else:\n    pytestmark = []\n\ndef test_a():\n" + _BODY
+    str_try = "try:\n    import x\n    pytestmark = pytest.mark.skip\n"
+    str_arms = "except ImportError:\n    pass\nelse:\n    pytestmark = []\n"
+    return "import pytest\n" + str_try + str_arms + "\ndef test_a():\n" + _BODY
 
 
 def _module_try_clearing_in_body() -> str:
