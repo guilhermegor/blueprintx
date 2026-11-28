@@ -1028,6 +1028,43 @@ def _body_digest(cls_try: ast.Try | ast.TryStar) -> str:
     return "body #" + hashlib.sha256(str_body.encode()).hexdigest()[:8]
 
 
+_RE_TRY_DIGEST = re.compile(r"body #([0-9a-f]{8})( #\d+)?")
+_INT_EXCERPT_WIDTH = 60
+
+
+def _with_excerpts(set_labels: set[str], *, cls_fn: ast.AST) -> list[str]:
+    """Return the labels with the first line of each ``try`` body appended, for the message only.
+
+    The digest stays the comparison key; the excerpt is rendered here, never stored in a label.
+    A digest that no ``try`` inside the function carries (normally a module-level one) gets no
+    excerpt; a module ``try`` whose body equals one inside the function shows that same line.
+
+    Parameters
+    ----------
+    set_labels : set of str
+        Marker labels, ``except E after ... body #<digest>`` among them.
+    cls_fn : ast.AST
+        The function whose ``try`` statements the digests are looked up in.
+
+    Returns
+    -------
+    list of str
+        The labels, unchanged unless they carry a known digest.
+    """
+    dict_first: dict[str, str] = {}
+    for cls_node in _scope_tries(cls_fn):
+        str_line = ast.unparse(cls_node.body[0]).splitlines()[0]
+        if len(str_line) > _INT_EXCERPT_WIDTH:
+            str_line = str_line[:_INT_EXCERPT_WIDTH].rstrip() + "\u2026"
+        dict_first.setdefault(_body_digest(cls_node)[len("body #") :], str_line)
+
+    def _add(cls_match: re.Match) -> str:
+        str_line = dict_first.get(cls_match.group(1))
+        return cls_match.group(0) + (f" (try: {str_line})" if str_line else "")
+
+    return [_RE_TRY_DIGEST.sub(_add, str_label) for str_label in set_labels]
+
+
 def _scope_tries(cls_node: ast.AST) -> list:
     """Return the ``try`` statements in a node's own scope, in source order.
 
@@ -2051,7 +2088,10 @@ def _stmt_arms(cls_stmt: ast.stmt) -> list:
         return [(cls_stmt.body, _canon(cls_stmt.test)), (cls_stmt.orelse, str_else)]
     if isinstance(cls_stmt, ast.Try | ast.TryStar):
         str_key = _try_key(cls_stmt)
-        list_arms = [([*cls_stmt.body, *cls_stmt.orelse], f"try {str_key}")]
+        list_arms = [
+            (cls_stmt.body, f"try {str_key}"),
+            (cls_stmt.orelse, f"try {str_key} else"),
+        ]
         list_arms += [
             (
                 cls_handler.body,
@@ -2255,7 +2295,7 @@ def _function_findings(
     list_problems = []
     set_new_markers = _newly_marked(set_old=set_old_marks, set_new=set_new_marks)
     if set_new_markers:
-        str_markers = "/".join(sorted(set_new_markers))
+        str_markers = "; ".join(sorted(_with_excerpts(set_new_markers, cls_fn=node_new)))
         list_problems.append(f"{str_path}: {str_name}() newly marked {str_markers}")
 
     list_old_checks = _function_checks(node_old)
