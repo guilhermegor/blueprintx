@@ -2203,3 +2203,20 @@ def test_a_skip_in_a_try_of_a_nested_helper_def_is_not_read_as_a_test_level_labe
     str_old = str_head + "pass\n" + _BODY
     str_new = str_head + "pytest.skip()\n" + _BODY
     assert _findings(str_old, str_new=str_new) == []
+
+
+def test_a_try_excerpt_is_shown_in_the_message_but_not_in_the_comparison_key() -> None:
+    """#1352: the message shows the ``try`` body's first line; the digest still decides."""
+    str_tail = "    except E:\n        pytest.skip()\n" + _BODY
+    str_old = "def test_a():\n    try:\n        fetch(url)\n" + str_tail
+    str_new = "def test_a():\n    try:\n        fetch(url, strict=True)\n" + str_tail
+    assert "(try: fetch(url, strict=True))" in _sole_finding(str_old, str_new=str_new)
+
+
+def test_a_long_try_line_is_cut_with_an_ellipsis_in_the_message() -> None:
+    """#1352: the excerpt is about 60 characters, ellipsis when cut."""
+    str_call = "fetch(" + "x" * 80 + ")"
+    str_tail = "    except E:\n        pytest.skip()\n" + _BODY
+    str_old = "def test_a():\n    try:\n        fetch(1)\n" + str_tail
+    str_new = f"def test_a():\n    try:\n        {str_call}\n" + str_tail
+    assert f"(try: {str_call[:60]}\u2026)" in _sole_finding(str_old, str_new=str_new)
