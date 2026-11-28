@@ -31,20 +31,32 @@ each_workflow() {
 	done
 }
 
-mint_is_gated() { grep -A2 'id: app$' "$1" | grep -qF "env.REVIEW_APP_CONFIGURED == 'true' && needs.review-gate-runner.outputs.head_sha != ''"; }
+st() { echo "[s for s in d['jobs']['$1']['steps'] if s.get('id') == '$2' or s.get('name', '').startswith('$2')][0]"; }
+
+mint_is_gated() { wf "$1" "$(app_step)['if'] == \"env.REVIEW_APP_CONFIGURED == 'true' && needs.review-gate-runner.outputs.head_sha != ''\""; }
 mint_is_sha_pinned() { grep -qE 'uses: actions/create-github-app-token@[0-9a-f]{40} # v' "$1"; }
 mint_scopes_are_minimal() {
-	grep -q 'permission-checks: write' "$1" && [ "$(grep -c 'permission-' "$1")" -eq 1 ]
+	wf "$1" "[k for k in $(app_step)['with'] if k.startswith('permission-')] == ['permission-checks'] and $(app_step)['with']['permission-checks'] == 'write'"
 }
 skip_notice_logged() { grep -q '::notice::REVIEW_APP_CLIENT_ID' "$1"; }
 gate_keeps_github_token() {
-	awk '/id: gate$/{f=1} f&&/GH_TOKEN:/{print; exit}' "$1" | grep -qF 'secrets.GITHUB_TOKEN'
+	wf "$1" "'secrets.GITHUB_TOKEN' in $(st review-gate-runner gate)['env']['GH_TOKEN']"
 }
 publish_is_gated() {
-	grep -A1 'name: Publish the check run' "$1" | grep -qF "env.REVIEW_APP_CONFIGURED == 'true'"
+	wf "$1" "\"env.REVIEW_APP_CONFIGURED == 'true'\" in $(st publish-app-check 'Publish the check run')['if']"
 }
 publish_needs_mint() {
-	grep -A1 'name: Publish the check run' "$1" | grep -qF "steps.app.outcome == 'success'"
+	wf "$1" "\"steps.app.outcome == 'success'\" in $(st publish-app-check 'Publish the check run')['if']"
+}
+reordered_workflow_still_probes_true() {
+	local str_copy int_rc
+	str_copy="$(mktemp)"
+	python3 -I -c 'import sys,yaml;yaml.safe_dump(yaml.safe_load(open(sys.argv[1])),open(sys.argv[2],"w"),sort_keys=True)' "$1" "$str_copy"
+	mint_is_gated "$str_copy" && mint_scopes_are_minimal "$str_copy" && gate_keeps_github_token "$str_copy" &&
+		publish_is_gated "$str_copy" && publish_needs_mint "$str_copy"
+	int_rc=$?
+	rm -f "$str_copy"
+	return "$int_rc"
 }
 publish_uses_resolved_head() {
 	awk '/name: Publish the check run/{f=1} f' "$1" | grep -qF 'STR_HEAD: ${{ needs.review-gate-runner.outputs.head_sha }}' &&
@@ -52,12 +64,10 @@ publish_uses_resolved_head() {
 }
 gate_never_reruns_its_own_group() { ! grep -q 'rerun_stale_gate_runs' "$1"; }
 post_needs_a_head() {
-	awk '/name: Post the required/{f=1} f' "$1" | grep -m1 'if:' | grep -qF "steps.head.outputs.sha != ''"
+	wf "$1" "\"steps.head.outputs.sha != ''\" in $(st review-gate-runner 'Post the required')['if']"
 }
 runs_are_serialized_per_pr() {
-	awk '/^  publish-app-check:/{f=1} f' "$1" | grep -A2 '^    concurrency:' |
-		grep -qF 'group: review-app-check-${{ github.event.pull_request.number || github.event.issue.number }}-${{ needs.review-gate-runner.outputs.head_sha }}' &&
-		awk '/^  publish-app-check:/{f=1} f' "$1" | grep -A3 '^    concurrency:' | grep -qF 'cancel-in-progress: false'
+	wf "$1" "d['jobs']['publish-app-check']['concurrency']['group'] == 'review-app-check-\${{ github.event.pull_request.number || github.event.issue.number }}-\${{ needs.review-gate-runner.outputs.head_sha }}' and d['jobs']['publish-app-check']['concurrency']['cancel-in-progress'] is False"
 }
 gate_job_holds_no_app_token() { ! awk '/^  publish-app-check:/{f=1} !f' "$1" | grep -qE 'create-github-app-token|REVIEW_APP_'; }
 only_a_passing_gate_publishes_success() {
@@ -106,13 +116,13 @@ check "the head SHA is resolved before the protected-file guard" each_workflow h
 check "success needs the head to be unchanged since the gate started" each_workflow publish_checks_the_head_did_not_move
 check "only a passing gate publishes success" each_workflow only_a_passing_gate_publishes_success
 publish_job_fails_on_empty_head() {
-	awk '/^  publish-app-check:/{f=1} f' "$1" | grep -A1 'name: Fail when the gate job produced no head SHA' |
-		grep -qF "needs.review-gate-runner.outputs.head_sha == ''"
+	wf "$1" "\"needs.review-gate-runner.outputs.head_sha == ''\" in $(st publish-app-check 'Fail when the gate job produced no head SHA')['if']"
 }
 check "the publish job fails loud when no head SHA came from the gate job" each_workflow publish_job_fails_on_empty_head
 check "the publish job checks out and runs no PR code" each_workflow publish_job_runs_no_pr_code
 check "the App client id may come from vars (it is not a secret)" each_workflow client_id_accepts_a_variable
 check "the App conclusion follows the gate job result, not the gate step alone" each_workflow publish_follows_the_job_result
+check "the probes still hold on a copy with every key reordered" each_workflow reordered_workflow_still_probes_true
 check "check publishing uses the App token" each_workflow publish_uses_app_token
 
 dry() { env -u REVIEW_APP_INTEGRATION_ID "$@" bash "$RULES" dry_run; }
