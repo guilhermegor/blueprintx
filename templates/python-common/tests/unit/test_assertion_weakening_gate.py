@@ -2196,6 +2196,18 @@ def test_a_skip_added_to_a_module_try_else_arm_is_reported() -> None:
     assert "newly marked" in _sole_finding(str_old, str_new=str_new)
 
 
+def test_an_else_arm_skip_is_reported_when_the_try_body_clears_an_earlier_one() -> None:
+    """Review of #1353: the body and the ``else`` arm are distinct guards, so they never merge."""
+    str_try = (
+        "try:\n    import x\n    pytestmark = pytest.mark.skip\n    pytestmark = []\n"
+        "except ImportError:\n    pass\n"
+    )
+    str_old = "import pytest\n" + str_try + "\ndef test_a():\n" + _BODY
+    str_else = "else:\n    pytestmark = pytest.mark.skip\n"
+    str_new = "import pytest\n" + str_try + str_else + "\ndef test_a():\n" + _BODY
+    assert "newly marked" in _sole_finding(str_old, str_new=str_new)
+
+
 def test_a_skip_in_a_try_of_a_nested_helper_def_is_not_read_as_a_test_level_label() -> None:
     """Review of #1346: identical ``try`` blocks in a nested ``def`` are not read or numbered."""
     str_try = "        try:\n            f()\n        except E:\n            "
@@ -2205,7 +2217,7 @@ def test_a_skip_in_a_try_of_a_nested_helper_def_is_not_read_as_a_test_level_labe
     assert _findings(str_old, str_new=str_new) == []
 
 
-def test_a_try_excerpt_is_shown_in_the_message_but_not_in_the_comparison_key() -> None:
+def test_a_try_excerpt_is_shown_in_the_finding_message() -> None:
     """#1352: the message shows the ``try`` body's first line; the digest still decides."""
     str_tail = "    except E:\n        pytest.skip()\n" + _BODY
     str_old = "def test_a():\n    try:\n        fetch(url)\n" + str_tail

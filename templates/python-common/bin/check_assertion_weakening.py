@@ -1032,7 +1032,7 @@ _RE_TRY_DIGEST = re.compile(r"body #([0-9a-f]{8})( #\d+)?")
 _INT_EXCERPT_WIDTH = 60
 
 
-def _with_excerpts(set_labels: set, *, cls_fn: ast.AST) -> list:
+def _with_excerpts(set_labels: set[str], *, cls_fn: ast.AST) -> list[str]:
     """Return the labels with the first line of each ``try`` body appended, for the message only.
 
     The digest stays the comparison key; the excerpt is rendered here, never stored in a label.
@@ -1050,13 +1050,12 @@ def _with_excerpts(set_labels: set, *, cls_fn: ast.AST) -> list:
     list of str
         The labels, unchanged unless they carry a known digest.
     """
-    dict_first = {}
-    for cls_node in ast.walk(cls_fn):
-        if isinstance(cls_node, ast.Try | ast.TryStar):
-            str_line = ast.unparse(cls_node.body[0]).splitlines()[0]
-            if len(str_line) > _INT_EXCERPT_WIDTH:
-                str_line = str_line[:_INT_EXCERPT_WIDTH].rstrip() + "\u2026"
-            dict_first.setdefault(_body_digest(cls_node)[len("body #") :], str_line)
+    dict_first: dict[str, str] = {}
+    for cls_node in _scope_tries(cls_fn):
+        str_line = ast.unparse(cls_node.body[0]).splitlines()[0]
+        if len(str_line) > _INT_EXCERPT_WIDTH:
+            str_line = str_line[:_INT_EXCERPT_WIDTH].rstrip() + "\u2026"
+        dict_first.setdefault(_body_digest(cls_node)[len("body #") :], str_line)
 
     def _add(cls_match: re.Match) -> str:
         str_line = dict_first.get(cls_match.group(1))
@@ -2088,7 +2087,10 @@ def _stmt_arms(cls_stmt: ast.stmt) -> list:
         return [(cls_stmt.body, _canon(cls_stmt.test)), (cls_stmt.orelse, str_else)]
     if isinstance(cls_stmt, ast.Try | ast.TryStar):
         str_key = _try_key(cls_stmt)
-        list_arms = [([*cls_stmt.body, *cls_stmt.orelse], f"try {str_key}")]
+        list_arms = [
+            (cls_stmt.body, f"try {str_key}"),
+            (cls_stmt.orelse, f"try {str_key} else"),
+        ]
         list_arms += [
             (
                 cls_handler.body,
