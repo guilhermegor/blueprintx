@@ -2731,7 +2731,14 @@ check to that App.
   existing pin, with a warning, instead of rewriting the check unpinned. Removing a pin is a manual
   act in Settings, Rules.
 - **The client id may be a variable (blueprintx#1335).** `vars.REVIEW_APP_CLIENT_ID` is read first
-  and the `REVIEW_APP_CLIENT_ID` secret is the fallback; the private key stays a secret only.
+  and the `REVIEW_APP_CLIENT_ID` secret is the fallback; the private key stays a secret only. An
+  organization-level variable of the same name therefore wins over a repository secret: set it at
+  one level only.
+- **An unreadable live ruleset aborts the apply.** When `REVIEW_APP_INTEGRATION_ID` is unset the
+  script reads the live ruleset to keep its pin; if that read fails it stops with an error naming
+  the repo and ruleset and writes nothing, since rewriting unpinned would be the silent unpin. A
+  ruleset that simply has no pin stays unpinned. `dry_run` is offline and prints the declared
+  state only, so it never shows a kept pin.
 - **The App conclusion follows the gate job (blueprintx#1335).** `success` needs the gate step, an
   unmoved head and `needs.review-gate-runner.result == success`, so a failing later step in the
   gate job cannot leave the job red while the App check is green.
