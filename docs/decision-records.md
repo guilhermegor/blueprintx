@@ -2726,9 +2726,15 @@ check to that App.
   `cancelled` (5 near-simultaneous review events on 14c68c49 left 3 such entries and one running
   publish that succeeded). That job is not a required check, and the required gate job, which has
   no group, was never cancelled.
-- **The pin lives in the environment.** `REVIEW_APP_INTEGRATION_ID` must be exported on every
-  run of `enable_repo_rules.sh`; a rerun without it rewrites the ruleset unpinned. Keep it in the
-  same place the apply is run from.
+- **The pin is kept on a rerun (blueprintx#1335).** `REVIEW_APP_INTEGRATION_ID` makes
+  `enable_repo_rules.sh` set the pin. A rerun without it reads the live ruleset and keeps an
+  existing pin, with a warning, instead of rewriting the check unpinned. Removing a pin is a manual
+  act in Settings, Rules.
+- **The client id may be a variable (blueprintx#1335).** `vars.REVIEW_APP_CLIENT_ID` is read first
+  and the `REVIEW_APP_CLIENT_ID` secret is the fallback; the private key stays a secret only.
+- **The App conclusion follows the gate job (blueprintx#1335).** `success` needs the gate step, an
+  unmoved head and `needs.review-gate-runner.result == success`, so a failing later step in the
+  gate job cannot leave the job red while the App check is green.
 - **Same name, two publishers.** Unpinned, the Actions job and the App both report
   `Review threads answered` on a SHA. How GitHub resolves duplicate-name required checks across
   apps is not verified, so treat the App path as coherent only when pinned.
