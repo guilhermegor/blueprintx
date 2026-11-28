@@ -2,6 +2,8 @@
 
 set -uo pipefail
 
+while IFS= read -r str_var; do unset "$str_var"; done < <(compgen -e | grep '^GIT_')
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RULES="$REPO_ROOT/templates/python-common/bin/enable_repo_rules.sh"
 WORKFLOWS=(
@@ -146,6 +148,31 @@ warns_when_pinned() {
 	grep -qF 'is pinned to App' <<<"$str_out"
 }
 
+rerun_without_the_id_keeps_the_live_pin() {
+	local str_dir str_repo
+	str_dir="$(mktemp -d)"
+	str_repo="$(mktemp -d)"
+	cp -r "$(dirname "$RULES")"/. "$str_dir"/
+	printf 'Review threads answered\n' >"$str_dir/required-checks.txt"
+	cat >"$str_dir/gh" <<'STUB'
+#!/bin/bash
+case "$*" in
+"auth status") exit 0 ;;
+*"-X PUT"*) cat >"$(dirname "$0")/put.json" ;;
+*"rulesets?per_page"*) echo "7 active" ;;
+*"rulesets/7"*) echo 12345 ;;
+esac
+STUB
+	chmod +x "$str_dir/gh"
+	env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git -C "$str_repo" init -q
+	env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git -C "$str_repo" remote add origin https://github.com/o/r.git
+	(cd "$str_repo" && env -u REVIEW_APP_INTEGRATION_ID PATH="$str_dir:$PATH" timeout 30 bash "$str_dir/enable_repo_rules.sh" >/dev/null 2>&1 </dev/null)
+	grep -qF '"integration_id":12345' "$str_dir/put.json"
+	local int_rc=$?
+	rm -rf "$str_dir" "$str_repo"
+	return "$int_rc"
+}
+check "re-applying without the id keeps the live ruleset pin" rerun_without_the_id_keeps_the_live_pin
 check "no pin warning when the review check is not in required-checks" pin_warning_only_when_pinned
 check "the pin warning appears when the review check is pinned" warns_when_pinned
 check "dry_run prints no integration_id when the flag is unset" unpinned_by_default

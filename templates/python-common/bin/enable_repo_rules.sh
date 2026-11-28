@@ -99,6 +99,15 @@ read_ruleset_lines() {
 		".[] | select(.name == \"$RULESET_NAME\") | \"\\(.id) \\(.enforcement)\"" 2>"$RULESET_READ_ERR"
 }
 
+keep_live_pin() {
+	[ -z "$REVIEW_APP_INTEGRATION_ID" ] || return 0
+	local str_pin
+	str_pin="$(gh api "repos/$1/rulesets/$2" --jq "[.rules[]? | select(.type == \"required_status_checks\") | .parameters.required_status_checks[]? | select(.context == \"$REVIEW_CHECK_NAME\") | .integration_id // empty][0] // empty" 2>/dev/null || true)"
+	[[ "$str_pin" =~ ^[1-9][0-9]*$ ]] || return 0
+	REVIEW_APP_INTEGRATION_ID="$str_pin"
+	print_status "warning" "REVIEW_APP_INTEGRATION_ID is unset but '$REVIEW_CHECK_NAME' is pinned to App $str_pin on the live ruleset — keeping that pin instead of dropping it (remove it in Settings → Rules)"
+}
+
 apply_ruleset() {
 	local str_repo="$1"
 	local str_id
@@ -113,6 +122,8 @@ apply_ruleset() {
 		print_status "warning" "$REQUIRED_CHECKS_FILE is missing and ruleset '$RULESET_NAME' (id $str_id) already exists — skipping the update so its required_status_checks rule is never silently dropped. Restore the file, then re-run 'poe enable_repo_rules'."
 		return 0
 	fi
+
+	[ -z "$str_id" ] || keep_live_pin "$str_repo" "$str_id"
 
 	local str_err
 	if [ -n "$str_id" ]; then
