@@ -19,6 +19,9 @@ check() {
 	fi
 }
 
+wf() { python3 -I -c 'import sys,yaml;d=yaml.safe_load(open(sys.argv[1]));sys.exit(0 if eval(sys.argv[2]) else 1)' "$1" "$2"; }
+app_step() { echo "[s for s in d['jobs']['publish-app-check']['steps'] if s.get('id') == 'app'][0]"; }
+
 each_workflow() {
 	local str_wf
 	for str_wf in "${WORKFLOWS[@]}"; do
@@ -71,6 +74,10 @@ publish_job_runs_no_pr_code() {
 	awk '/^  publish-app-check:/{f=1} f' "$1" | grep -qE 'actions/checkout|setup-python|python3? |bin/' && return 1
 	awk '/^  publish-app-check:/{f=1} f' "$1" | grep -qF 'needs: review-gate-runner'
 }
+client_id_accepts_a_variable() {
+	wf "$1" "'vars.REVIEW_APP_CLIENT_ID' in d['jobs']['publish-app-check']['env']['REVIEW_APP_CONFIGURED']" &&
+		wf "$1" "$(app_step)['with']['client-id'] == '\${{ vars.REVIEW_APP_CLIENT_ID || secrets.REVIEW_APP_CLIENT_ID }}'"
+}
 publish_uses_app_token() { grep -qF 'GH_TOKEN: ${{ steps.app.outputs.token }}' "$1"; }
 
 check "mint step runs only when the App secrets are set" each_workflow mint_is_gated
@@ -97,6 +104,7 @@ publish_job_fails_on_empty_head() {
 }
 check "the publish job fails loud when no head SHA came from the gate job" each_workflow publish_job_fails_on_empty_head
 check "the publish job checks out and runs no PR code" each_workflow publish_job_runs_no_pr_code
+check "the App client id may come from vars (it is not a secret)" each_workflow client_id_accepts_a_variable
 check "check publishing uses the App token" each_workflow publish_uses_app_token
 
 dry() { env -u REVIEW_APP_INTEGRATION_ID "$@" bash "$RULES" dry_run; }

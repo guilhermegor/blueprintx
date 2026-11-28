@@ -126,7 +126,7 @@ jobs:
       group: review-app-check-${{ github.event.pull_request.number || github.event.issue.number }}-${{ needs.review-gate-runner.outputs.head_sha }}
       cancel-in-progress: false
     env:
-      REVIEW_APP_CONFIGURED: ${{ secrets.REVIEW_APP_CLIENT_ID != '' && secrets.REVIEW_APP_PRIVATE_KEY != '' }}
+      REVIEW_APP_CONFIGURED: ${{ (vars.REVIEW_APP_CLIENT_ID != '' || secrets.REVIEW_APP_CLIENT_ID != '') && secrets.REVIEW_APP_PRIVATE_KEY != '' }}
     steps:
       - name: Fail when the gate job produced no head SHA
         if: "env.REVIEW_APP_CONFIGURED == 'true' && needs.review-gate-runner.outputs.head_sha == ''"
@@ -141,7 +141,7 @@ jobs:
         if: "env.REVIEW_APP_CONFIGURED == 'true' && needs.review-gate-runner.outputs.head_sha != ''"
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          client-id: ${{ secrets.REVIEW_APP_CLIENT_ID }}
+          client-id: ${{ vars.REVIEW_APP_CLIENT_ID || secrets.REVIEW_APP_CLIENT_ID }}
           private-key: ${{ secrets.REVIEW_APP_PRIVATE_KEY }}
           permission-checks: write
 
