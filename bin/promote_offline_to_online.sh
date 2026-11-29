@@ -216,7 +216,7 @@ copy_online_assets_service_tier() {
     mkdir -p "$dest/bin"
     cp "$common/bin/rerun_on_collision.py" "$dest/bin/rerun_on_collision.py"
     mkdir -p "$dest/.github/workflows"
-    for wf in tests review-threads coderabbit-trigger review-retry pr-gate pr-reconcile rerun-on-collision docstring-urls contract-drift release; do
+    for wf in tests review-threads review-threads-relay coderabbit-trigger review-retry pr-gate pr-reconcile rerun-on-collision docstring-urls contract-drift release; do
         cp "$common/.github/workflows/$wf.yml" "$dest/.github/workflows/$wf.yml"
     done
     cp "$shared/docs_version/docs.yml" "$dest/.github/workflows/docs.yml"
@@ -236,7 +236,7 @@ copy_online_assets_lib_minimal() {
     mkdir -p "$dest/bin"
     cp "$common/bin/rerun_on_collision.py" "$dest/bin/rerun_on_collision.py"
     mkdir -p "$dest/.github/workflows"
-    for wf in tests review-threads coderabbit-trigger review-retry pr-gate pr-reconcile rerun-on-collision; do
+    for wf in tests review-threads review-threads-relay coderabbit-trigger review-retry pr-gate pr-reconcile rerun-on-collision; do
         cp "$common/.github/workflows/$wf.yml" "$dest/.github/workflows/$wf.yml"
     done
     case "$PUBLISH_TARGET" in

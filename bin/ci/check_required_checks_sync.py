@@ -204,10 +204,10 @@ def pr_jobs(path_dir: pathlib.Path) -> tuple:
 
 
 def posts_check_run(path_file: pathlib.Path, *, str_name: str) -> bool:
-    """Return True when a PR-triggered workflow posts check-run `str_name` outside a comment."""
+    """Return True when a PR or workflow_run workflow posts check-run `str_name`."""
     dict_wf = load_workflow(path_file)
     set_events = trigger_events(dict_wf.get("on", dict_wf.get(True)))
-    if not set_events & {"pull_request", "pull_request_target"}:
+    if not set_events & {"pull_request", "pull_request_target", "workflow_run"}:
         return False
     return any(
         step_posts_check_run(dict_step, str_name=str_name)
