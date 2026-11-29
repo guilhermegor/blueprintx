@@ -472,7 +472,7 @@ post_step_guards_empty_head() {
 	awk '
 		/^      - / { inblk = 0 }
 		/^      - name: Fail loudly when no head SHA was read$/ { inblk = 1; seen = 1 }
-		inblk && /^        if: / && index($0, "steps.head.outputs.sha == " q q) { cond = 1 }
+		inblk && /^        if: / && index($0, "steps.head.outputs.sha == " q q) && index($0, "!cancelled()") { cond = 1 }
 		inblk && /::error::no head SHA was read/ { err = 1 }
 		inblk && /^          exit 1$/ { ex = 1 }
 		END { exit !(seen && cond && err && ex) }
@@ -481,12 +481,13 @@ post_step_guards_empty_head() {
 gate_group_is_the_one_relay_joins() {
 	grep -qE '^  group: review-gate-\$\{\{.*github\.event\.pull_request\.number \|\| github\.event\.issue\.number' "$1"
 }
+relay_group_block() { sed -n '/^concurrency:/,/^  cancel-in-progress:/p' "$1" | tr '\n' ' ' | tr -s ' '; }
 relay_shares_gate_group() {
-	grep -qF "!startsWith(github.event.workflow_run.event, 'pull_request_review')" "$1" &&
-		grep -qF "format('review-relay-skip-{0}', github.run_id)" "$1" &&
-		grep -qF "format('review-gate-{0}', github.event.workflow_run.pull_requests[0].number)" "$1" &&
-		grep -qF "format('review-relay-{0}-{1}', github.event.workflow_run.head_repository.full_name" "$1" &&
-		grep -qE '^  cancel-in-progress: false$' "$1"
+	local str_block
+	str_block=$(relay_group_block "$1")
+	[[ "$str_block" == *"!startsWith(github.event.workflow_run.event, 'pull_request_review') && format('review-relay-skip-{0}', github.run_id) || (github.event.workflow_run.head_repository.full_name != github.repository || !github.event.workflow_run.pull_requests[0].number) && format('review-relay-{0}-{1}', github.event.workflow_run.head_repository.full_name"* ]] &&
+		[[ "$str_block" == *"|| format('review-gate-{0}', github.event.workflow_run.pull_requests[0].number) }}"* ]] &&
+		[[ "$str_block" == *"cancel-in-progress: false"* ]]
 }
 relay_has_one_fork_predicate() {
 	grep -qF 'github.event.workflow_run.head_repository.full_name != github.repository' "$1" &&
@@ -517,6 +518,8 @@ guard_fixtures_reject() {
 	post_step_guards_empty_head "$str_dir/nocond.yml" && rc=1
 	printf "      - name: Fail loudly when no head SHA was read\n        run: echo hi\n      - uses: x\n        if: steps.head.outputs.sha == ''\n        run: |\n          echo \"::error::no head SHA was read\"\n          exit 1\n" >"$str_dir/bleed.yml"
 	post_step_guards_empty_head "$str_dir/bleed.yml" && rc=1
+	printf "      - name: Fail loudly when no head SHA was read\n        if: steps.head.outputs.sha == ''\n        run: |\n          echo \"::error::no head SHA was read\"\n          exit 1\n" >"$str_dir/implicit.yml"
+	post_step_guards_empty_head "$str_dir/implicit.yml" && rc=1
 	rm -rf "$str_dir"
 	return $rc
 }
@@ -524,11 +527,14 @@ relay_group_fixtures_reject() {
 	local str_dir rc=0
 	str_dir=$(mktemp -d)
 	printf "  group: review-relay-\${{ github.event.workflow_run.head_branch }}\n  cancel-in-progress: true\n" >"$str_dir/own.yml"
+	local str_skip str_rest str_route
 	str_skip="!startsWith(github.event.workflow_run.event, 'pull_request_review') && format('review-relay-skip-{0}', github.run_id) || "
 	str_rest="format('review-gate-{0}', github.event.workflow_run.pull_requests[0].number) || format('review-relay-{0}-{1}', github.event.workflow_run.head_repository.full_name, x)"
-	printf '  group: ${{ %s%s }}\n  cancel-in-progress: true\n' "$str_skip" "$str_rest" >"$str_dir/cancels.yml"
-	printf '  group: ${{ %s%s }}\n  cancel-in-progress: false\n' "$str_skip" "$str_rest" >"$str_dir/ok.yml"
-	printf '  group: ${{ %s }}\n  cancel-in-progress: false\n' "$str_rest" >"$str_dir/noskip.yml"
+	str_route="(github.event.workflow_run.head_repository.full_name != github.repository || !github.event.workflow_run.pull_requests[0].number) && format('review-relay-{0}-{1}', github.event.workflow_run.head_repository.full_name, x) || format('review-gate-{0}', github.event.workflow_run.pull_requests[0].number)"
+	printf '  group: ${{ %s%s }}\n  cancel-in-progress: true\n' "$str_skip" "$str_route" >"$str_dir/cancels.yml"
+	sed -n '/^concurrency:/,/^  cancel-in-progress:/p' "$REPO_ROOT/.github/workflows/review_threads_relay.yml" >"$str_dir/ok.yml"
+	printf '  group: ${{ %s%s }}\n  cancel-in-progress: false\n' "$str_skip" "$str_rest" >"$str_dir/wrongroute.yml"
+	printf '  group: ${{ %s }}\n  cancel-in-progress: false\n' "$str_route" >"$str_dir/noskip.yml"
 	printf 'if: github.event.workflow_run.head_repository.fork\n' >"$str_dir/forkprop.yml"
 	printf 'if: github.event.workflow_run.head_repository.full_name == github.repository\n' >"$str_dir/eq.yml"
 	printf 'if: github.event.workflow_run.head_repository.full_name != github.repository\n' >"$str_dir/pred.yml"
@@ -536,6 +542,7 @@ relay_group_fixtures_reject() {
 	relay_shares_gate_group "$str_dir/own.yml" && rc=1
 	relay_shares_gate_group "$str_dir/cancels.yml" && rc=1
 	relay_shares_gate_group "$str_dir/noskip.yml" && rc=1
+	relay_shares_gate_group "$str_dir/wrongroute.yml" && rc=1
 	relay_has_one_fork_predicate "$str_dir/pred.yml" || rc=1
 	relay_has_one_fork_predicate "$str_dir/forkprop.yml" && rc=1
 	relay_has_one_fork_predicate "$str_dir/eq.yml" && rc=1
