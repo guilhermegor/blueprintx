@@ -421,6 +421,7 @@ copy_github_assets() {
     cp "$COMMON_TEMPLATE_ROOT/.github/workflows/coderabbit-trigger.yml" "$project_path/.github/workflows/coderabbit-trigger.yml"
     cp "$COMMON_TEMPLATE_ROOT/.github/workflows/review-retry.yml" "$project_path/.github/workflows/review-retry.yml"
     cp "$COMMON_TEMPLATE_ROOT/.github/workflows/pr-gate.yml" "$project_path/.github/workflows/pr-gate.yml"
+    cp "$COMMON_TEMPLATE_ROOT/.github/workflows/pr-gate-late-rerun.yml" "$project_path/.github/workflows/pr-gate-late-rerun.yml"
     cp "$COMMON_TEMPLATE_ROOT/.github/workflows/pr-reconcile.yml" "$project_path/.github/workflows/pr-reconcile.yml"
     cp "$COMMON_TEMPLATE_ROOT/.github/workflows/rerun-on-collision.yml" "$project_path/.github/workflows/rerun-on-collision.yml"
     cp "$COMMON_TEMPLATE_ROOT/.github/workflows/docstring-urls.yml" "$project_path/.github/workflows/docstring-urls.yml"
