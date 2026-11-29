@@ -435,6 +435,22 @@ gate_lists_relay_as_protected() {
 		grep -qF -e '-e templates/python-common/.github/workflows/review-threads-relay.yml' "$1" &&
 		grep -qF -e '-e templates/ts-common/.github/workflows/review-threads-relay.yml' "$1"
 }
+gate_path_list() {
+	awk '/name: Gate files unchanged/{f=1} f&&/^ +-e /{print $2} f&&/\|\| true\)/{exit}' "$1" | sort
+}
+every_poster_has_label_step() {
+	local f int_n=0 str_want
+	str_want=$(gate_path_list "$GATE_WF")
+	[ -n "$str_want" ] || return 1
+	for f in "$REPO_ROOT"/.github/workflows/*.yml; do
+		grep -q 'name="Review threads answered"' "$f" || continue
+		int_n=$((int_n + 1))
+		[ "$(gate_path_list "$f")" = "$str_want" ] || { echo "label step missing or different list: $f"; return 1; }
+		grep -q "steps.labels.outcome == 'success'" "$f" || [ "$f" = "$GATE_WF" ] || { echo "gate step not tied to label step: $f"; return 1; }
+	done
+	[ "$int_n" -ge 2 ]
+}
+check "every workflow posting the required check carries the gate-files label step, same path list" every_poster_has_label_step
 check "no workflow lists its own name under workflow_run.workflows (actionlint cannot see this)" \
 	workflow_listens_to_itself "${ALL_WORKFLOWS[@]}"
 check "the self-listening check rejects a self-listening fixture and passes a clean one" self_listening_rejects_fixture

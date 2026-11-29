@@ -69,6 +69,38 @@ jobs:
           [ -n "$str_head" ] || { echo "::error::could not resolve head SHA for PR ${PR_NUMBER}"; exit 1; }
           echo "sha=$str_head" >> "$GITHUB_OUTPUT"
 
+      - name: Gate files unchanged, or the owner approved the change
+        id: labels
+        if: steps.pr.outputs.number != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+        run: |
+          set -euo pipefail
+          str_files=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)')
+          str_hit=$(printf '%s\n' "$str_files" | grep -Fx \
+            -e .github/workflows/review_threads.yml \
+            -e .github/workflows/review_threads_relay.yml \
+            -e templates/python-common/.github/workflows/review-threads-relay.yml \
+            -e templates/ts-common/.github/workflows/review-threads-relay.yml \
+            -e templates/common/bin/check_review_threads.py \
+            -e templates/python-common/.github/workflows/review-threads.yml \
+            -e templates/ts-common/.github/workflows/review-threads.yml \
+            -e .review-bots.yaml \
+            -e templates/python-common/.review-bots.yaml \
+            -e templates/ts-common/.github/.review-bots.yaml || true)
+          [ -n "$str_hit" ] || exit 0
+          str_labels=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels" --jq '.[].name')
+          if printf '%s\n' "$str_labels" | grep -Fxq gate-change-approved; then
+            echo "::notice::review-thread gate files changed, approved by the gate-change-approved label"
+            exit 0
+          fi
+          echo "::error::PR edits review-thread gate files; the owner must add the gate-change-approved label:"
+          printf '%s\n' "$str_hit"
+          exit 1
+
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: steps.pr.outputs.number != ''
         with:
@@ -79,7 +111,7 @@ jobs:
 
       - name: Every review thread is answered and resolved
         id: gate
-        if: steps.pr.outputs.number != ''
+        if: steps.pr.outputs.number != '' && steps.labels.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 15
         env:
