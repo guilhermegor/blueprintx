@@ -142,7 +142,7 @@ review-gate App rather than from `github-actions`. Without the App, the hole rem
   no review-gate App publisher job and a staged review-bot roster step. Its relay mirrors that.
 - **Known self-listening file.** `templates/python-common/.github/workflows/pr-gate.yml` lists
   `PR Quality Gate` under its own `workflow_run.workflows`. By the load-time rule above that
-  file is probably rejected too; the shape test exempts it by name until #1356 fixes it. It is outside this change's surface.
+  file was probably rejected too. Fixed by #1356: the `late_rerun` job moved to `pr-gate-late-rerun.yml` and the shape test no longer exempts the file.
 - **Cost.** One extra runner per review event on every PR, including same-repo ones.
 - **Concurrency (#1357).** A relay run for a review event on a same-repo PR runs in
   `review-gate-<PR#>`, the group the gate uses (groups are repo-wide, across workflows), so a
