@@ -201,8 +201,10 @@ retrigger_waits_for_running_gate() { retrigger_job | grep -qE 'status,conclusion
 
 check "gate re-triggers when Run Tests completes, so a slow suite cannot strand it red" \
 	has_line pr-gate.yml '^  workflow_run:$'
-check "the workflow_run trigger names Run Tests and the gate itself" \
-	has_line pr-gate.yml '^    workflows: \["Run Tests", "PR Quality Gate"\]$'
+check "the gate's workflow_run trigger names Run Tests only, never the gate itself" \
+	has_line pr-gate.yml '^    workflows: \["Run Tests"\]$'
+check "the late re-run workflow listens to the gate from its own file" \
+	has_line pr-gate-late-rerun.yml '^    workflows: \["PR Quality Gate"\]$'
 check "the workflow is still named PR Quality Gate, which both re-run jobs match on" \
 	has_line pr-gate.yml '^name: PR Quality Gate$'
 check "the retrigger job re-runs the failed gate run" \
@@ -219,7 +221,7 @@ check "the retrigger job waits out an in-progress gate run" \
 	retrigger_waits_for_running_gate
 check "the retrigger job never checks out code" \
 	bash -c "! sed -n '/^  retrigger:/,/^  backfill:/p' '$WORKFLOWS/pr-gate.yml' | grep -q 'actions/checkout'"
-late_rerun_job() { sed -n '/^  late_rerun:/,/^  retrigger:/p' "$WORKFLOWS/pr-gate.yml"; }
+late_rerun_job() { sed -n '/^  late_rerun:/,$p' "$WORKFLOWS/pr-gate-late-rerun.yml"; }
 late_rerun_count() {
 	local str_attempt="$1" str_conclusion="$2" str_dir
 	str_dir=$(mktemp -d)
@@ -399,8 +401,7 @@ PY
 all_workflow_files() {
 	ls "$REPO_ROOT"/.github/workflows/*.yml "$REPO_ROOT"/templates/*/.github/workflows/*.yml
 }
-KNOWN_SELF_LISTENING_PR_GATE="$REPO_ROOT/templates/python-common/.github/workflows/pr-gate.yml"
-mapfile -t ALL_WORKFLOWS < <(all_workflow_files | grep -vxF "$KNOWN_SELF_LISTENING_PR_GATE")
+mapfile -t ALL_WORKFLOWS < <(all_workflow_files)
 RELAYS=(
 	"$REPO_ROOT/.github/workflows/review_threads_relay.yml"
 	"$REPO_ROOT/templates/python-common/.github/workflows/review-threads-relay.yml"
