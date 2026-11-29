@@ -81,6 +81,12 @@ jobs:
           CHECKED_HEAD_FILE: ${{ runner.temp }}/checked_head
         run: python bin/check_review_threads.py
 
+      - name: Fail loudly when no head SHA was read
+        if: "!cancelled() && steps.head.outputs.sha == ''"
+        run: |
+          echo "::error::no head SHA was read, so no check-run was posted for the required check"
+          exit 1
+
       - name: Post the required result as a check-run on the PR head
         if: "!cancelled() && steps.head.outputs.sha != ''"
         env:

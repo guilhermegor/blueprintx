@@ -12,8 +12,14 @@ permissions:
   checks: write
 
 concurrency:
-  group: review-relay-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
-  cancel-in-progress: true
+  group: >-
+    ${{ !startsWith(github.event.workflow_run.event, 'pull_request_review') &&
+    format('review-relay-skip-{0}', github.run_id) ||
+    (github.event.workflow_run.head_repository.full_name != github.repository ||
+    !github.event.workflow_run.pull_requests[0].number) &&
+    format('review-relay-{0}-{1}', github.event.workflow_run.head_repository.full_name, github.event.workflow_run.head_branch) ||
+    format('review-gate-{0}', github.event.workflow_run.pull_requests[0].number) }}
+  cancel-in-progress: false
 
 jobs:
 
@@ -102,6 +108,12 @@ jobs:
         run: |
           str_now=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.head.sha' 2>/dev/null) || str_now=""
           if [ "$str_now" = "$STR_HEAD" ]; then echo "stable=true" >> "$GITHUB_OUTPUT"; else echo "stable=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Fail loudly when no head SHA was read
+        if: "!cancelled() && steps.pr.outputs.number != '' && steps.head.outputs.sha == ''"
+        run: |
+          echo "::error::no head SHA was read, so no check-run was posted for the required check"
+          exit 1
 
       - name: Post the required result as a check-run on the PR head
         if: "!cancelled() && steps.head.outputs.sha != ''"
