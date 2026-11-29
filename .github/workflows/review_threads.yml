@@ -15,10 +15,19 @@ permissions:
   checks: write
 
 concurrency:
-  group: review-gate-${{ (github.event.pull_request.head.repo.fork && startsWith(github.event_name, 'pull_request_review') && github.run_id) || github.event.pull_request.number || github.event.issue.number || github.run_id }}
+  group: review-gate-${{ (startsWith(github.event_name, 'pull_request_review') && github.run_id) || github.event.pull_request.number || github.event.issue.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
+
+  record-review:
+    name: Record review
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    if: startsWith(github.event_name, 'pull_request_review')
+    steps:
+      - run: echo "Review recorded; the Review Threads relay workflow re-runs the gate from the default branch and publishes the check."
 
   review-gate-runner:
     name: Review gate runner
@@ -29,8 +38,8 @@ jobs:
       gate_outcome: ${{ steps.gate.outcome }}
       head_stable: ${{ steps.stable.outputs.stable }}
     if: >-
-      github.event_name != 'issue_comment' ||
-      github.event.issue.pull_request != null
+      !startsWith(github.event_name, 'pull_request_review') &&
+      (github.event_name != 'issue_comment' || github.event.issue.pull_request != null)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,6 +69,9 @@ jobs:
             --jq '.[] | .filename, (.previous_filename // empty)')
           str_hit=$(printf '%s\n' "$str_files" | grep -Fx \
             -e .github/workflows/review_threads.yml \
+            -e .github/workflows/review_threads_relay.yml \
+            -e templates/python-common/.github/workflows/review-threads-relay.yml \
+            -e templates/ts-common/.github/workflows/review-threads-relay.yml \
             -e templates/common/bin/check_review_threads.py \
             -e templates/python-common/.github/workflows/review-threads.yml \
             -e templates/ts-common/.github/workflows/review-threads.yml \

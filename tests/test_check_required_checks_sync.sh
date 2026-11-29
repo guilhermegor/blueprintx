@@ -335,6 +335,20 @@ jobs:
 EOF
 list_mode "Review threads answered"
 check "list mode: the name in an echo without check-runs does not satisfy it" "$int_rc" 1 "is posted by no workflow" "$str_out"
+cat >"$str_tmp/wf/poster.yml" <<'EOF'
+name: Poster
+on:
+  workflow_run:
+    workflows: ["Other"]
+    types: [completed]
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh api repos/o/r/check-runs -f name="Review threads answered"
+EOF
+list_mode "Review threads answered"
+check "list mode: a workflow_run relay that posts the check-run satisfies it" "$int_rc" 0 "findings=0" "$str_out"
 fixture
 expected '"App check","Review threads answered"' ''
 printf 'external|Review threads answered|posted by a workflow\noptional|Lint gate|x\n' >>"$str_tmp/policy.txt"
