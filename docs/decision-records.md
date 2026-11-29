@@ -46,7 +46,7 @@ seeds `REQUIRED_CHECKS` with its name) inline; the changelog half moves here.
 > `REQUIRED_CHECKS` in bin/enable_repo_rules.sh shipped EMPTY, so a generated project ran its CI
 > and blocked nothing. Measured upstream: a PR merged with 32 of 47 checks passed.
 
-> UPDATE 2026-11-23 (#1249, #1280). The three review-thread workflows now post the required
+> UPDATE 2026-11-23 (#1249, #1280). The three review-thread gate workflows (root, `python-common`, `ts-common`) now post the required
 > context as an explicit check-run from a step, so the newest run always publishes the verdict and
 > a cancelled or queued older run no longer strands an `Expected` context. They therefore carry a
 > per-PR `concurrency:` group with `cancel-in-progress: true`, which stops a slower run from
@@ -80,11 +80,11 @@ the current three-layer split in full, so the narrative here is pure changelog.
 > it points at, so the reachable sequence is: reply thinly, rewrite those lines, merge. The half
 > nobody could re-evaluate was also the half nobody was checking.
 
-**Not yet applied** to `.github/workflows/review_threads.yml` (root, held by
-#491/#492), `templates/python-common/bin/enable_repo_rules.sh` (the same #196
-story, told from the ruleset side — held by the #129 dispatch claim), and
-`templates/common/bin/check_review_threads.py` (held by PR #424). Follow-up
-once those land.
+**Applied (checked 2026-11-29).** #491 and #492 are merged (2026-09-18 and 2026-10-10), and the
+root `.github/workflows/review_threads.yml` now sets `REVIEW_THREADS_REQUIRE_RESOLVED: "1"`, as
+the template copies do. The other two holds named here are gone: #129 is a closed issue, and
+PR #424 was closed without merging. `templates/common/bin/check_review_threads.py` carries the
+flag. `templates/python-common/bin/enable_repo_rules.sh` was not re-audited for the #196 change.
 
 ## `review-threads.yml` — no `concurrency:` block, ever (#216)
 
@@ -105,8 +105,8 @@ so nothing but the changelog framing is lost by trimming it.
 > ⚠️ REVERSED 2026-11-25 (blueprintx#1319, owner decision; shipped with #1345). The always-running
 > listener is now the `Review Threads relay` workflow, below.
 
-**Not yet applied** to `.github/workflows/review_threads.yml` (root) — held by
-PRs #491/#492. Follow-up once those land.
+**Applied.** The root `.github/workflows/review_threads.yml` was held by PRs #491 and #492;
+both are merged. Its concurrency group is the per-PR one described in the relay section below.
 
 ## `Review Threads relay` — review events publish from the default branch (#1319, #1345)
 
@@ -143,6 +143,38 @@ review-gate App rather than from `github-actions`. Without the App, the hole rem
   `PR Quality Gate` under its own `workflow_run.workflows`. By the load-time rule above that
   file is probably rejected too; the shape test exempts it by name until #1356 fixes it. It is outside this change's surface.
 - **Cost.** One extra runner per review event on every PR, including same-repo ones.
+- **Concurrency (#1357).** A relay run for a review event on a same-repo PR runs in
+  `review-gate-<PR#>`, the group the gate uses (groups are repo-wide, across workflows), so a
+  relay, a `pull_request_target` run and a comment-triggered run of one PR are serialized. The
+  number comes from `workflow_run.pull_requests[0]`, which is empty for a fork PR; a fork (the
+  one predicate is `head_repository.full_name != github.repository`) keeps a per-branch key
+  `review-relay-<head repo>-<head branch>`. `cancel-in-progress` is **false**, on purpose. A relay
+  run also starts for every completed `Review Threads` run that is not a review event; its job is
+  skipped but its workflow-level group is not, so with `true` it would cancel a newer gate run in
+  the same group and post nothing. Those runs get their own `review-relay-skip-<run_id>` group.
+  With `false` a running evaluation is never cancelled; at most a queued one is replaced by a
+  newer one, which re-reads the threads and posts for itself.
+- **No head SHA, no silent skip.** The post step is skipped when `Read the PR head` fails, which
+  used to leave the required check absent with only the head step's own red. A step in front of it
+  (`Fail loudly when no head SHA was read`, in every gate and relay) now fails the job with
+  `::error::no head SHA was read` in that case; the relay only once a PR was resolved. The post
+  step itself keeps its `steps.head.outputs.sha != ''` condition, which
+  `tests/test_review_app_token.sh` pins.
+- **ts-common relay and the fork 403 (#1336).** Done by #1355: `ts-common` has its own
+  `review-threads-relay.yml`, and review-event runs in `Review Threads` hold `permissions: {}`
+  and never call `POST check-runs`, so a fork review run has nothing to 403 on.
+- **The gate reads code and roster from the default branch.** Every relay and gate run checks out
+  `github.event.repository.default_branch`, so a PR's own edit to `check_review_threads.py` or
+  `.review-bots.yaml` takes effect only after it merges.
+- **A fork PR's relay run waits for the owner's approval.** GitHub holds workflow runs triggered
+  by first-time fork contributors until a maintainer approves them, so the `Review Threads`
+  run, and the relay that follows it, stay pending and `Review threads answered` stays pending
+  until then.
+- **No re-run when the last thread is resolved.** `pull_request_review_thread` is a webhook event,
+  not a workflow trigger: it is absent from GitHub's list of events that trigger workflows
+  (<https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows>,
+  fetched 2026-11-29: no occurrence, while `pull_request_review_comment` and `pull_request_review`
+  are listed). Adding it to `on:` makes GitHub reject the file, so no workflow subscribes to it.
 
 ## `.greptile/` — Greptile reviews only when asked (#737)
 

@@ -119,6 +119,12 @@ jobs:
           str_now=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.head.sha' 2>/dev/null) || str_now=""
           if [ "$str_now" = "$STR_HEAD" ]; then echo "stable=true" >> "$GITHUB_OUTPUT"; else echo "stable=false" >> "$GITHUB_OUTPUT"; fi
 
+      - name: Fail loudly when no head SHA was read
+        if: "!cancelled() && steps.head.outputs.sha == ''"
+        run: |
+          echo "::error::no head SHA was read, so no check-run was posted for the required check"
+          exit 1
+
       - name: Post the required result as a check-run on the PR head
         if: "!cancelled() && steps.head.outputs.sha != ''"
         env:
