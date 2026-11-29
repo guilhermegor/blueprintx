@@ -2959,7 +2959,7 @@ review-gate App rather than from <code>github-actions</code>. Without the App, t
   no review-gate App publisher job and a staged review-bot roster step. Its relay mirrors that.</li>
 <li><strong>Known self-listening file.</strong> <code>templates/python-common/.github/workflows/pr-gate.yml</code> lists
   <code>PR Quality Gate</code> under its own <code>workflow_run.workflows</code>. By the load-time rule above that
-  file is probably rejected too; the shape test exempts it by name until #1356 fixes it. It is outside this change's surface.</li>
+  file was probably rejected too. Fixed by #1356: the <code>late_rerun</code> job moved to <code>pr-gate-late-rerun.yml</code> and the shape test no longer exempts the file.</li>
 <li><strong>Cost.</strong> One extra runner per review event on every PR, including same-repo ones.</li>
 </ul>
 <h2 id="greptile-greptile-reviews-only-when-asked-737"><code>.greptile/</code> — Greptile reviews only when asked (#737)<a class="headerlink" href="#greptile-greptile-reviews-only-when-asked-737" title="Permanent link">&para;</a></h2>
