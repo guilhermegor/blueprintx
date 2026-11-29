@@ -392,6 +392,7 @@ lib_minimal_copy_github_assets() {
         cp "$COMMON_TEMPLATE_ROOT/.github/workflows/secret-scan.yml" "$project_path/.github/workflows/secret-scan.yml"
     fi
     cp "$COMMON_TEMPLATE_ROOT/.github/workflows/review-threads.yml" "$project_path/.github/workflows/review-threads.yml"
+    cp "$COMMON_TEMPLATE_ROOT/.github/workflows/review-threads-relay.yml" "$project_path/.github/workflows/review-threads-relay.yml"
     cp "$COMMON_TEMPLATE_ROOT/.github/workflows/coderabbit-trigger.yml" "$project_path/.github/workflows/coderabbit-trigger.yml"
     cp "$COMMON_TEMPLATE_ROOT/.github/workflows/review-retry.yml" "$project_path/.github/workflows/review-retry.yml"
     cp "$COMMON_TEMPLATE_ROOT/.github/workflows/pr-gate.yml" "$project_path/.github/workflows/pr-gate.yml"
