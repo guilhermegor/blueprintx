@@ -101,6 +101,39 @@ so nothing but the changelog framing is lost by trimming it.
 > be reported`, which no re-run clears.
 > Closing this properly inside Actions needs a webhook receiver or GitHub App dispatching a
 > `repository_dispatch` on `resolved`; not worth a always-on listener for this repo.
+>
+> ⚠️ REVERSED 2026-11-25 (blueprintx#1319, owner decision; shipped with #1345). The always-running
+> listener is now the `Review Threads relay` workflow, below.
+
+## `Review Threads relay` — review events publish from the default branch (#1319, #1345)
+
+Applies to `.github/workflows/review_threads_relay.yml`,
+`templates/python-common/.github/workflows/review-threads-relay.yml` and
+`templates/ts-common/.github/workflows/review-threads-relay.yml`.
+
+`pull_request_review` and `pull_request_review_comment` run the workflow definition of the PR's
+merge ref, so a same-repo PR could edit the guard and use `checks: write` to post success on
+review activity, and a fork's review run got a read-only token and could not post at all. The
+review-event runs of `Review Threads` now only record that a review happened (job
+`record-review`, `permissions: {}`, no secrets, a per-run concurrency group so it cannot cancel
+a gate run). A separate workflow, `Review Threads relay`, listens to `Review Threads` through
+`workflow_run`. GitHub always loads a `workflow_run` workflow from the default branch and runs it
+in the base repository with write permissions, so the PR cannot edit the publisher. It resolves
+the PR from the run's head repository and branch, re-runs the shared gate checked out from the
+default branch, and posts `Review threads answered`, through the review-gate App when it is
+configured. The `pull_request_target` and `issue_comment` paths are unchanged.
+
+- **The relay must be its own file.** #1331 put the `workflow_run` trigger inside the workflow it
+  listens to. GitHub rejects that at load time (`Workflow 'Review Threads' cannot listen to
+  itself.`), so the whole file was invalid and no event ran it. actionlint passes such a file;
+  `tests/test_review_workflow_shape.sh` carries the should-fail check actionlint lacks.
+- **`ts-common` differs by design from `python-common` only where its main workflow already did:**
+  no review-gate App publisher job and a staged review-bot roster step. Its relay mirrors that.
+- **Known self-listening file.** `templates/python-common/.github/workflows/pr-gate.yml` lists
+  `PR Quality Gate` under its own `workflow_run.workflows`. By the load-time rule above that
+  file is probably rejected too; the shape test exempts it by name until a separate change
+  decides it. It is outside this change's surface.
+- **Cost.** One extra runner per review event on every PR, including same-repo ones.
 
 **Not yet applied** to `.github/workflows/review_threads.yml` (root) — held by
 PRs #491/#492. Follow-up once those land.

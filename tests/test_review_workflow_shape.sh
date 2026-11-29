@@ -57,7 +57,7 @@ gate_run_blocks_clean() {
 		/^ +(- )?run: / { if ($0 ~ BAD) bad = 1; inrun = 0; next }
 		inrun { match($0, /^ */); if (RLENGTH < ind && $0 !~ /^ *$/) inrun = 0; else if ($0 ~ BAD) bad = 1 }
 		END { exit bad }
-	' BAD='\\$\\{\\{[^}]*(comment\\.body|issue\\.(title|body)|pull_request\\.(title|body)|review\\.body|head_ref|head\\.ref|label\\.name)' "$1"
+	' BAD='\\$\\{\\{[^}]*(comment\\.body|issue\\.(title|body)|pull_request\\.(title|body)|review\\.body|head_ref|head\\.ref|head_branch|head_sha|label\\.name)' "$1"
 }
 gate_secrets_token_only() { ! awk '/^  publish-app-check:/{f=1} !f' "$1" | grep -E 'secrets\.' | grep -qvE 'secrets\.GITHUB_TOKEN( |$)'; }
 gate_run_blocks_reject_injection() {
@@ -363,6 +363,93 @@ every_suite_wired() {
 }
 check "every tests/test_*.sh is referenced by a workflow or the pre-commit config" \
 	every_suite_wired
+
+workflow_listens_to_itself() {
+	python3 - "$@" <<'PY'
+import sys
+import yaml
+bad = 0
+for path in sys.argv[1:]:
+    wf = yaml.safe_load(open(path)) or {}
+    on = wf.get("on", wf.get(True)) or {}
+    run = on.get("workflow_run") if isinstance(on, dict) else None
+    if run and wf.get("name") in (run.get("workflows") or []):
+        print("self-listening:", path)
+        bad = 1
+sys.exit(bad)
+PY
+}
+review_event_jobs_cannot_write_checks() {
+	python3 - "$@" <<'PY'
+import sys
+import yaml
+EXCLUDED = "!startsWith(github.event_name, 'pull_request_review')"
+bad = 0
+for path in sys.argv[1:]:
+    for name, job in (yaml.safe_load(open(path)).get("jobs") or {}).items():
+        if EXCLUDED in " ".join(str(job.get("if", "")).split()):
+            continue
+        perms = job.get("permissions")
+        if not isinstance(perms, dict) or perms.get("checks") == "write":
+            print("review-event job may hold checks: write:", path, name)
+            bad = 1
+sys.exit(bad)
+PY
+}
+all_workflow_files() {
+	ls "$REPO_ROOT"/.github/workflows/*.yml "$REPO_ROOT"/templates/*/.github/workflows/*.yml
+}
+KNOWN_SELF_LISTENING_PR_GATE="$REPO_ROOT/templates/python-common/.github/workflows/pr-gate.yml"
+mapfile -t ALL_WORKFLOWS < <(all_workflow_files | grep -vxF "$KNOWN_SELF_LISTENING_PR_GATE")
+RELAYS=(
+	"$REPO_ROOT/.github/workflows/review_threads_relay.yml"
+	"$REPO_ROOT/templates/python-common/.github/workflows/review-threads-relay.yml"
+	"$REPO_ROOT/templates/ts-common/.github/workflows/review-threads-relay.yml"
+)
+self_listening_rejects_fixture() {
+	local str_dir rc=0
+	str_dir=$(mktemp -d)
+	printf 'name: A\non:\n  workflow_run:\n    workflows: ["B", "A"]\njobs: {}\n' >"$str_dir/self.yml"
+	printf 'name: A\non:\n  workflow_run:\n    workflows: ["B"]\njobs: {}\n' >"$str_dir/ok.yml"
+	workflow_listens_to_itself "$str_dir/self.yml" >/dev/null && rc=1
+	workflow_listens_to_itself "$str_dir/ok.yml" || rc=1
+	rm -rf "$str_dir"
+	return $rc
+}
+review_jobs_reject_fixture() {
+	local str_dir rc=0
+	str_dir=$(mktemp -d)
+	printf 'jobs:\n  a:\n    permissions: {}\n    if: startsWith(github.event_name, "pull_request_review")\n' >"$str_dir/ok.yml"
+	printf 'jobs:\n  a:\n    permissions:\n      checks: write\n' >"$str_dir/write.yml"
+	printf 'jobs:\n  a:\n    runs-on: x\n' >"$str_dir/inherits.yml"
+	review_event_jobs_cannot_write_checks "$str_dir/ok.yml" || rc=1
+	review_event_jobs_cannot_write_checks "$str_dir/write.yml" >/dev/null && rc=1
+	review_event_jobs_cannot_write_checks "$str_dir/inherits.yml" >/dev/null && rc=1
+	rm -rf "$str_dir"
+	return $rc
+}
+relay_listens_to_gate() { gate_has "$1" '^    workflows: \["Review Threads"\]$' && gate_has "$1" '^name: Review Threads relay$'; }
+relay_checks_out_base_only() { gate_checkout_is_base "$1"; }
+gate_lists_relay_as_protected() {
+	grep -qF -e '-e .github/workflows/review_threads_relay.yml' "$1" &&
+		grep -qF -e '-e templates/python-common/.github/workflows/review-threads-relay.yml' "$1" &&
+		grep -qF -e '-e templates/ts-common/.github/workflows/review-threads-relay.yml' "$1"
+}
+check "no workflow lists its own name under workflow_run.workflows (actionlint cannot see this)" \
+	workflow_listens_to_itself "${ALL_WORKFLOWS[@]}"
+check "the self-listening check rejects a self-listening fixture and passes a clean one" self_listening_rejects_fixture
+check "review-event jobs hold no checks: write path to post the required check" \
+	review_event_jobs_cannot_write_checks "${GATES[@]}"
+check "the review-event permission check rejects a writer and an inheriting job" review_jobs_reject_fixture
+check "the gate-protected list names every relay workflow" gate_lists_relay_as_protected "${GATES[0]}"
+for relay in "${RELAYS[@]}"; do
+	label="${relay#"$REPO_ROOT"/}"
+	check "$label listens to Review Threads from its own named workflow" relay_listens_to_gate "$relay"
+	check "$label checks out the default branch only" relay_checks_out_base_only "$relay"
+	check "$label interpolates no author-controlled field into a run: block" gate_run_blocks_clean "$relay"
+	check "$label posts the result as a check-run even after a failure, not after a cancel" gate_posts_unless_cancelled "$relay"
+	check "$label hands the head read at start to the gate step" gate_step_gets_evaluated_head "$relay"
+done
 
 [ "$int_failures" -eq 0 ] && echo "all passed" || {
 	echo "$int_failures failure(s)"
