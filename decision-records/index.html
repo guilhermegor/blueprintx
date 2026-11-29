@@ -5562,9 +5562,22 @@ check to that App.</p>
   <code>cancelled</code> (5 near-simultaneous review events on 14c68c49 left 3 such entries and one running
   publish that succeeded). That job is not a required check, and the required gate job, which has
   no group, was never cancelled.</li>
-<li><strong>The pin lives in the environment.</strong> <code>REVIEW_APP_INTEGRATION_ID</code> must be exported on every
-  run of <code>enable_repo_rules.sh</code>; a rerun without it rewrites the ruleset unpinned. Keep it in the
-  same place the apply is run from.</li>
+<li><strong>The pin is kept on a rerun (blueprintx#1335).</strong> <code>REVIEW_APP_INTEGRATION_ID</code> makes
+  <code>enable_repo_rules.sh</code> set the pin. A rerun without it reads the live ruleset and keeps an
+  existing pin, with a warning, instead of rewriting the check unpinned. Removing a pin is a manual
+  act in Settings, Rules.</li>
+<li><strong>The client id may be a variable (blueprintx#1335).</strong> <code>vars.REVIEW_APP_CLIENT_ID</code> is read first
+  and the <code>REVIEW_APP_CLIENT_ID</code> secret is the fallback; the private key stays a secret only. An
+  organization-level variable of the same name therefore wins over a repository secret: set it at
+  one level only.</li>
+<li><strong>An unreadable live ruleset aborts the apply.</strong> When <code>REVIEW_APP_INTEGRATION_ID</code> is unset the
+  script reads the live ruleset to keep its pin; if that read fails it stops with an error naming
+  the repo and ruleset and writes nothing, since rewriting unpinned would be the silent unpin. A
+  ruleset that simply has no pin stays unpinned. <code>dry_run</code> is offline and prints the declared
+  state only, so it never shows a kept pin.</li>
+<li><strong>The App conclusion follows the gate job (blueprintx#1335).</strong> <code>success</code> needs the gate step, an
+  unmoved head and <code>needs.review-gate-runner.result == success</code>, so a failing later step in the
+  gate job cannot leave the job red while the App check is green.</li>
 <li><strong>Same name, two publishers.</strong> Unpinned, the Actions job and the App both report
   <code>Review threads answered</code> on a SHA. How GitHub resolves duplicate-name required checks across
   apps is not verified, so treat the App path as coherent only when pinned.</li>
