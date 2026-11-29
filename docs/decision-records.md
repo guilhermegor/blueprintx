@@ -105,6 +105,9 @@ so nothing but the changelog framing is lost by trimming it.
 > ⚠️ REVERSED 2026-11-25 (blueprintx#1319, owner decision; shipped with #1345). The always-running
 > listener is now the `Review Threads relay` workflow, below.
 
+**Not yet applied** to `.github/workflows/review_threads.yml` (root) — held by
+PRs #491/#492. Follow-up once those land.
+
 ## `Review Threads relay` — review events publish from the default branch (#1319, #1345)
 
 Applies to `.github/workflows/review_threads_relay.yml`,
@@ -118,10 +121,17 @@ review-event runs of `Review Threads` now only record that a review happened (jo
 `record-review`, `permissions: {}`, no secrets, a per-run concurrency group so it cannot cancel
 a gate run). A separate workflow, `Review Threads relay`, listens to `Review Threads` through
 `workflow_run`. GitHub always loads a `workflow_run` workflow from the default branch and runs it
-in the base repository with write permissions, so the PR cannot edit the publisher. It resolves
+in the base repository with write permissions, so the PR cannot edit the relay. It resolves
 the PR from the run's head repository and branch, re-runs the shared gate checked out from the
 default branch, and posts `Review threads answered`, through the review-gate App when it is
 configured. The `pull_request_target` and `issue_comment` paths are unchanged.
+
+⚠️ **Scope of the guarantee.** The relay closes the fork-side gap (a fork review run can now
+publish) and removes the publisher from review-event runs. It does not stop a same-repo PR from
+editing `review_threads.yml` itself: review events still run that merge-ref definition, which
+holds workflow-level `checks: write`, so an added job could post success on a review event. That
+bypass is closed only when branch protection requires `Review threads answered` from the
+review-gate App rather than from `github-actions`. Without the App, the hole remains.
 
 - **The relay must be its own file.** #1331 put the `workflow_run` trigger inside the workflow it
   listens to. GitHub rejects that at load time (`Workflow 'Review Threads' cannot listen to
@@ -131,12 +141,8 @@ configured. The `pull_request_target` and `issue_comment` paths are unchanged.
   no review-gate App publisher job and a staged review-bot roster step. Its relay mirrors that.
 - **Known self-listening file.** `templates/python-common/.github/workflows/pr-gate.yml` lists
   `PR Quality Gate` under its own `workflow_run.workflows`. By the load-time rule above that
-  file is probably rejected too; the shape test exempts it by name until a separate change
-  decides it. It is outside this change's surface.
+  file is probably rejected too; the shape test exempts it by name until #1356 fixes it. It is outside this change's surface.
 - **Cost.** One extra runner per review event on every PR, including same-repo ones.
-
-**Not yet applied** to `.github/workflows/review_threads.yml` (root) — held by
-PRs #491/#492. Follow-up once those land.
 
 ## `.greptile/` — Greptile reviews only when asked (#737)
 
