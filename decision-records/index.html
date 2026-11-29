@@ -2924,9 +2924,44 @@ it starts publishes NOTHING — leaving the required context <code>Expected — 
 be reported</code>, which no re-run clears.
 Closing this properly inside Actions needs a webhook receiver or GitHub App dispatching a
 <code>repository_dispatch</code> on <code>resolved</code>; not worth a always-on listener for this repo.</p>
+<p>⚠️ REVERSED 2026-11-25 (blueprintx#1319, owner decision; shipped with #1345). The always-running
+listener is now the <code>Review Threads relay</code> workflow, below.</p>
 </blockquote>
 <p><strong>Not yet applied</strong> to <code>.github/workflows/review_threads.yml</code> (root) — held by
 PRs #491/#492. Follow-up once those land.</p>
+<h2 id="review-threads-relay-review-events-publish-from-the-default-branch-1319-1345"><code>Review Threads relay</code> — review events publish from the default branch (#1319, #1345)<a class="headerlink" href="#review-threads-relay-review-events-publish-from-the-default-branch-1319-1345" title="Permanent link">&para;</a></h2>
+<p>Applies to <code>.github/workflows/review_threads_relay.yml</code>,
+<code>templates/python-common/.github/workflows/review-threads-relay.yml</code> and
+<code>templates/ts-common/.github/workflows/review-threads-relay.yml</code>.</p>
+<p><code>pull_request_review</code> and <code>pull_request_review_comment</code> run the workflow definition of the PR's
+merge ref, so a same-repo PR could edit the guard and use <code>checks: write</code> to post success on
+review activity, and a fork's review run got a read-only token and could not post at all. The
+review-event runs of <code>Review Threads</code> now only record that a review happened (job
+<code>record-review</code>, <code>permissions: {}</code>, no secrets, a per-run concurrency group so it cannot cancel
+a gate run). A separate workflow, <code>Review Threads relay</code>, listens to <code>Review Threads</code> through
+<code>workflow_run</code>. GitHub always loads a <code>workflow_run</code> workflow from the default branch and runs it
+in the base repository with write permissions, so the PR cannot edit the relay. It resolves
+the PR from the run's head repository and branch, re-runs the shared gate checked out from the
+default branch, and posts <code>Review threads answered</code>, through the review-gate App when it is
+configured. The <code>pull_request_target</code> and <code>issue_comment</code> paths are unchanged.</p>
+<p>⚠️ <strong>Scope of the guarantee.</strong> The relay closes the fork-side gap (a fork review run can now
+publish) and removes the publisher from review-event runs. It does not stop a same-repo PR from
+editing <code>review_threads.yml</code> itself: review events still run that merge-ref definition, which
+holds workflow-level <code>checks: write</code>, so an added job could post success on a review event. That
+bypass is closed only when branch protection requires <code>Review threads answered</code> from the
+review-gate App rather than from <code>github-actions</code>. Without the App, the hole remains.</p>
+<ul>
+<li><strong>The relay must be its own file.</strong> #1331 put the <code>workflow_run</code> trigger inside the workflow it
+  listens to. GitHub rejects that at load time (<code>Workflow 'Review Threads' cannot listen to
+  itself.</code>), so the whole file was invalid and no event ran it. actionlint passes such a file;
+  <code>tests/test_review_workflow_shape.sh</code> carries the should-fail check actionlint lacks.</li>
+<li><strong><code>ts-common</code> differs by design from <code>python-common</code> only where its main workflow already did:</strong>
+  no review-gate App publisher job and a staged review-bot roster step. Its relay mirrors that.</li>
+<li><strong>Known self-listening file.</strong> <code>templates/python-common/.github/workflows/pr-gate.yml</code> lists
+  <code>PR Quality Gate</code> under its own <code>workflow_run.workflows</code>. By the load-time rule above that
+  file is probably rejected too; the shape test exempts it by name until #1356 fixes it. It is outside this change's surface.</li>
+<li><strong>Cost.</strong> One extra runner per review event on every PR, including same-repo ones.</li>
+</ul>
 <h2 id="greptile-greptile-reviews-only-when-asked-737"><code>.greptile/</code> — Greptile reviews only when asked (#737)<a class="headerlink" href="#greptile-greptile-reviews-only-when-asked-737" title="Permanent link">&para;</a></h2>
 <p>Every scaffold ships <code>.greptile/config.json</code> (from <code>templates/common/</code>) with
 <code>"autoReview": []</code>, plus a per-skeleton <code>rules.md</code> and a <code>files.json</code> pointing at the
