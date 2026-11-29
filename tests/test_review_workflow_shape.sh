@@ -526,19 +526,21 @@ guard_fixtures_reject() {
 relay_group_fixtures_reject() {
 	local str_dir rc=0
 	str_dir=$(mktemp -d)
-	printf "  group: review-relay-\${{ github.event.workflow_run.head_branch }}\n  cancel-in-progress: true\n" >"$str_dir/own.yml"
+	printf "concurrency:\n  group: review-relay-\${{ github.event.workflow_run.head_branch }}\n  cancel-in-progress: true\n" >"$str_dir/own.yml"
 	local str_skip str_rest str_route
 	str_skip="!startsWith(github.event.workflow_run.event, 'pull_request_review') && format('review-relay-skip-{0}', github.run_id) || "
 	str_rest="format('review-gate-{0}', github.event.workflow_run.pull_requests[0].number) || format('review-relay-{0}-{1}', github.event.workflow_run.head_repository.full_name, x)"
 	str_route="(github.event.workflow_run.head_repository.full_name != github.repository || !github.event.workflow_run.pull_requests[0].number) && format('review-relay-{0}-{1}', github.event.workflow_run.head_repository.full_name, x) || format('review-gate-{0}', github.event.workflow_run.pull_requests[0].number)"
-	printf '  group: ${{ %s%s }}\n  cancel-in-progress: true\n' "$str_skip" "$str_route" >"$str_dir/cancels.yml"
+	printf 'concurrency:\n  group: ${{ %s%s }}\n  cancel-in-progress: true\n' "$str_skip" "$str_route" >"$str_dir/cancels.yml"
+	printf 'concurrency:\n  group: ${{ %s%s }}\n  cancel-in-progress: false\n' "$str_skip" "$str_route" >"$str_dir/control.yml"
 	sed -n '/^concurrency:/,/^  cancel-in-progress:/p' "$REPO_ROOT/.github/workflows/review_threads_relay.yml" >"$str_dir/ok.yml"
-	printf '  group: ${{ %s%s }}\n  cancel-in-progress: false\n' "$str_skip" "$str_rest" >"$str_dir/wrongroute.yml"
-	printf '  group: ${{ %s }}\n  cancel-in-progress: false\n' "$str_route" >"$str_dir/noskip.yml"
+	printf 'concurrency:\n  group: ${{ %s%s }}\n  cancel-in-progress: false\n' "$str_skip" "$str_rest" >"$str_dir/wrongroute.yml"
+	printf 'concurrency:\n  group: ${{ %s }}\n  cancel-in-progress: false\n' "$str_route" >"$str_dir/noskip.yml"
 	printf 'if: github.event.workflow_run.head_repository.fork\n' >"$str_dir/forkprop.yml"
 	printf 'if: github.event.workflow_run.head_repository.full_name == github.repository\n' >"$str_dir/eq.yml"
 	printf 'if: github.event.workflow_run.head_repository.full_name != github.repository\n' >"$str_dir/pred.yml"
 	relay_shares_gate_group "$str_dir/ok.yml" || rc=1
+	relay_shares_gate_group "$str_dir/control.yml" || rc=1
 	relay_shares_gate_group "$str_dir/own.yml" && rc=1
 	relay_shares_gate_group "$str_dir/cancels.yml" && rc=1
 	relay_shares_gate_group "$str_dir/noskip.yml" && rc=1
