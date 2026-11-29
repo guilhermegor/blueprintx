@@ -469,22 +469,39 @@ done
 
 post_step_guards_empty_head() {
 	awk '
-		/^      - name: / { inblk = 0 }
+		/^      - / { inblk = 0 }
 		/^      - name: Fail loudly when no head SHA was read$/ { inblk = 1; seen = 1 }
-		inblk && /^        if: .*steps\.head\.outputs\.sha == \x27\x27/ { cond = 1 }
+		inblk && /^        if: / && index($0, "steps.head.outputs.sha == " q q) { cond = 1 }
 		inblk && /::error::no head SHA was read/ { err = 1 }
 		inblk && /^          exit 1$/ { ex = 1 }
 		END { exit !(seen && cond && err && ex) }
-	' "$1"
+	' q="'" "$1"
+}
+gate_group_is_the_one_relay_joins() {
+	grep -qE '^  group: review-gate-\$\{\{.*github\.event\.pull_request\.number \|\| github\.event\.issue\.number' "$1"
 }
 relay_shares_gate_group() {
-	grep -qF "format('review-gate-{0}', github.event.workflow_run.pull_requests[0].number)" "$1" &&
+	grep -qF "!startsWith(github.event.workflow_run.event, 'pull_request_review')" "$1" &&
+		grep -qF "format('review-relay-skip-{0}', github.run_id)" "$1" &&
+		grep -qF "format('review-gate-{0}', github.event.workflow_run.pull_requests[0].number)" "$1" &&
 		grep -qF "format('review-relay-{0}-{1}', github.event.workflow_run.head_repository.full_name" "$1" &&
 		grep -qE '^  cancel-in-progress: false$' "$1"
 }
 relay_has_one_fork_predicate() {
 	grep -qF 'github.event.workflow_run.head_repository.full_name != github.repository' "$1" &&
 		! grep -qE '\.fork\b|head_repository\.full_name == github\.repository|github\.repository == .*head' "$1"
+}
+gate_group_fixtures_reject() {
+	local str_dir rc=0
+	str_dir=$(mktemp -d)
+	printf '  group: review-gate-${{ (startsWith(github.event_name, "x") && github.run_id) || github.event.pull_request.number || github.event.issue.number || github.run_id }}\n' >"$str_dir/ok.yml"
+	printf '  group: review-gate-${{ github.run_id }}\n' >"$str_dir/runid.yml"
+	printf '  group: gate-${{ github.event.pull_request.number || github.event.issue.number }}\n' >"$str_dir/prefix.yml"
+	gate_group_is_the_one_relay_joins "$str_dir/ok.yml" || rc=1
+	gate_group_is_the_one_relay_joins "$str_dir/runid.yml" && rc=1
+	gate_group_is_the_one_relay_joins "$str_dir/prefix.yml" && rc=1
+	rm -rf "$str_dir"
+	return $rc
 }
 guard_fixtures_reject() {
 	local str_dir rc=0
@@ -497,6 +514,8 @@ guard_fixtures_reject() {
 	post_step_guards_empty_head "$str_dir/noguard.yml" && rc=1
 	post_step_guards_empty_head "$str_dir/silent.yml" && rc=1
 	post_step_guards_empty_head "$str_dir/nocond.yml" && rc=1
+	printf "      - name: Fail loudly when no head SHA was read\n        run: echo hi\n      - uses: x\n        if: steps.head.outputs.sha == ''\n        run: |\n          echo \"::error::no head SHA was read\"\n          exit 1\n" >"$str_dir/bleed.yml"
+	post_step_guards_empty_head "$str_dir/bleed.yml" && rc=1
 	rm -rf "$str_dir"
 	return $rc
 }
@@ -504,14 +523,18 @@ relay_group_fixtures_reject() {
 	local str_dir rc=0
 	str_dir=$(mktemp -d)
 	printf "  group: review-relay-\${{ github.event.workflow_run.head_branch }}\n  cancel-in-progress: true\n" >"$str_dir/own.yml"
-	printf "  group: \${{ format('review-gate-{0}', github.event.workflow_run.pull_requests[0].number) || format('review-relay-{0}-{1}', github.event.workflow_run.head_repository.full_name, x) }}\n  cancel-in-progress: true\n" >"$str_dir/cancels.yml"
-	printf "  group: \${{ format('review-gate-{0}', github.event.workflow_run.pull_requests[0].number) || format('review-relay-{0}-{1}', github.event.workflow_run.head_repository.full_name, x) }}\n  cancel-in-progress: false\n" >"$str_dir/ok.yml"
+	str_skip="!startsWith(github.event.workflow_run.event, 'pull_request_review') && format('review-relay-skip-{0}', github.run_id) || "
+	str_rest="format('review-gate-{0}', github.event.workflow_run.pull_requests[0].number) || format('review-relay-{0}-{1}', github.event.workflow_run.head_repository.full_name, x)"
+	printf '  group: ${{ %s%s }}\n  cancel-in-progress: true\n' "$str_skip" "$str_rest" >"$str_dir/cancels.yml"
+	printf '  group: ${{ %s%s }}\n  cancel-in-progress: false\n' "$str_skip" "$str_rest" >"$str_dir/ok.yml"
+	printf '  group: ${{ %s }}\n  cancel-in-progress: false\n' "$str_rest" >"$str_dir/noskip.yml"
 	printf 'if: github.event.workflow_run.head_repository.fork\n' >"$str_dir/forkprop.yml"
 	printf 'if: github.event.workflow_run.head_repository.full_name == github.repository\n' >"$str_dir/eq.yml"
 	printf 'if: github.event.workflow_run.head_repository.full_name != github.repository\n' >"$str_dir/pred.yml"
 	relay_shares_gate_group "$str_dir/ok.yml" || rc=1
 	relay_shares_gate_group "$str_dir/own.yml" && rc=1
 	relay_shares_gate_group "$str_dir/cancels.yml" && rc=1
+	relay_shares_gate_group "$str_dir/noskip.yml" && rc=1
 	relay_has_one_fork_predicate "$str_dir/pred.yml" || rc=1
 	relay_has_one_fork_predicate "$str_dir/forkprop.yml" && rc=1
 	relay_has_one_fork_predicate "$str_dir/eq.yml" && rc=1
@@ -520,7 +543,9 @@ relay_group_fixtures_reject() {
 }
 check "the empty-head guard check rejects a missing step, a silent exit and an unconditional step" guard_fixtures_reject
 check "the relay group and fork predicate checks reject a separate group, a cancelling relay and a second fork test" relay_group_fixtures_reject
+check "the gate group check rejects a run-id-only group and a renamed prefix" gate_group_fixtures_reject
 for gate in "${GATES[@]}"; do
+	check "${gate#"$REPO_ROOT"/} keeps the review-gate-<PR#> group the relay joins" gate_group_is_the_one_relay_joins "$gate"
 	check "${gate#"$REPO_ROOT"/} has a step that fails with an ::error:: when no head SHA was read" post_step_guards_empty_head "$gate"
 done
 for relay in "${RELAYS[@]}"; do

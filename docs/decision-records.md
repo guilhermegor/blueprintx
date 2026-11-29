@@ -80,11 +80,12 @@ the current three-layer split in full, so the narrative here is pure changelog.
 > it points at, so the reachable sequence is: reply thinly, rewrite those lines, merge. The half
 > nobody could re-evaluate was also the half nobody was checking.
 
-**Applied (checked 2026-11-29).** #491 and #492 are merged (2026-09-18 and 2026-10-10), and the
-root `.github/workflows/review_threads.yml` now sets `REVIEW_THREADS_REQUIRE_RESOLVED: "1"`, as
-the template copies do. The other two holds named here are gone: #129 is a closed issue, and
-PR #424 was closed without merging. `templates/common/bin/check_review_threads.py` carries the
-flag. `templates/python-common/bin/enable_repo_rules.sh` was not re-audited for the #196 change.
+**Partly applied (checked 2026-11-29).** Applied: #491 and #492 are merged (2026-09-18 and
+2026-10-10), and the root `.github/workflows/review_threads.yml` now sets
+`REVIEW_THREADS_REQUIRE_RESOLVED: "1"`, as the template copies do;
+`templates/common/bin/check_review_threads.py` carries the flag. Holds gone: #129 is a closed
+issue, and PR #424 was closed without merging. **Still open:**
+`templates/python-common/bin/enable_repo_rules.sh` has not been re-audited for the #196 change.
 
 ## `review-threads.yml` — no `concurrency:` block, ever (#216)
 
@@ -152,8 +153,10 @@ review-gate App rather than from `github-actions`. Without the App, the hole rem
   run also starts for every completed `Review Threads` run that is not a review event; its job is
   skipped but its workflow-level group is not, so with `true` it would cancel a newer gate run in
   the same group and post nothing. Those runs get their own `review-relay-skip-<run_id>` group.
-  With `false` a running evaluation is never cancelled; at most a queued one is replaced by a
-  newer one, which re-reads the threads and posts for itself.
+  With `false`, one relay run never cancels another relay run; at most a queued one is replaced by
+  a newer one, which re-reads the threads and posts for itself. The gate keeps
+  `cancel-in-progress: true`, so a newer gate run in `review-gate-<PR#>` does cancel a running
+  relay. That is harmless: the newer gate run re-evaluates and posts the check itself.
 - **No head SHA, no silent skip.** The post step is skipped when `Read the PR head` fails, which
   used to leave the required check absent with only the head step's own red. A step in front of it
   (`Fail loudly when no head SHA was read`, in every gate and relay) now fails the job with
@@ -171,10 +174,10 @@ review-gate App rather than from `github-actions`. Without the App, the hole rem
   run, and the relay that follows it, stay pending and `Review threads answered` stays pending
   until then.
 - **No re-run when the last thread is resolved.** `pull_request_review_thread` is a webhook event,
-  not a workflow trigger: it is absent from GitHub's list of events that trigger workflows
-  (<https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows>,
+  not a documented workflow trigger: it is absent from GitHub's list of events that trigger
+  workflows (<https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows>,
   fetched 2026-11-29: no occurrence, while `pull_request_review_comment` and `pull_request_review`
-  are listed). Adding it to `on:` makes GitHub reject the file, so no workflow subscribes to it.
+  are listed). Adding it to `on:` is therefore not a fix, and no workflow subscribes to it.
 
 ## `.greptile/` — Greptile reviews only when asked (#737)
 
