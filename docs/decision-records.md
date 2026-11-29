@@ -154,7 +154,11 @@ review-gate App rather than from `github-actions`. Without the App, the hole rem
   skipped but its workflow-level group is not, so with `true` it would cancel a newer gate run in
   the same group and post nothing. Those runs get their own `review-relay-skip-<run_id>` group.
   With `false`, one relay run never cancels another relay run; at most a queued one is replaced by
-  a newer one, which re-reads the threads and posts for itself. The gate keeps
+  a newer one, which re-reads the threads and posts for itself. That replacement crosses
+  workflows: a relay that queues behind a running gate run replaces a gate run already pending in
+  `review-gate-<PR#>`, and the reverse, because GitHub keeps one pending run per group whatever
+  `cancel-in-progress` says. The replaced run shows as cancelled, which is harmless: the surviving
+  run reads the head and threads when it starts and posts the check itself. The gate keeps
   `cancel-in-progress: true`, so a newer gate run in `review-gate-<PR#>` does cancel a running
   relay. That is harmless: the newer gate run re-evaluates and posts the check itself.
 - **No head SHA, no silent skip.** The post step is skipped when `Read the PR head` fails, which

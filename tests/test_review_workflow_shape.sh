@@ -478,6 +478,26 @@ post_step_guards_empty_head() {
 		END { exit !(seen && cond && err && ex) }
 	' q="'" "$1"
 }
+relay_guard_waits_for_a_resolved_pr() {
+	awk '
+		/^      - / { inblk = 0 }
+		/^      - name: Fail loudly when no head SHA was read$/ { inblk = 1 }
+		inblk && /^        if: / && index($0, "steps.pr.outputs.number != " q q) { ok = 1 }
+		END { exit !ok }
+	' q="'" "$1"
+}
+relay_guard_scope_fixtures_reject() {
+	local str_dir rc=0
+	str_dir=$(mktemp -d)
+	printf "      - name: Fail loudly when no head SHA was read\n        if: \"!cancelled() && steps.pr.outputs.number != '' && steps.head.outputs.sha == ''\"\n        run: exit 1\n" >"$str_dir/ok.yml"
+	printf "      - name: Fail loudly when no head SHA was read\n        if: \"!cancelled() && steps.head.outputs.sha == ''\"\n        run: exit 1\n" >"$str_dir/unscoped.yml"
+	printf "      - name: Fail loudly when no head SHA was read\n        run: exit 1\n      - name: Other\n        if: \"steps.pr.outputs.number != ''\"\n        run: x\n" >"$str_dir/bleed.yml"
+	relay_guard_waits_for_a_resolved_pr "$str_dir/ok.yml" || rc=1
+	relay_guard_waits_for_a_resolved_pr "$str_dir/unscoped.yml" && rc=1
+	relay_guard_waits_for_a_resolved_pr "$str_dir/bleed.yml" && rc=1
+	rm -rf "$str_dir"
+	return $rc
+}
 gate_group_is_the_one_relay_joins() {
 	grep -qE '^  group: review-gate-\$\{\{.*github\.event\.pull_request\.number \|\| github\.event\.issue\.number' "$1"
 }
@@ -552,6 +572,7 @@ relay_group_fixtures_reject() {
 	return $rc
 }
 check "the empty-head guard check rejects a missing step, a silent exit and an unconditional step" guard_fixtures_reject
+check "the relay guard scope check rejects an unscoped guard and a condition on another step" relay_guard_scope_fixtures_reject
 check "the relay group and fork predicate checks reject a separate group, a cancelling relay and a second fork test" relay_group_fixtures_reject
 check "the gate group check rejects a run-id-only group and a renamed prefix" gate_group_fixtures_reject
 for gate in "${GATES[@]}"; do
@@ -561,6 +582,7 @@ done
 for relay in "${RELAYS[@]}"; do
 	label="${relay#"$REPO_ROOT"/}"
 	check "$label has a step that fails with an ::error:: when no head SHA was read" post_step_guards_empty_head "$relay"
+		check "$label scopes that error to a run with a resolved PR, so a no-PR relay stays green" relay_guard_waits_for_a_resolved_pr "$relay"
 	check "$label joins the PR's review-gate group, forks keep a per-branch key, and never cancels a run in progress" relay_shares_gate_group "$relay"
 	check "$label tests for a fork with the one predicate" relay_has_one_fork_predicate "$relay"
 done
