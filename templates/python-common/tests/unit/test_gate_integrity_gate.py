@@ -2853,3 +2853,13 @@ def test_a_bare_gate_change_ok_does_not_borrow_the_next_line() -> None:
 def test_a_gate_change_ok_with_a_reason_on_its_line_is_accepted() -> None:
     """#1382: the positive companion, so a pattern that never matches cannot pass unseen."""
     assert gate.RE_JUSTIFICATION.search("gate-change-ok:  real reason").group(1) == "real reason"
+
+
+def test_a_failing_git_diff_fails_the_gate_closed(
+    *, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """#1382: an unreadable diff is a ❌ line and exit 1, never an empty change list."""
+    monkeypatch.setattr(gate, "apply_root_flag", lambda _argv: True)
+    monkeypatch.setattr(gate, "resolve_base", lambda: "no-such-ref")
+
+    assert (gate.main([]), "❌ git failed" in capsys.readouterr().out) == (1, True)

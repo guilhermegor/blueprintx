@@ -212,6 +212,28 @@ def _git(list_args: list) -> str:
     return cls_proc.stdout
 
 
+def _git_checked(list_args: list) -> str:
+    """Run a git command and return stdout, raising when git exits non-zero.
+
+    Parameters
+    ----------
+    list_args : list of str
+        Arguments after ``git``.
+
+    Returns
+    -------
+    str
+        Captured stdout.
+    """
+    return subprocess.run(  # noqa: S603
+        ["git", *list_args],  # noqa: S607
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    ).stdout
+
+
 def default_branch() -> str:
     """Return a resolvable ref for the repository's default branch.
 
@@ -403,7 +425,7 @@ def changed_paths(str_base: str) -> list:
     """
     list_args = ["diff", "--name-status", "--no-renames"]
     list_args += [str_base, STR_INDEX_REF] if STR_INDEX_REF else ["--cached", str_base]
-    str_out = _git(list_args)
+    str_out = _git_checked(list_args)
     list_rows = []
     for str_line in str_out.splitlines():
         list_parts = str_line.split("\t")
@@ -2612,7 +2634,12 @@ def main(list_argv: list) -> int:
     if not str_base:
         return 1
 
-    list_changed = changed_paths(str_base)
+    try:
+        list_changed = changed_paths(str_base)
+    except subprocess.CalledProcessError as cls_exc:
+        print(f"❌ git failed ({' '.join(map(str, cls_exc.cmd))}): {cls_exc.stderr or cls_exc}")
+        return 1
+
     list_problems = collect_problems(list_changed, str_base=str_base)
     return report(list_problems, str_base=str_base, int_changed_count=len(list_changed))
 
