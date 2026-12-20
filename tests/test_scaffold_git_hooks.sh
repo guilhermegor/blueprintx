@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
 set -uo pipefail
+while IFS= read -r str_var; do unset "$str_var"; done < <(compgen -e | grep '^GIT_')
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 int_failures=0
