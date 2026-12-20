@@ -230,6 +230,15 @@ test_other_package_main_does_not_hide_stale_agents_md() {
     rm -rf "$str_root"
 }
 
+test_path_include_still_finds_the_kept_main() {
+    local str_root
+    str_root="$(make_project)"
+    printf '[tool.poetry]\npackages = [{ include = "pkg/**/*.py", from = "src" }]\n' >> "$str_root/pyproject.toml"
+    make_agents "$str_root"
+    expect "glob include, pkg/main.py kept" pass "$str_root" "" --strict
+    rm -rf "$str_root"
+}
+
 main() {
     local str_fn
     for str_fn in $(declare -F | awk '$3 ~ /^test_/ {print $3}'); do

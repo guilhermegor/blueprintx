@@ -86,8 +86,9 @@ def project_packages(
     Returns
     -------
     set of str
-        The ``[tool.poetry].packages`` ``include`` names; every top-level package under
-        ``src/`` when the manifest names none.
+        The ``[tool.poetry].packages`` ``include`` names that are packages under ``src/``;
+        every top-level package there when none is (a path or glob ``include``, or no
+        ``include`` at all).
     """
     path_pyproject = path_root / "pyproject.toml"
     dict_toml = (
@@ -97,7 +98,8 @@ def project_packages(
     )
     list_packages = dict_toml.get("tool", {}).get("poetry", {}).get("packages", [])
     set_named = {dict_pkg["include"] for dict_pkg in list_packages if "include" in dict_pkg}
-    return set_named or {str_module.partition(".")[0] for str_module in dict_modules}
+    set_shipped = {str_module.partition(".")[0] for str_module in dict_modules}
+    return (set_named & set_shipped) or set_shipped
 
 
 def stale_agents_lines(
@@ -349,7 +351,9 @@ def report_stale_agents(path_root: pathlib.Path) -> list[str]:
 
 
 def print_blockers(list_files: list[str], *, list_stale: list[str]) -> None:
-    """Print the findings that fail the gate even without ``--strict``.
+    """Print the placeholder files and the stale ``AGENTS.md`` lines.
+
+    Placeholder files always fail the gate; stale lines fail it only under ``--strict``.
 
     Parameters
     ----------
