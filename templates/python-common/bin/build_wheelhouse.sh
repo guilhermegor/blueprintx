@@ -12,6 +12,7 @@ WHEELHOUSE_DIR="${WHEELHOUSE_DIR:-$PROJECT_ROOT/../_wheels/$(basename "$PROJECT_
 WHEELHOUSE_PART_MB="${WHEELHOUSE_PART_MB:-45}"
 WHEELHOUSE_CLOSURE_MAX_ROUNDS="${WHEELHOUSE_CLOSURE_MAX_ROUNDS:-50}"
 SELECT_PY="$SCRIPT_DIR/lib/wheelhouse_select.py"
+declare -A DICT_PIP_IMPLEMENTATION_TAG=([cpython]=cp [pypy]=pp [ironpython]=ip [jython]=jy)
 
 resolve_target_env() {
 	TARGET_PYVER="${WHEELHOUSE_TARGET_PYTHON_VERSION:-}"
@@ -79,7 +80,7 @@ download_wheels() {
 		args_pip+=(
 			--platform "$WHEELHOUSE_PIP_PLATFORM"
 			--python-version "$TARGET_PYVER"
-			--implementation "$TARGET_IMPL"
+			--implementation "${DICT_PIP_IMPLEMENTATION_TAG[$TARGET_IMPL]:-$TARGET_IMPL}"
 			--only-binary=:all:
 		)
 		[[ -n "${WHEELHOUSE_PIP_ABI:-}" ]] && args_pip+=(--abi "$WHEELHOUSE_PIP_ABI")
