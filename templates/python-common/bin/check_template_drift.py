@@ -869,6 +869,11 @@ def removed_files(
     )
     if not dict_then:
         return None
+    if any(k.startswith(_PLACEHOLDER_PREFIX) for k in dict_then):
+        # the stamped list names src/project/; the project's files live under the real package
+        str_package = real_package(path_root)
+        if str_package is not None:
+            dict_then = _map_placeholder_package(dict_then, str_package=str_package)
     dict_renamed = renamed_sources(path_blueprintx_root, str_commit=str_commit)
     return {
         str_rel: _successors(
@@ -1056,10 +1061,16 @@ def real_package(path_root: pathlib.Path) -> str | None:
     try:
         dict_toml = tomllib.loads((path_root / "pyproject.toml").read_text(encoding="utf-8"))
         list_packages = dict_toml.get("tool", {}).get("poetry", {}).get("packages", [])
-    except (OSError, tomllib.TOMLDecodeError):
+    except (OSError, ValueError):
         list_packages = []
     list_declared = [
-        d["include"] for d in list_packages if d.get("from") == "src" and "include" in d
+        d["include"]
+        for d in (list_packages if isinstance(list_packages, list) else [])
+        if isinstance(d, dict)
+        and isinstance(d.get("include"), str)
+        and pathlib.PurePosixPath(str(d.get("from", ""))) == pathlib.PurePosixPath("src")
+        and d["include"].isidentifier()
+        and (path_root / "src" / d["include"]).is_dir()
     ]
     if list_declared:
         return list_declared[0]

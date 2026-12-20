@@ -805,3 +805,73 @@ def test_an_undeterminable_package_skips_and_changes_nothing(
     _update(path_project, "--apply", path_bx=path_bx)
 
     assert "SKIPPED" in capsys.readouterr().out and not (path_project / "src").exists()
+
+
+@pytest.mark.parametrize(
+    "str_toml",
+    [
+        '[tool.poetry]\npackages = "mypkg"\n',
+        '[tool.poetry]\npackages = ["mypkg"]\n',
+        '[tool.poetry]\npackages = [{ include = "mypkg*", from = "src" }]\n',
+        '[tool.poetry]\npackages = [{ include = "mypkg/sub", from = "src" }]\n',
+    ],
+)
+def test_a_malformed_packages_entry_is_not_trusted(tmp_path: Path, *, str_toml: str) -> None:
+    """A non-table, glob, or sub-path ``include`` falls back to the single ``src/`` package."""
+    _write_all(tmp_path, dict_files={"pyproject.toml": str_toml, "src/mypkg/__init__.py": ""})
+
+    assert drift.real_package(tmp_path) == "mypkg"
+
+
+def test_a_non_utf8_pyproject_falls_back_to_the_listing(tmp_path: Path) -> None:
+    """Invalid UTF-8 is a ``ValueError``; it must not crash the tool."""
+    _write_all(tmp_path, dict_files={"src/mypkg/__init__.py": ""})
+    (tmp_path / "pyproject.toml").write_bytes(b"\xff\xfe")
+
+    assert drift.real_package(tmp_path) == "mypkg"
+
+
+def test_a_slash_spelled_src_from_still_names_the_package(tmp_path: Path) -> None:
+    """``from = "./src/"`` is the same directory as ``"src"``."""
+    _write_all(
+        tmp_path,
+        dict_files={
+            "pyproject.toml": (
+                '[tool.poetry]\npackages = [{ include = "mypkg", from = "./src/" }]\n'
+            ),
+            "src/mypkg/__init__.py": "",
+            "src/other/__init__.py": "",
+        },
+    )
+
+    assert drift.real_package(tmp_path) == "mypkg"
+
+
+def test_removed_files_follow_the_real_package(
+    tmp_path: Path, *, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A file the template dropped from ``src/project/`` is found under ``src/<real_pkg>/``."""
+    _write_all(
+        tmp_path,
+        dict_files={
+            "src/mypkg/__init__.py": "",
+            "src/mypkg/mod.py": "a\n",
+            "src/mypkg/old.py": "b\n",
+        },
+    )
+    monkeypatch.setattr(
+        drift,
+        "stamped_sources",
+        lambda *_a, **_k: {"src/project/mod.py": "t/mod.py", "src/project/old.py": "t/old.py"},
+    )
+    monkeypatch.setattr(drift, "renamed_sources", lambda *_a, **_k: {})
+
+    dict_removed = drift.removed_files(
+        tmp_path,
+        path_blueprintx_root=tmp_path,
+        str_commit="x",
+        str_tier="lib-minimal",
+        dict_now={"src/mypkg/mod.py": "t/mod.py"},
+    )
+
+    assert dict_removed == {"src/mypkg/old.py": []}
