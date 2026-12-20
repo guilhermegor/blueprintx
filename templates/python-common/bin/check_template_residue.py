@@ -22,6 +22,11 @@ STR_UTILS_SEGMENT = "._internal.utils."
 STR_ENTRY_SUFFIX = ".main"
 RE_REQUIREMENT_NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 RE_NAME_SEPARATORS = re.compile(r"[-_.]+")
+RE_STALE_AGENTS = re.compile(
+    r"^\s*main\.py\s+# library core / entry point"
+    r"|dump everything into `main\.py`"
+    r"|^#+\s+Placeholder files\b",
+)
 
 
 def is_placeholder(path_file: pathlib.Path) -> bool:
@@ -64,6 +69,36 @@ def placeholder_modules(dict_modules: dict[str, pathlib.Path]) -> list[str]:
         and str_module.endswith(STR_ENTRY_SUFFIX)
         and is_placeholder(path_file)
     )
+
+
+def stale_agents_lines(path_root: pathlib.Path, dict_modules: dict[str, pathlib.Path]) -> list[str]:
+    """Name the ``AGENTS.md`` lines that still describe a deleted placeholder ``main.py``.
+
+    Parameters
+    ----------
+    path_root : pathlib.Path
+        Project root holding ``AGENTS.md``.
+    dict_modules : dict of str to pathlib.Path
+        Every module under ``src/``.
+
+    Returns
+    -------
+    list of str
+        One ``AGENTS.md:<line>: <text>`` per stale line; empty while a top-level ``main``
+        module exists or when there is no ``AGENTS.md``.
+    """
+    path_agents = path_root / "AGENTS.md"
+    if not path_agents.is_file() or any(
+        str_module.count(".") == 1 and str_module.endswith(STR_ENTRY_SUFFIX)
+        for str_module in dict_modules
+    ):
+        return []
+    list_lines = path_agents.read_text(encoding="utf-8").splitlines()
+    return [
+        f"AGENTS.md:{int_line}: {str_text.strip()}"
+        for int_line, str_text in enumerate(list_lines, start=1)
+        if RE_STALE_AGENTS.search(str_text)
+    ]
 
 
 def is_vendored_util(str_module: str) -> bool:
@@ -266,6 +301,22 @@ def audit(path_root: pathlib.Path) -> tuple[list[str], list[str], list[str], lis
     return list_files, list_residue, list_deps, list_problems
 
 
+def report_stale_agents(path_root: pathlib.Path) -> list[str]:
+    """Collect the stale ``AGENTS.md`` lines of a project tree.
+
+    Parameters
+    ----------
+    path_root : pathlib.Path
+        Project root holding ``src/``.
+
+    Returns
+    -------
+    list of str
+        The lines ``stale_agents_lines`` finds.
+    """
+    return stale_agents_lines(path_root, unreachable.module_map(path_root / "src"))
+
+
 def main(list_argv: list[str] | None = None) -> int:
     """Run the gate.
 
@@ -285,7 +336,9 @@ def main(list_argv: list[str] | None = None) -> int:
     cls_parser.add_argument("--strict", action="store_true")
     cls_args = cls_parser.parse_args(list_argv)
     try:
-        list_files, list_residue, list_deps, list_problems = audit(cls_args.root.resolve())
+        path_root = cls_args.root.resolve()
+        list_files, list_residue, list_deps, list_problems = audit(path_root)
+        list_stale = report_stale_agents(path_root)
     except (SyntaxError, ValueError) as cls_error:
         print(f"❌ {cls_error}")
         return 1
@@ -293,6 +346,11 @@ def main(list_argv: list[str] | None = None) -> int:
         print(
             f"❌ {str_file} still holds the lib-minimal placeholder ({STR_PLACEHOLDER!r}):"
             " replace it with the library's API or delete it before releasing"
+        )
+    for str_line in list_stale:
+        print(
+            f"❌ {str_line}: describes a main.py that no longer exists:"
+            " remove it from AGENTS.md in the same change"
         )
     for str_problem in list_problems:
         print(f"allowlist: {str_problem}")
@@ -304,7 +362,7 @@ def main(list_argv: list[str] | None = None) -> int:
         f"{len(list_residue)} unreachable _internal.utils module(s),"
         f" {len(list_deps)} dependency(ies) only they import"
     )
-    if cls_args.strict and list_problems and not (list_files or list_residue):
+    if cls_args.strict and list_problems and not (list_files or list_residue or list_stale):
         print(
             f"❌ {len(list_problems)} allowlist problem(s): give each"
             f" {unreachable.STR_ALLOWLIST_NAME} entry a reason and remove entries that match"
@@ -316,7 +374,10 @@ def main(list_argv: list[str] | None = None) -> int:
             f" or allowlist it in {unreachable.STR_ALLOWLIST_NAME} with the reason it is loaded"
             " dynamically."
         )
-    return int(bool(list_files) or (cls_args.strict and bool(list_residue or list_problems)))
+    return int(
+        bool(list_files)
+        or (cls_args.strict and bool(list_residue or list_problems or list_stale))
+    )
 
 
 if __name__ == "__main__":
