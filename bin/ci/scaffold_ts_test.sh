@@ -55,7 +55,7 @@ if [ "$SKELETON" = "react-spa-webpack" ]; then
     list_bodies=(
         "/* eslint-disable */"
         "// eslint-disable-line"
-        "it.skip('x', () => {}); // eslint-disable-line skip/require-issue"
+        "it.skip('x', () => { expect(1).toBe(1); }); // eslint-disable-line skip/require-issue"
         $'/*\n  eslint-disable\n*/'
     )
     for str_body in "${list_bodies[@]}"; do
@@ -69,13 +69,13 @@ if [ "$SKELETON" = "react-spa-webpack" ]; then
     done
     printf "it('x', () => { expect(1).toBe(1); });\n" >src/zz-witness.test.ts
     npm run lint
-    printf "/* eslint-disable */\nit.skip('x', () => {});\n" >src/zz-witness.test.ts
+    printf "/* eslint-disable */\nit.skip('x', () => { expect(1).toBe(1); });\n" >src/zz-witness.test.ts
     str_out="$(npm run lint 2>&1)" && { echo "ERROR: lint accepted a block eslint-disable" >&2; exit 1; }
     if [[ "$str_out" != *"$str_msg"* ]]; then
         echo "ERROR: lint failed without running the test-directive gate" >&2
         exit 1
     fi
-    printf "// eslint-disable-next-line skip/require-issue\n// eslint-disable-next-line jest/no-disabled-tests\nit.skip('x', () => {});\n" >src/zz-witness.test.ts
+    printf "// eslint-disable-next-line skip/require-issue\n// eslint-disable-next-line jest/no-disabled-tests\nit.skip('x', () => { expect(1).toBe(1); });\n" >src/zz-witness.test.ts
     str_out="$(npm run lint 2>&1)" && { echo "ERROR: lint accepted a chained next-line disable" >&2; exit 1; }
     if [[ "$str_out" != *"$str_msg"* ]]; then
         echo "ERROR: chained next-line disable was not rejected by the gate" >&2
