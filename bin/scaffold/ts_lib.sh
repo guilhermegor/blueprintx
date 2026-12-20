@@ -198,6 +198,29 @@ refresh_lockfile_for_otel() {
     print_status "warning" "lockfile refresh failed (npm missing, offline or timed out): package-lock.json omitted — run 'npm install' before the first push"
 }
 
+allow_otel_vendors_in_utils() {
+    local config_path="$1"
+    local reason="OTLP log export (opt-in): utils/otel-log-emitter.ts is the only module that imports it."
+    local anchor=$'const VENDOR_POLICY = {\n'
+    local vendor content block
+    block=$'  utils: {\n    allow: {\n'
+    for vendor in api-logs sdk-logs exporter-logs-otlp-http resources; do
+        block+="      '@opentelemetry/$vendor': '$reason',"$'\n'
+    done
+    block+=$'    },\n  },\n'
+    content="$(cat "$config_path"; printf x)"
+    content="${content%x}"
+    if [[ "$content" != *"$anchor"* ]]; then
+        print_status "error" "VENDOR_POLICY anchor not found in $config_path"
+        return 1
+    fi
+    printf '%s' "${content/"$anchor"/"$anchor$block"}" >"$config_path"
+    grep -q "'@opentelemetry/api-logs'" "$config_path" || {
+        print_status "error" "OTel vendor allowance was not written to $config_path"
+        return 1
+    }
+}
+
 conditional_copy_otel() {
     local project_path="$1"
     if [[ "$INCLUDE_OTEL" != "true" ]]; then return; fi
@@ -212,6 +235,7 @@ conditional_copy_otel() {
         '@opentelemetry/sdk-logs=0.222.0' \
         '@opentelemetry/exporter-logs-otlp-http=0.222.0' \
         '@opentelemetry/resources=2.11.0'
+    allow_otel_vendors_in_utils "$project_path/eslint.config.mjs"
     refresh_lockfile_for_otel "$project_path"
     cat >> "$project_path/src/index.ts" <<'TSBLOCK'
 

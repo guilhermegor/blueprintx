@@ -2,7 +2,17 @@ import type { LogEmitter } from './log-emitter';
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 
-const OTEL_SEVERITY_NUMBER = { debug: 5, info: 9, warn: 13, error: 17 } as const;
+const OTEL_SEVERITY_DEBUG = 5;
+const OTEL_SEVERITY_INFO = 9;
+const OTEL_SEVERITY_WARN = 13;
+const OTEL_SEVERITY_ERROR = 17;
+
+export const OTEL_SEVERITY_NUMBER = {
+  debug: OTEL_SEVERITY_DEBUG,
+  info: OTEL_SEVERITY_INFO,
+  warn: OTEL_SEVERITY_WARN,
+  error: OTEL_SEVERITY_ERROR,
+} as const;
 
 export function resolveSignalOverride(
   signalValue: string | undefined,
