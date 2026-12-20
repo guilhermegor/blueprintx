@@ -19,6 +19,7 @@ hooks_path() {
 	git config core.hooksPath || echo unset
 }
 
+command -v node >/dev/null || { echo "FAIL node is required: the prepare script runs under it" >&2; exit 1; }
 str_prepare="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["scripts"]["prepare"])' "$REPO_ROOT/templates/ts-lib/package.json")"
 str_proj="$(mktemp -d)"
 trap 'rm -rf "$str_proj"' EXIT
@@ -41,7 +42,8 @@ if ! (
 	rm -rf .git .husky && git init -q .
 	sh -c "$str_prepare"
 	expect "prepare without a .husky directory writes nothing" unset "$(hooks_path)"
-	expect "husky hooks start with a shebang" 2 "$(head -qn1 "$REPO_ROOT"/templates/ts-common/.husky/* | grep -c "usr/bin/env sh$")"
+	arr_hooks=("$REPO_ROOT"/templates/ts-common/.husky/*)
+	expect "husky hooks start with a shebang" "${#arr_hooks[@]}" "$(head -qn1 "${arr_hooks[@]}" | grep -c "usr/bin/env sh$")"
 	[ "$int_failures" -eq 0 ]
 ); then
 	int_failures=$((int_failures + 1))
