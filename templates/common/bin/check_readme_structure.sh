@@ -61,7 +61,7 @@ check_slugs() {
 	local -a arr_doc arr_after arr_extra arr_seq=(overview)
 	mapfile -t arr_doc < <(printf '%s\n' "$STR_HEADINGS" | awk -F'\t' '$3 != "-" { print $3 }')
 	[ -z "$STR_ARCHETYPE" ] || str_after="${MAP_ARCHETYPE_AFTER_OVERVIEW[$STR_ARCHETYPE]:-}"
-	if [ "$BOOL_STRICT" -eq 1 ] && [ "$STR_ARCHETYPE" != "toolkit" ] || printf '%s\n' "${arr_doc[@]}" | grep -qx 'features'; then
+	if [ "$BOOL_STRICT" -eq 1 ] && [ "$STR_ARCHETYPE" != "toolkit" ] || grep -qx 'features' < <(printf '%s\n' "${arr_doc[@]}"); then
 		arr_seq+=(features)
 	fi
 	read -ra arr_after <<<"$str_after"
@@ -114,7 +114,7 @@ check_headings() {
 		if [[ "$str_text" =~ $STR_ICON_RE ]]; then
 			problem "$path_file:$i_line" "heading carries an emoji or icon: $str_text"
 		fi
-		if printf '%s' "$str_text" | grep -Eiq '<img|<picture|!\['; then
+		if grep -Eiq '<img|<picture|!\[' <<<"$str_text"; then
 			problem "$path_file:$i_line" "heading carries an image: $str_text"
 		fi
 	done <<<"$STR_HEADINGS"
