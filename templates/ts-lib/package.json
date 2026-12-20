@@ -25,6 +25,7 @@
   },
   "packageManager": "npm@11.15.0",
   "scripts": {
+    "prepare": "test -d .husky && git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .husky || true",
     "build": "npm run build:esm && npm run build:cjs && npm run build:types",
     "build:esm": "tsc -p tsconfig.esm.json",
     "postbuild:esm": "bash bin/write_esm_package_json.sh",

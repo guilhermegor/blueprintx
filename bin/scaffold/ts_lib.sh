@@ -425,6 +425,8 @@ main() {
     fi
 
     print_status "success" "ts-lib scaffold complete!"
+
+    scaffold_report_hooks "$PROJECT_PATH" "npm install"
     print_status "info" "Project path: $PROJECT_PATH"
     print_status "info" "Run 'npm install && npm run build && npm test' to get started"
 }
