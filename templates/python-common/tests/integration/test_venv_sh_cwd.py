@@ -69,6 +69,7 @@ def test_venv_sh_runs_from_project_root_not_callers_cwd(tmp_path: Path) -> None:
         env={**os.environ, "CWD_LOG": str(path_log)},
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=False,
     )
 
