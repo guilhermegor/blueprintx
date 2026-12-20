@@ -114,7 +114,7 @@ install_git_hooks() {
 	if "$BASH" "$SCRIPT_DIR/precommit.sh"; then
 		return 0
 	fi
-	print_status "warning" "Git hooks were not installed — run 'poe precommit' once Poetry and the network are available"
+	print_status "warning" "Git hooks were not installed — run 'poe precommit' from a git checkout once Poetry and the network are available"
 }
 
 main() {

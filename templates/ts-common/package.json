@@ -10,7 +10,7 @@
   },
   "packageManager": "npm@10.9.0",
   "scripts": {
-    "prepare": "test -d .husky && git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .husky || true",
+    "prepare": "node -e \"const fs=require('fs'),cp=require('child_process');try{if(fs.existsSync('.husky')&&fs.realpathSync(cp.execSync('git rev-parse --show-toplevel',{stdio:['ignore','pipe','ignore']}).toString().trim())===fs.realpathSync(process.cwd()))cp.execSync('git config core.hooksPath .husky')}catch(e){}\"",
     "start": "cross-env NODE_ENV=development webpack serve --mode development",
     "build": "cross-env NODE_ENV=production webpack --mode production",
     "type-check": "tsc --noEmit",
