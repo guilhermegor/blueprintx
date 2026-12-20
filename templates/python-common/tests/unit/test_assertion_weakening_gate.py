@@ -2316,7 +2316,9 @@ def test_a_bare_marker_does_not_borrow_the_next_line_as_its_reason(
     assert gate.report(["some finding"], str_base="base-sha", int_changed_count=1) == 1
 
 
-def test_a_failing_git_diff_fails_closed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_a_failing_git_diff_fails_closed(
+    *, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     """#1382: a failing ``git diff --cached`` raises instead of reading as no changes."""
     monkeypatch.setattr(gate, "PATH_ROOT", tmp_path)
 
@@ -2325,7 +2327,7 @@ def test_a_failing_git_diff_fails_closed(monkeypatch: pytest.MonkeyPatch, tmp_pa
 
 
 def test_the_first_commit_on_a_new_branch_is_not_skipped(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    *, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """#1382: base == HEAD with a staged change is checked; with nothing staged it is skipped."""
     _git_in(tmp_path, "init", "-q", "--initial-branch=main")
