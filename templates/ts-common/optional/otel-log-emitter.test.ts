@@ -103,7 +103,7 @@ describe('isCleartextWithCredentials — browser runtime (CWE-319 redirect hazar
   });
 });
 
-describe('withOtelLogExport', () => {
+function isolateOtelEnv(): void {
   const ORIGINAL_ENV = process.env;
 
   beforeEach(() => {
@@ -117,6 +117,10 @@ describe('withOtelLogExport', () => {
   afterEach(() => {
     process.env = ORIGINAL_ENV;
   });
+}
+
+describe('withOtelLogExport', () => {
+  isolateOtelEnv();
 
   it('returns baseEmitter UNCHANGED when no endpoint is configured', () => {
     const emitter = withOtelLogExport(NULL_EMITTER);
@@ -144,13 +148,10 @@ describe('withOtelLogExport', () => {
     expect(refusedRun().warnings.some((m) => m.includes('secret-token'))).toBe(false);
   });
 
-  function fakeInstaller(logger: OtelLoggerLike) {
-    return () => Promise.resolve(logger);
-  }
+});
 
-  function rejectingInstaller(reason: string) {
-    return () => Promise.reject(new Error(reason));
-  }
+describe('withOtelLogExport forwarding', () => {
+  isolateOtelEnv();
 
   function pendingRun() {
     process.env.OTEL_EXPORTER_OTLP_ENDPOINT = 'http://localhost:4318';
@@ -176,6 +177,15 @@ describe('withOtelLogExport', () => {
   it('forwards every call to baseEmitter immediately, before the installer settles', () => {
     expect(pendingRun().calls).toContainEqual(['hello', { key: 'value' }]);
   });
+
+});
+
+describe('withOtelLogExport with a rejecting installer', () => {
+  isolateOtelEnv();
+
+  function rejectingInstaller(reason: string) {
+    return () => Promise.reject(new Error(reason));
+  }
 
   async function rejectedRun() {
     process.env.OTEL_EXPORTER_OTLP_ENDPOINT = 'http://localhost:4318';
@@ -209,6 +219,15 @@ describe('withOtelLogExport', () => {
   it('warns that export was not started when the injected installer REJECTS', async () => {
     expect((await rejectedRun()).warnings.some((m) => m.includes('not started'))).toBe(true);
   });
+
+});
+
+describe('withOtelLogExport with a resolving installer', () => {
+  isolateOtelEnv();
+
+  function fakeInstaller(logger: OtelLoggerLike) {
+    return () => Promise.resolve(logger);
+  }
 
   async function resolvedRun() {
     process.env.OTEL_EXPORTER_OTLP_ENDPOINT = 'http://localhost:4318';
