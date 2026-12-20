@@ -26,7 +26,10 @@ PROJECT_NAME="ci-scaffold"
 PROJECT_PATH="$WORK_DIR/$PROJECT_NAME"
 
 echo "::group::Scaffold $SKELETON (offline, default answers)"
-printf '\n%.0s' {1..80} \
+{
+    if [ -n "${SCAFFOLD_TS_OTEL:-}" ]; then printf '\ny\n'; fi
+    printf '\n%.0s' {1..80}
+} \
     | BLUEPRINTX_STDIN_ANSWERS=1 GITHUB_USERNAME=ci-bot LINKEDIN_URL=https://www.linkedin.com/in/ci-bot \
         bash "$REPO_ROOT/$str_scaffold_rel" "$WORK_DIR" "$PROJECT_NAME" "CI scaffold jest" "0.0.1"
 echo "::endgroup::"
