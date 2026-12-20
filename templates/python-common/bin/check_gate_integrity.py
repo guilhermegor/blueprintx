@@ -149,7 +149,7 @@ from gate_rename import deleted_message, rename_pairs  # noqa: E402
 
 PATH_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
-RE_JUSTIFICATION = re.compile(r"^\s*gate-change-ok:\s*(\S.*)$", re.I | re.M)
+RE_JUSTIFICATION = re.compile(r"^\s*gate-change-ok:[ \t]*(\S.*)$", re.I | re.M)
 RE_HOOK_ID = re.compile(r"^\s*-\s*id:\s*(\S+)\s*$", re.M)
 RE_REQUIRED_CHECKS = re.compile(r"REQUIRED_CHECKS=\((.*?)\)", re.S)
 RE_CI_SCRIPT = re.compile(r"(^|/)bin/ci/[^/]+$")
