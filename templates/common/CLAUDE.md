@@ -154,6 +154,7 @@ Every variable name starts with a type prefix. No bare names, no underscore pref
 | `dt_` | `datetime`/`date` | `arr_` | `np.ndarray` |
 | `path_` | `pathlib.Path` | `bytes_` | `bytes` |
 | `fn_` | `Callable` (standalone vars only — not class methods/attrs) | `re_` | `re.Pattern` |
+| `set_` | `set`/`frozenset` | | |
 
 `json_` = raw unparsed JSON string; `dict_` = already a Python dict.
 
