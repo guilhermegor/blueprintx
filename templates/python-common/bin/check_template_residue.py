@@ -317,6 +317,28 @@ def report_stale_agents(path_root: pathlib.Path) -> list[str]:
     return stale_agents_lines(path_root, unreachable.module_map(path_root / "src"))
 
 
+def print_blockers(list_files: list[str], list_stale: list[str]) -> None:
+    """Print the findings that fail the gate even without ``--strict``.
+
+    Parameters
+    ----------
+    list_files : list of str
+        Files still holding the placeholder.
+    list_stale : list of str
+        ``AGENTS.md`` lines describing a deleted ``main.py``.
+    """
+    for str_file in list_files:
+        print(
+            f"❌ {str_file} still holds the lib-minimal placeholder ({STR_PLACEHOLDER!r}):"
+            " replace it with the library's API or delete it before releasing"
+        )
+    for str_line in list_stale:
+        print(
+            f"❌ {str_line}: describes a main.py that no longer exists:"
+            " remove it from AGENTS.md in the same change"
+        )
+
+
 def main(list_argv: list[str] | None = None) -> int:
     """Run the gate.
 
@@ -342,16 +364,7 @@ def main(list_argv: list[str] | None = None) -> int:
     except (SyntaxError, ValueError) as cls_error:
         print(f"❌ {cls_error}")
         return 1
-    for str_file in list_files:
-        print(
-            f"❌ {str_file} still holds the lib-minimal placeholder ({STR_PLACEHOLDER!r}):"
-            " replace it with the library's API or delete it before releasing"
-        )
-    for str_line in list_stale:
-        print(
-            f"❌ {str_line}: describes a main.py that no longer exists:"
-            " remove it from AGENTS.md in the same change"
-        )
+    print_blockers(list_files, list_stale)
     for str_problem in list_problems:
         print(f"allowlist: {str_problem}")
     for str_module in list_residue:
