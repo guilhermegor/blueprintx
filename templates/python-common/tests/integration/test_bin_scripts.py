@@ -3275,7 +3275,7 @@ def _merge_repo(path_root: Path, *, str_branch: str, str_hook_name: str, str_hoo
     return path_repo
 
 
-def _run_merge(path_root: Path, path_repo: Path) -> subprocess.CompletedProcess[str]:
+def _run_merge(path_root: Path, *, path_repo: Path) -> subprocess.CompletedProcess[str]:
     """Run ``git_merge_to_main.sh`` against ``path_repo`` from a staged copy outside it.
 
     Parameters
@@ -3322,7 +3322,7 @@ def test_merge_checkpoint_passes_gitlint_for_a_long_branch_name(tmp_path: Path) 
         str_hook=_STR_MSG_HOOK,
     )
 
-    cls_result = _run_merge(tmp_path, path_repo)
+    cls_result = _run_merge(tmp_path, path_repo=path_repo)
 
     assert cls_result.returncode == 0, cls_result.stdout + cls_result.stderr
     assert (path_repo / "docs" / "checkpoints.md").exists()
@@ -3338,7 +3338,7 @@ def test_merge_rejected_first_checkpoint_leaves_no_checkpoints_file(tmp_path: Pa
         str_hook="#!/usr/bin/env bash\nexit 1\n",
     )
 
-    cls_result = _run_merge(tmp_path, path_repo)
+    cls_result = _run_merge(tmp_path, path_repo=path_repo)
 
     assert cls_result.returncode != 0
     assert not (path_repo / "docs" / "checkpoints.md").exists()
