@@ -130,7 +130,8 @@ record_checkpoint() {
 	print_status "info" "Recording checkpoint on '$str_source' — this commit runs the FULL pre-commit gate (lint + unit + integration + coverage) and can take several minutes; give it a timeout of at least 7 minutes."
 	git add "$CHECKPOINTS_FILE"
 	if ! git commit -m "chore: record merge checkpoint" \
-		-m "Merge '$str_source' into '$str_target'; '$str_target' was at $str_target_before."; then
+		-m "Source: $str_source" \
+		-m "Target: $str_target, was at $str_target_before"; then
 		restore_checkpoints_file "$str_backup"
 		print_status "error" "Checkpoint commit failed — resolve the hook failure, then re-run."
 		exit 1

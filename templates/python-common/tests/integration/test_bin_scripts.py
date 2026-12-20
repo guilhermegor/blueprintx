@@ -3234,7 +3234,22 @@ _STR_MSG_HOOK = (
     'str_title="$(head -n1 "$1")"\n'
     '[ "${#str_title}" -le 72 ] || { echo "T1 title too long"; exit 1; }\n'
     '[ -n "$(sed -n \'3,$p\' "$1" | tr -d \'[:space:]\')" ] || { echo "B6 no body"; exit 1; }\n'
+    'awk \'length > 80 { exit 1 }\' "$1" || { echo "B1 line over 80"; exit 1; }\n'
 )
+
+
+def _clean_git_env() -> dict[str, str]:  # complexity-ok: dropping inherited GIT_* needs a filter
+    """Return ``os.environ`` without git's own variables and with global config disabled.
+
+    Returns
+    -------
+    dict[str, str]
+        Environment that cannot see the developer's repository, index or global config.
+    """
+    dict_env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    dict_env["GIT_CONFIG_GLOBAL"] = os.devnull
+    dict_env["GIT_CONFIG_NOSYSTEM"] = "1"
+    return dict_env
 
 
 def _git_as_tester(path_repo: Path, *tuple_args: str) -> None:
@@ -3251,6 +3266,7 @@ def _git_as_tester(path_repo: Path, *tuple_args: str) -> None:
         [_STR_GIT, "-c", "user.name=t", "-c", "user.email=t@t", *tuple_args],
         cwd=path_repo,
         check=True,
+        env=_clean_git_env(),
     )
 
 
@@ -3305,7 +3321,7 @@ def _run_merge(path_root: Path, *, path_repo: Path) -> subprocess.CompletedProce
     shutil.copy(_PATH_MERGE_SCRIPT, path_bin / "git_merge_to_main.sh")
     shutil.copytree(_PATH_MERGE_SCRIPT.parent / "lib", path_bin / "lib")
     dict_env = {
-        **os.environ,
+        **_clean_git_env(),
         "GIT_AUTHOR_NAME": "t",
         "GIT_AUTHOR_EMAIL": "t@t",
         "GIT_COMMITTER_NAME": "t",
@@ -3350,5 +3366,15 @@ def test_merge_rejected_first_checkpoint_leaves_no_checkpoints_file(tmp_path: Pa
 
     cls_result = _run_merge(tmp_path, path_repo=path_repo)
 
+    cls_status = subprocess.run(  # noqa: S603
+        [_STR_GIT, "status", "--porcelain"],
+        cwd=path_repo,
+        capture_output=True,
+        encoding="utf-8",
+        check=True,
+        env=_clean_git_env(),
+    )
+
     assert cls_result.returncode != 0
-    assert not (path_repo / "docs" / "checkpoints.md").exists()
+    assert "Checkpoint commit failed" in cls_result.stdout + cls_result.stderr
+    assert cls_status.stdout == ""
