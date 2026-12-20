@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from controller.pipeline_dispatch import build_pipeline, resolve_intent
+from controller.pipeline_dispatch import build_pipeline, raw_intent, resolve_intent
 from controller.pipeline_reconcile import ReconcilePipeline
 from controller.pipeline_send import SendPipeline
 
@@ -67,7 +67,7 @@ def test_resolve_intent_maps_known_spelling_to_canonical_intent(
     Parameters
     ----------
     str_raw : str
-        A raw ``PIPELINE_INTENT`` spelling under test.
+        A raw intent spelling under test.
     str_expected : str
         The canonical intent that spelling must resolve to.
 
@@ -78,8 +78,53 @@ def test_resolve_intent_maps_known_spelling_to_canonical_intent(
     assert resolve_intent(str_raw) == str_expected
 
 
-def test_resolve_intent_raises_systemexit_on_unknown_spelling() -> None:
-    """An unrecognised ``PIPELINE_INTENT`` value fails loud with exit code 2.
+def test_raw_intent_returns_the_argument_when_given() -> None:
+    """An explicit ``poe run <intent>`` argument is the intent.
+
+    Returns
+    -------
+    None
+    """
+    assert raw_intent(["main.py", "reconcile"]) == "reconcile"
+
+
+def test_raw_intent_returns_the_default_when_no_argument() -> None:
+    """A bare ``poe run`` runs the default intent.
+
+    Returns
+    -------
+    None
+    """
+    assert raw_intent(["main.py"]) == "send"
+
+
+def test_raw_intent_ignores_the_removed_pipeline_intent_variable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A set ``PIPELINE_INTENT`` has no effect: only the argument selects the pipeline.
+
+    Parameters
+    ----------
+    monkeypatch : pytest.MonkeyPatch
+        Pytest fixture used to set the removed variable.
+
+    Returns
+    -------
+    None
+    """
+    monkeypatch.setenv("PIPELINE_INTENT", "reconcile")
+    assert raw_intent(["main.py"]) == "send"
+
+
+def test_resolve_intent_raises_systemexit_on_unknown_spelling(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """An unrecognised intent argument fails loud with exit code 2 and lists the valid ones.
+
+    Parameters
+    ----------
+    capsys : pytest.CaptureFixture[str]
+        Pytest fixture capturing stderr.
 
     Returns
     -------
@@ -87,6 +132,9 @@ def test_resolve_intent_raises_systemexit_on_unknown_spelling() -> None:
     """
     with pytest.raises(SystemExit, match=r"^2$"):
         resolve_intent("not-a-real-intent")
+    str_err = capsys.readouterr().err
+    assert "intent argument" in str_err
+    assert "reconcile" in str_err
 
 
 def test_build_pipeline_returns_send_pipeline_for_send_intent(tmp_path: Path) -> None:

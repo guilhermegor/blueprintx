@@ -2007,7 +2007,7 @@ is shaped as it is.
 - **`venv.sh`, `run.sh`.** `run.sh` resolves the entrypoint, ensures a venv, prefers Poetry and
   falls back to stdlib venv plus pip requirements; the pinned interpreter is selected first so
   both branches use it. Tokens after the entrypoint are the user's argv: `poe run backfill`
-  forwards `backfill`, and dropping it makes `main.py` fall back to `PIPELINE_INTENT` (#317).
+  forwards `backfill`, and dropping it makes `main.py` run the default intent (#317).
   The Playwright install in `venv.sh` is best-effort and never aborts `init`: it warns and points
   at `poe fix_playwright`, since the environment is usable without browsers and `playwright
   install` fails on hosts without a compatible toolchain (`Error: spawn UNKNOWN` under Git Bash

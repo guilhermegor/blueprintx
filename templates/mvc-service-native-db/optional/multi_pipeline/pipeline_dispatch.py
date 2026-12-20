@@ -1,8 +1,7 @@
 """Intent resolution and pipeline construction for the multi-intent controller (native DB).
 
-``main.py`` picks the raw intent via :func:`raw_intent` (an explicit CLI argument beats the
-inherited ``PIPELINE_INTENT`` env value, so ``poe run reconcile`` cannot be silently overridden
-by a stale ``.env``), calls :func:`resolve_intent` (bilingual, fail-loud) to map it to a
+``main.py`` picks the raw intent via :func:`raw_intent` (the CLI argument, or the default
+intent when there is none: no env variable takes part, so the command shows what runs), calls :func:`resolve_intent` (bilingual, fail-loud) to map it to a
 canonical intent, then :func:`build_pipeline` to construct the matching orchestrator. Adding a
 purpose = add a ``pipeline_<intent>.py`` plus one entry in the alias table and the builder table
 here — no ``if/elif`` chain in ``main``.
@@ -36,42 +35,40 @@ _INTENT_BUILDERS: dict[str, type[SendPipeline] | type[ReconcilePipeline]] = {
     "reconcile": ReconcilePipeline,
 }
 
+STR_DEFAULT_INTENT = "send"
+
 
 @type_checker
-def raw_intent(list_argv: list[str], *, str_env_value: str) -> str:
-    """Pick the raw intent token: an explicit CLI argument beats the inherited env value.
+def raw_intent(list_argv: list[str]) -> str:
+    """Pick the raw intent token: the CLI argument, or the default intent when there is none.
 
     ``poe run <intent>`` (and poe-the-poet's task runner in general) appends extra CLI words
     after the ``argv[0]`` module path, so ``list_argv[1]`` is the explicit intent when the
-    caller gave one. Falling back to ``str_env_value`` keeps ``.env``-driven callers (CI, cron,
-    containers) working unchanged when no argument is given.
+    caller gave one. No environment variable is consulted.
 
     Parameters
     ----------
     list_argv : list[str]
         The process argv (``sys.argv``).
-    str_env_value : str
-        The env-derived value (``PIPELINE_INTENT``, already defaulted to ``"send"``) used when
-        no CLI argument is given.
 
     Returns
     -------
     str
-        ``list_argv[1]`` when present, else ``str_env_value``.
+        ``list_argv[1]`` when present, else ``STR_DEFAULT_INTENT``.
     """
     if len(list_argv) > 1:
         return list_argv[1]
-    return str_env_value
+    return STR_DEFAULT_INTENT
 
 
 @type_checker
 def resolve_intent(str_raw: str) -> str:
-    """Map a raw ``PIPELINE_INTENT`` value to a canonical intent, failing loud on an unknown one.
+    """Map a raw intent argument to a canonical intent, failing loud on an unknown one.
 
     Parameters
     ----------
     str_raw : str
-        The environment value (any reasonable spelling — case, accents and spaces/hyphens are
+        The raw intent (any reasonable spelling — case, accents and spaces/hyphens are
             normalised).
 
     Returns
@@ -89,7 +86,7 @@ def resolve_intent(str_raw: str) -> str:
     str_intent = _INTENT_ALIASES.get(str_norm)
     if str_intent is None:
         _abort(
-            f"invalid PIPELINE_INTENT {str_raw!r}; expected one of: {sorted(set(_INTENT_ALIASES))}"
+            f"invalid intent argument {str_raw!r}; expected one of: {sorted(set(_INTENT_ALIASES))}"
         )
     return str_intent
 
