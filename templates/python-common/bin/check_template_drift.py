@@ -870,10 +870,7 @@ def removed_files(
     if not dict_then:
         return None
     if any(k.startswith(_PLACEHOLDER_PREFIX) for k in dict_then):
-        # the stamped list names src/project/; the project's files live under the real package
-        str_package = real_package(path_root)
-        if str_package is not None:
-            dict_then = _map_placeholder_package(dict_then, str_package=str_package)
+        dict_then = resolve_placeholder(dict_then, path_root=path_root)
     dict_renamed = renamed_sources(path_blueprintx_root, str_commit=str_commit)
     return {
         str_rel: _successors(
@@ -1106,6 +1103,41 @@ def _map_placeholder_package(dict_sources: dict[str, str], *, str_package: str) 
     }
 
 
+def resolve_placeholder(
+    dict_sources: dict[str, str], *, path_root: pathlib.Path, bool_warn: bool = False
+) -> dict[str, str]:
+    """Map ``src/project/`` to the real package, or drop those paths when it is unknown.
+
+    Only the placeholder paths depend on the package name, so an unknown name leaves them out
+    and every other managed file is still handled.
+
+    Parameters
+    ----------
+    dict_sources : dict of str to str
+        Project-relative path to checkout-relative source.
+    path_root : pathlib.Path
+        The project root.
+    bool_warn : bool
+        Print a warning when the package cannot be determined.
+
+    Returns
+    -------
+    dict of str to str
+            The map with placeholder paths renamed, or removed when the package is unknown.
+    """
+    str_package = real_package(path_root)
+    if str_package is not None:
+        return _map_placeholder_package(dict_sources, str_package=str_package)
+    if bool_warn:
+        print(
+            f"WARNING: the template ships a placeholder package ({_PLACEHOLDER_PREFIX}) but the "
+            f"real package under {path_root}/src could not be determined — set [tool.poetry] "
+            f"packages in pyproject.toml, or leave exactly one package under src/. Every "
+            f"{_PLACEHOLDER_PREFIX}** file was left out; the rest was handled as usual."
+        )
+    return {k: v for k, v in dict_sources.items() if not k.startswith(_PLACEHOLDER_PREFIX)}
+
+
 def managed_sources(
     path_root: pathlib.Path, *, path_blueprintx: pathlib.Path | None
 ) -> tuple[str, dict[str, str], str | None]:
@@ -1163,19 +1195,7 @@ def managed_sources(
             ),
         )
     if any(k.startswith(_PLACEHOLDER_PREFIX) for k in dict_sources):
-        str_package = real_package(path_root)
-        if str_package is None:
-            return (
-                str_tier,
-                {},
-                (
-                    f"SKIPPED: the template ships a placeholder package ({_PLACEHOLDER_PREFIX}) "
-                    f"but the real package under {path_root}/src could not be determined — set "
-                    f"[tool.poetry] packages in pyproject.toml, or leave exactly one package "
-                    f"under src/. Nothing was compared or changed."
-                ),
-            )
-        dict_sources = _map_placeholder_package(dict_sources, str_package=str_package)
+        dict_sources = resolve_placeholder(dict_sources, path_root=path_root, bool_warn=True)
     return str_tier, dict_sources, None
 
 

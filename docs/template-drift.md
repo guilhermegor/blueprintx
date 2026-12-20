@@ -60,7 +60,9 @@ or parsing its shell source.
   drift check and `poe template_update` use them, so an update merges into the real package and never
   creates `src/project/`. The real package is the first `[tool.poetry] packages` entry with
   `from = "src"`, else the only directory under `src/` with an `__init__.py`. When neither names
-  exactly one, the run is `SKIPPED` and changes nothing; the name is never guessed.
+  exactly one, a `WARNING` is printed and only the `src/project/**` files are left out of the run
+  (drift, update and removed-file checks alike); every other managed file is handled as usual. The
+  name is never guessed.
 
 ## Conditional copies
 

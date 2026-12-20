@@ -791,20 +791,23 @@ def test_an_ambiguous_src_has_no_real_package(tmp_path: Path) -> None:
     assert drift.real_package(tmp_path) is None
 
 
-def test_an_undeterminable_package_skips_and_changes_nothing(
+def test_an_undeterminable_package_leaves_out_only_the_placeholder_files(
     tmp_path: Path, *, capsys: pytest.CaptureFixture
 ) -> None:
-    """With no real package to map to, the update says so and writes nothing."""
+    """With no real package, a warning is printed and only ``src/project/**`` is left alone."""
     path_project, path_bx, _ = _scenario(
         tmp_path,
-        dict_base=_PLACEHOLDER,
-        dict_ours={"README.md": "x\n"},
-        dict_theirs={"src/project/mod.py": "new\n"},
+        dict_base={**_PLACEHOLDER, "a.txt": "l1\nl2\n"},
+        dict_ours={"README.md": "x\n", "a.txt": "l1\nl2\n"},
+        dict_theirs={"src/project/mod.py": "new\n", "a.txt": "l1\nl2\nl3\n"},
     )
 
     _update(path_project, "--apply", path_bx=path_bx)
 
-    assert "SKIPPED" in capsys.readouterr().out and not (path_project / "src").exists()
+    str_out = capsys.readouterr().out
+    assert "WARNING" in str_out
+    assert not (path_project / "src").exists()
+    assert (path_project / "a.txt").read_text(encoding="utf-8") == "l1\nl2\nl3\n"
 
 
 @pytest.mark.parametrize(
