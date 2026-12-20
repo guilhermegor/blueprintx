@@ -55,6 +55,12 @@ or parsing its shell source.
   destination for a single source, or an unmatched glob (printed as a literal path).
 - A new copy that depends on a new opt-in flag is only treated as conditional if the dry run is
   taught that flag; today the only one is the review-bot roster.
+- The `lib-minimal` dry run scaffolds a project named `project`, so its destinations are under
+  `src/project/`. `managed_sources` renames them to `src/<real_pkg>/` (blueprintx#1407) before the
+  drift check and `poe template_update` use them, so an update merges into the real package and never
+  creates `src/project/`. The real package is the first `[tool.poetry] packages` entry with
+  `from = "src"`, else the only directory under `src/` with an `__init__.py`. When neither names
+  exactly one, the run is `SKIPPED` and changes nothing; the name is never guessed.
 
 ## Conditional copies
 

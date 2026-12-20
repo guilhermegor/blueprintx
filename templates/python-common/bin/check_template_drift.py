@@ -53,6 +53,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import tomllib
 
 
 _PROVENANCE_FILENAME = ".blueprintx-provenance.yaml"
@@ -60,6 +61,7 @@ _SCAFFOLD_LIB_RELPATH = pathlib.Path("bin/lib/scaffold_python_templates.sh")
 _COMMON_TEMPLATE_RELPATH = pathlib.Path("templates/python-common")
 _TIER_LIST_SCRIPTS = {"lib-minimal": pathlib.Path("bin/scaffold/python_lib_minimal.sh")}
 _UNKNOWN_COMMIT = "unknown"
+_PLACEHOLDER_PREFIX = "src/project/"
 _CONTENT_LABELS = {
     "⬆️ template changed since scaffold:": "template_changed",
     "⚠️ both changed:": "both_changed",
@@ -1034,6 +1036,65 @@ def _report_missing(str_tier: str, *, list_missing: list, int_total: int) -> Non
     )
 
 
+def real_package(path_root: pathlib.Path) -> str | None:
+    """Return the project's import package, or ``None`` when it cannot be told for certain.
+
+    The first ``[tool.poetry] packages`` entry that is ``from = "src"`` wins; without one, the
+    single directory under ``src/`` that holds an ``__init__.py`` does. Two candidates, none, or
+    an unreadable pyproject is ``None`` — the name is never guessed.
+
+    Parameters
+    ----------
+    path_root : pathlib.Path
+        The project root.
+
+    Returns
+    -------
+    str or None
+            The import package name under ``src/``, or ``None``.
+    """
+    try:
+        dict_toml = tomllib.loads((path_root / "pyproject.toml").read_text(encoding="utf-8"))
+        list_packages = dict_toml.get("tool", {}).get("poetry", {}).get("packages", [])
+    except (OSError, tomllib.TOMLDecodeError):
+        list_packages = []
+    list_declared = [
+        d["include"] for d in list_packages if d.get("from") == "src" and "include" in d
+    ]
+    if list_declared:
+        return list_declared[0]
+    path_src = path_root / "src"
+    list_found = (
+        sorted(p.name for p in path_src.iterdir() if (p / "__init__.py").is_file())
+        if path_src.is_dir()
+        else []
+    )
+    return list_found[0] if len(list_found) == 1 else None
+
+
+def _map_placeholder_package(dict_sources: dict[str, str], *, str_package: str) -> dict[str, str]:
+    """Rename the template's ``src/project/`` destinations to ``src/<str_package>/``.
+
+    Parameters
+    ----------
+    dict_sources : dict of str to str
+        Project-relative path to checkout-relative source, as the dry run printed it.
+    str_package : str
+        The project's real import package.
+
+    Returns
+    -------
+    dict of str to str
+            The same map with placeholder-package keys renamed; sources are untouched, so the
+            merge base is still read from the template's own path.
+    """
+    str_real = f"src/{str_package}/"
+    return {
+        (str_real + k[len(_PLACEHOLDER_PREFIX) :] if k.startswith(_PLACEHOLDER_PREFIX) else k): v
+        for k, v in dict_sources.items()
+    }
+
+
 def managed_sources(
     path_root: pathlib.Path, *, path_blueprintx: pathlib.Path | None
 ) -> tuple[str, dict[str, str], str | None]:
@@ -1090,6 +1151,20 @@ def managed_sources(
                 f"and is NOT the same as a clean comparison."
             ),
         )
+    if any(k.startswith(_PLACEHOLDER_PREFIX) for k in dict_sources):
+        str_package = real_package(path_root)
+        if str_package is None:
+            return (
+                str_tier,
+                {},
+                (
+                    f"SKIPPED: the template ships a placeholder package ({_PLACEHOLDER_PREFIX}) "
+                    f"but the real package under {path_root}/src could not be determined — set "
+                    f"[tool.poetry] packages in pyproject.toml, or leave exactly one package "
+                    f"under src/. Nothing was compared or changed."
+                ),
+            )
+        dict_sources = _map_placeholder_package(dict_sources, str_package=str_package)
     return str_tier, dict_sources, None
 
 
