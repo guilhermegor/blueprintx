@@ -58,14 +58,11 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     monkeypatch.delenv("CI", raising=False)
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-    for str_var in (
-        "TEST_CHANGE_OK",
-        "GITHUB_EVENT_PATH",
-        "GIT_DIR",
-        "GIT_INDEX_FILE",
-        "GIT_WORK_TREE",
-    ):
-        monkeypatch.delenv(str_var, raising=False)
+    monkeypatch.delenv("TEST_CHANGE_OK", raising=False)
+    monkeypatch.delenv("GITHUB_EVENT_PATH", raising=False)
+    monkeypatch.delenv("GIT_DIR", raising=False)
+    monkeypatch.delenv("GIT_INDEX_FILE", raising=False)
+    monkeypatch.delenv("GIT_WORK_TREE", raising=False)
     monkeypatch.setenv("PRE_COMMIT", "1")
     monkeypatch.setattr(sys.modules["gate_env"], "has_terminal", lambda: True)
 
@@ -2317,14 +2314,6 @@ def test_a_bare_marker_does_not_borrow_the_next_line_as_its_reason(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """#1382: a newline after the colon never lends the next line as a reason."""
-    for str_var in (
-        "TEST_CHANGE_OK",
-        "GITHUB_EVENT_PATH",
-        "GIT_DIR",
-        "GIT_INDEX_FILE",
-        "GIT_WORK_TREE",
-    ):
-        monkeypatch.delenv(str_var, raising=False)
     monkeypatch.setattr(gate, "_git", lambda _args: "test-change-ok:\nunrelated body line\n")
 
     assert gate.report(["some finding"], str_base="base-sha", int_changed_count=1) == 1
@@ -2334,8 +2323,6 @@ def test_a_marker_with_a_reason_on_its_line_is_accepted(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """#1382: the positive companion — a real reason on the marker line still passes."""
-    monkeypatch.delenv("TEST_CHANGE_OK", raising=False)
-    monkeypatch.delenv("GITHUB_EVENT_PATH", raising=False)
     monkeypatch.setattr(gate, "_git", lambda _args: "test-change-ok: real reason\n")
 
     assert gate.report(["some finding"], str_base="base-sha", int_changed_count=1) == 0
@@ -2372,39 +2359,45 @@ def test_a_failing_git_diff_fails_closed(
     *, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """#1382: a failing ``git diff --cached`` raises instead of reading as no changes."""
-    for str_var in (
-        "TEST_CHANGE_OK",
-        "GITHUB_EVENT_PATH",
-        "GIT_DIR",
-        "GIT_INDEX_FILE",
-        "GIT_WORK_TREE",
-    ):
-        monkeypatch.delenv(str_var, raising=False)
     monkeypatch.setattr(gate, "PATH_ROOT", tmp_path)
 
     with pytest.raises(subprocess.CalledProcessError):
         gate.changed_paths("deadbeef")
 
 
-def test_the_first_commit_on_a_new_branch_is_not_skipped(
-    *, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """#1382: base == HEAD with a staged change is checked; with nothing staged it is skipped."""
-    for str_var in (
-        "TEST_CHANGE_OK",
-        "GITHUB_EVENT_PATH",
-        "GIT_DIR",
-        "GIT_INDEX_FILE",
-        "GIT_WORK_TREE",
-    ):
-        monkeypatch.delenv(str_var, raising=False)
+@pytest.fixture
+def path_seeded_repo(*, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Point the gate at a repository whose only commit is an empty one on ``main``.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Directory that becomes the repository.
+    monkeypatch : pytest.MonkeyPatch
+        Redirects ``PATH_ROOT`` to the repository.
+
+    Returns
+    -------
+    pathlib.Path
+        The repository directory.
+    """
     _git_in(tmp_path, "init", "-q", "--initial-branch=main")
     _git_in(tmp_path, "config", "user.email", "t@example.com")
     _git_in(tmp_path, "config", "user.name", "t")
     _git_in(tmp_path, "config", "commit.gpgsign", "false")
     _git_in(tmp_path, "commit", "-q", "--allow-empty", "-m", "seed")
     monkeypatch.setattr(gate, "PATH_ROOT", tmp_path)
+    return tmp_path
+
+
+@pytest.mark.usefixtures("path_seeded_repo")
+def test_a_base_equal_to_head_with_nothing_staged_is_skipped() -> None:
+    """#1382: base == HEAD and an empty index leaves nothing to check."""
     assert gate.resolve_base() is None
-    (tmp_path / "f").write_text("x", encoding="utf-8")
-    _git_in(tmp_path, "add", "f")
-    assert gate.resolve_base() == _git_in(tmp_path, "rev-parse", "HEAD")
+
+
+def test_the_first_commit_on_a_new_branch_is_not_skipped(path_seeded_repo: Path) -> None:
+    """#1382: base == HEAD with a staged change is checked against that base."""
+    (path_seeded_repo / "f").write_text("x", encoding="utf-8")
+    _git_in(path_seeded_repo, "add", "f")
+    assert gate.resolve_base() == _git_in(path_seeded_repo, "rev-parse", "HEAD")

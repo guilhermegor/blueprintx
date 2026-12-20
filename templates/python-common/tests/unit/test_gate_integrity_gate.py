@@ -2848,4 +2848,8 @@ def test_workflow_added_without_a_base_blob_is_not_a_finding(
 def test_a_bare_gate_change_ok_does_not_borrow_the_next_line() -> None:
     """#1382: a newline after the colon never lends the next line as the reason."""
     assert gate.RE_JUSTIFICATION.search("gate-change-ok:\nunrelated body line") is None
+
+
+def test_a_gate_change_ok_with_a_reason_on_its_line_is_accepted() -> None:
+    """#1382: the positive companion, so a pattern that never matches cannot pass unseen."""
     assert gate.RE_JUSTIFICATION.search("gate-change-ok:  real reason").group(1) == "real reason"
