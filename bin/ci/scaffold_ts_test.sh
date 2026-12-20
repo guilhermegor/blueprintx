@@ -41,6 +41,15 @@ fi
 cd "$PROJECT_PATH"
 npm ci --no-audit --no-fund
 npm run lint
+for str_witness in "expect(1).toBe(1); expect(2).toBe(2);:max-expects" ":expect-expect"; do
+    printf "it('x', () => { %s });\n" "${str_witness%%:*}" >src/zz-expects.test.ts
+    str_out="$(npm run lint 2>&1)" && { echo "ERROR: lint accepted a unit test failing ${str_witness##*:}" >&2; exit 1; }
+    if [[ "$str_out" != *"jest/${str_witness##*:}"* ]]; then
+        echo "ERROR: lint failed without reporting jest/${str_witness##*:}" >&2
+        exit 1
+    fi
+done
+rm -f src/zz-expects.test.ts
 if [ "$SKELETON" = "react-spa-webpack" ]; then
     str_msg="test files may not use"
     list_bodies=(
@@ -58,7 +67,7 @@ if [ "$SKELETON" = "react-spa-webpack" ]; then
             exit 1
         fi
     done
-    printf "it('x', () => {});\n" >src/zz-witness.test.ts
+    printf "it('x', () => { expect(1).toBe(1); });\n" >src/zz-witness.test.ts
     npm run lint
     printf "/* eslint-disable */\nit.skip('x', () => {});\n" >src/zz-witness.test.ts
     str_out="$(npm run lint 2>&1)" && { echo "ERROR: lint accepted a block eslint-disable" >&2; exit 1; }

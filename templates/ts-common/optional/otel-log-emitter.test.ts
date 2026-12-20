@@ -123,17 +123,25 @@ describe('withOtelLogExport', () => {
     expect(emitter).toBe(NULL_EMITTER);
   });
 
-  it('warns via baseEmitter and returns it unchanged when the cleartext guard refuses', () => {
+  function refusedRun() {
     process.env.OTEL_EXPORTER_OTLP_ENDPOINT = 'http://collector.example.com:4318';
     process.env.OTEL_EXPORTER_OTLP_HEADERS = 'authorization=Bearer secret-token';
     const warnings: string[] = [];
     const spyEmitter = { ...NULL_EMITTER, warn: (m: string) => warnings.push(m) };
+    return { emitter: withOtelLogExport(spyEmitter), spyEmitter, warnings };
+  }
 
-    const emitter = withOtelLogExport(spyEmitter);
-
+  it('returns baseEmitter unchanged when the cleartext guard refuses', () => {
+    const { emitter, spyEmitter } = refusedRun();
     expect(emitter).toBe(spyEmitter);
-    expect(warnings.some((m) => m.includes('refused'))).toBe(true);
-    expect(warnings.some((m) => m.includes('secret-token'))).toBe(false);
+  });
+
+  it('warns via baseEmitter when the cleartext guard refuses', () => {
+    expect(refusedRun().warnings.some((m) => m.includes('refused'))).toBe(true);
+  });
+
+  it('never leaks the credentials into the refusal warning', () => {
+    expect(refusedRun().warnings.some((m) => m.includes('secret-token'))).toBe(false);
   });
 
   function fakeInstaller(logger: OtelLoggerLike) {
@@ -144,7 +152,7 @@ describe('withOtelLogExport', () => {
     return () => Promise.reject(new Error(reason));
   }
 
-  it('forwards every call to baseEmitter immediately, before the installer settles', () => {
+  function pendingRun() {
     process.env.OTEL_EXPORTER_OTLP_ENDPOINT = 'http://localhost:4318';
     const calls: Array<[string, Record<string, unknown> | undefined]> = [];
     const spyEmitter: LogEmitter = {
@@ -156,13 +164,20 @@ describe('withOtelLogExport', () => {
     const neverSettles = () => new Promise<OtelLoggerLike>(() => undefined);
 
     const emitter = withOtelLogExport(spyEmitter, neverSettles);
-    expect(emitter).not.toBe(spyEmitter);
     emitter.info('hello', { key: 'value' });
+    return { calls, emitter, spyEmitter };
+  }
 
-    expect(calls).toContainEqual(['hello', { key: 'value' }]);
+  it('wraps baseEmitter in a new emitter when an endpoint is configured', () => {
+    const { emitter, spyEmitter } = pendingRun();
+    expect(emitter).not.toBe(spyEmitter);
   });
 
-  it('still delivers to baseEmitter after the injected installer REJECTS (deterministic fire-and-forget)', async () => {
+  it('forwards every call to baseEmitter immediately, before the installer settles', () => {
+    expect(pendingRun().calls).toContainEqual(['hello', { key: 'value' }]);
+  });
+
+  async function rejectedRun() {
     process.env.OTEL_EXPORTER_OTLP_ENDPOINT = 'http://localhost:4318';
     const calls: string[] = [];
     const warnings: string[] = [];
@@ -180,13 +195,22 @@ describe('withOtelLogExport', () => {
     emitter.info('before settle');
     await new Promise((resolve) => setTimeout(resolve, 0));
     emitter.info('after settle');
+    return { calls, warnings };
+  }
 
-    expect(calls).toContain('before settle');
-    expect(calls).toContain('after settle');
-    expect(warnings.some((m) => m.includes('not started'))).toBe(true);
+  it('delivers to baseEmitter before the injected installer REJECTS', async () => {
+    expect((await rejectedRun()).calls).toContain('before settle');
   });
 
-  it('forwards to the resolved OTel logger too, once the injected installer RESOLVES', async () => {
+  it('still delivers to baseEmitter after the injected installer REJECTS', async () => {
+    expect((await rejectedRun()).calls).toContain('after settle');
+  });
+
+  it('warns that export was not started when the injected installer REJECTS', async () => {
+    expect((await rejectedRun()).warnings.some((m) => m.includes('not started'))).toBe(true);
+  });
+
+  async function resolvedRun() {
     process.env.OTEL_EXPORTER_OTLP_ENDPOINT = 'http://localhost:4318';
     const emitted: unknown[] = [];
     const fakeLogger: OtelLoggerLike = { emit: (record) => emitted.push(record) };
@@ -201,9 +225,15 @@ describe('withOtelLogExport', () => {
     const emitter = withOtelLogExport(spyEmitter, fakeInstaller(fakeLogger));
     await new Promise((resolve) => setTimeout(resolve, 0));
     emitter.info('hello', { key: 'value' });
+    return { baseCalls, emitted };
+  }
 
-    expect(baseCalls).toContain('hello');
-    expect(emitted).toContainEqual({
+  it('keeps forwarding to baseEmitter once the injected installer RESOLVES', async () => {
+    expect((await resolvedRun()).baseCalls).toContain('hello');
+  });
+
+  it('forwards to the resolved OTel logger too, once the injected installer RESOLVES', async () => {
+    expect((await resolvedRun()).emitted).toContainEqual({
       severityText: 'INFO',
       severityNumber: 9,
       body: 'hello',
@@ -213,13 +243,17 @@ describe('withOtelLogExport', () => {
 });
 
 describe('installOtelLogger — real construction, no network export', () => {
-  it('resolves to an emit-capable logger, or rejects — but never throws synchronously', async () => {
+  it('never throws synchronously — it returns a Promise', async () => {
     const resultPromise = installOtelLogger('http://localhost:4318/v1/logs', {});
+    await resultPromise.catch(() => undefined);
     expect(resultPromise).toBeInstanceOf(Promise);
+  });
 
-    await resultPromise.then(
-      (logger) => expect(typeof logger.emit).toBe('function'),
-      (error: unknown) => expect(error).toBeDefined(),
+  it('resolves to an emit-capable logger, or rejects with a defined error', async () => {
+    const outcome = await installOtelLogger('http://localhost:4318/v1/logs', {}).then(
+      (logger) => typeof logger.emit,
+      (error: unknown) => (error === undefined ? 'undefined error' : 'rejected'),
     );
+    expect(['function', 'rejected']).toContain(outcome);
   });
 });
