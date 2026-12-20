@@ -116,10 +116,20 @@ def test_raw_intent_ignores_the_removed_pipeline_intent_variable(
     assert raw_intent(["main.py"]) == "send"
 
 
-def test_resolve_intent_raises_systemexit_on_unknown_spelling(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """An unrecognised intent argument fails loud with exit code 2 and lists the valid ones.
+def test_resolve_intent_raises_systemexit_on_unknown_spelling() -> None:
+    """An unrecognised intent argument fails loud with exit code 2.
+
+    Returns
+    -------
+    None
+    """
+    with pytest.raises(SystemExit, match=r"^2$"):
+        resolve_intent("not-a-real-intent")
+
+
+@pytest.fixture
+def str_unknown_intent_err(capsys: pytest.CaptureFixture[str]) -> str:
+    """Return what ``resolve_intent`` prints to stderr for an unknown intent.
 
     Parameters
     ----------
@@ -128,13 +138,42 @@ def test_resolve_intent_raises_systemexit_on_unknown_spelling(
 
     Returns
     -------
+    str
+        The captured stderr.
+    """
+    with pytest.raises(SystemExit):
+        resolve_intent("not-a-real-intent")
+    return capsys.readouterr().err
+
+
+def test_resolve_intent_error_names_the_argument(str_unknown_intent_err: str) -> None:
+    """The error says the intent comes from the argument, not from an env variable.
+
+    Parameters
+    ----------
+    str_unknown_intent_err : str
+        Stderr of an unknown-intent call.
+
+    Returns
+    -------
     None
     """
-    with pytest.raises(SystemExit, match=r"^2$"):
-        resolve_intent("not-a-real-intent")
-    str_err = capsys.readouterr().err
-    assert "intent argument" in str_err
-    assert "reconcile" in str_err
+    assert "intent argument" in str_unknown_intent_err
+
+
+def test_resolve_intent_error_lists_the_valid_intents(str_unknown_intent_err: str) -> None:
+    """The error lists the valid intents.
+
+    Parameters
+    ----------
+    str_unknown_intent_err : str
+        Stderr of an unknown-intent call.
+
+    Returns
+    -------
+    None
+    """
+    assert "reconcile" in str_unknown_intent_err
 
 
 def test_build_pipeline_returns_send_pipeline_for_send_intent(tmp_path: Path) -> None:
