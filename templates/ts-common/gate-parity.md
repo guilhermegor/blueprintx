@@ -3,7 +3,8 @@
 Husky runs the commit gates (`.husky/pre-commit`, `.husky/pre-push`) and CI runs its gates as
 **explicit steps** in `.github/workflows/`, so wiring a gate into one does **not** cover the
 other. `npm install` activates the hooks through the `prepare` script, which points
-`core.hooksPath` at `.husky` only when the package directory is the top of a git checkout.
+`core.hooksPath` at `.husky` only when the package directory is the top of a git checkout, so a project that runs `git init` after `npm install` must
+run `npm install` again.
 A `--no-verify` commit or an uninstalled hook skips husky, and branch-protection CI runs
 the workflows, not local hooks. Wire every lint/static/test gate into **both**, in the same
 change. The gate set that must stay mirrored: `npm run lint` (ESLint), `npm run lint:css`

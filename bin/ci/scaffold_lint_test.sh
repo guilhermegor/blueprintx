@@ -188,7 +188,7 @@ if [ "$int_rc" -eq 0 ] || [[ "$str_out" != *"one assertion site per unit test"*"
     echo "$str_out" >&2
     exit 1
 fi
-git reset -q
+git reset -q --hard
 rm -f tests/unit/test_two.py
 git checkout -q "$str_initial_branch"
 git branch -q -D hooks-witness
