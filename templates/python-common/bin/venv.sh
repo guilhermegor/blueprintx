@@ -117,6 +117,8 @@ main() {
 	print_status "section" "Virtual Environment Setup"
 	"$BASH" "$SCRIPT_DIR/ensure_env.sh"
 	bootstrap_init
+	# Poetry targets the cwd's project; without this a foreign caller cwd gets its venv wiped.
+	cd "$PROJECT_ROOT" || exit 1
 	ensure_python_version
 	wire_corporate_ca
 
