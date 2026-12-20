@@ -934,7 +934,7 @@ def _internal_origin(
 def _extends_all(list_nodes: list[ast.stmt]) -> bool:
     """Return whether ``__all__`` is anything but one literal list the gate can read.
 
-    ``declared_all`` reads only the first assignment, and only its string literals, so a second
+    ``declared_all`` folds every assignment, but only the string literals of each, so a second
     assignment, ``+=``, ``.extend``, ``.append``, a subscript write, or a non-literal value
     leaves an ``__all__`` the gate cannot trust to exclude a name.
 
@@ -948,7 +948,8 @@ def _extends_all(list_nodes: list[ast.stmt]) -> bool:
     bool
         ``True`` when ``__all__`` is not a single literal list of strings.
     """
-    list_subs = [cls_sub for cls_node in list_nodes for cls_sub in ast.walk(cls_node)]
+    dict_subs = {id(cls_sub): cls_sub for cls_node in list_nodes for cls_sub in ast.walk(cls_node)}
+    list_subs = list(dict_subs.values())
     int_stores = sum(
         isinstance(cls_sub, ast.Name)
         and cls_sub.id == "__all__"
@@ -1127,9 +1128,11 @@ def _names_writer(cls_sub: ast.AST) -> bool:
     if isinstance(cls_sub, ast.Name):
         return cls_sub.id in _SET_DYNAMIC_WRITERS
     if isinstance(cls_sub, ast.Attribute):
-        return cls_sub.attr in _SET_DYNAMIC_WRITERS or (
-            cls_sub.attr == "__class__" and isinstance(cls_sub.ctx, ast.Store)
-        )
+        if cls_sub.attr == "__class__":
+            return isinstance(cls_sub.ctx, ast.Store)
+        if isinstance(cls_sub.value, ast.Name) and cls_sub.value.id in {"self", "cls"}:
+            return False
+        return cls_sub.attr in _SET_DYNAMIC_WRITERS
     return (
         isinstance(cls_sub, ast.ImportFrom)
         and cls_sub.level == 0
