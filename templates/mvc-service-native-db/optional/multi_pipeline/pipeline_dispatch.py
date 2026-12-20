@@ -1,10 +1,11 @@
 """Intent resolution and pipeline construction for the multi-intent controller (native DB).
 
-``main.py`` picks the raw intent via :func:`raw_intent` (the CLI argument, or the default
-intent when there is none: no env variable takes part, so the command shows what runs), calls :func:`resolve_intent` (bilingual, fail-loud) to map it to a
-canonical intent, then :func:`build_pipeline` to construct the matching orchestrator. Adding a
-purpose = add a ``pipeline_<intent>.py`` plus one entry in the alias table and the builder table
-here — no ``if/elif`` chain in ``main``.
+``main.py`` picks the raw intent via :func:`raw_intent` (the CLI argument, or the default intent
+when there is none: no env variable takes part, so the command shows what runs), calls
+:func:`resolve_intent` (bilingual, fail-loud) to map it to a canonical intent, then
+:func:`build_pipeline` to construct the matching orchestrator. Adding a purpose = add a
+``pipeline_<intent>.py`` plus one entry in the alias table and the builder table here — no
+``if/elif`` chain in ``main``.
 """
 
 from __future__ import annotations
