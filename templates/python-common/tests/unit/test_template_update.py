@@ -736,3 +736,72 @@ def test_drift_sees_a_crlf_checkout_of_an_unchanged_file_as_same(tmp_path: Path)
     str_state = drift._content_state(path_ours, path_theirs=path_theirs, bytes_base=b"l1\nl2\n")
 
     assert str_state == "same"
+
+
+_PLACEHOLDER = {"src/project/mod.py": "l1\nl2\nl3\n"}
+_REAL = {"src/mypkg/__init__.py": "", "src/mypkg/mod.py": "l1\nl2\nl3\n"}
+
+
+def test_a_placeholder_package_change_merges_into_the_real_package(tmp_path: Path) -> None:
+    """The template's ``src/project/`` file lands in the project's ``src/<real_pkg>/``."""
+    path_project, path_bx, _ = _scenario(
+        tmp_path,
+        dict_base=_PLACEHOLDER,
+        dict_ours=_REAL,
+        dict_theirs={"src/project/mod.py": "l1\nl2\nl3\nl4\n"},
+    )
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert (path_project / "src/mypkg/mod.py").read_text(encoding="utf-8") == "l1\nl2\nl3\nl4\n"
+
+
+def test_a_placeholder_package_change_never_creates_src_project(tmp_path: Path) -> None:
+    """No stray ``src/project/`` tree is emitted beside the real package."""
+    path_project, path_bx, _ = _scenario(
+        tmp_path,
+        dict_base=_PLACEHOLDER,
+        dict_ours=_REAL,
+        dict_theirs={"src/project/mod.py": "l1\nl2\nl3\nl4\n"},
+    )
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert not (path_project / "src/project").exists()
+
+
+def test_the_pyproject_package_wins_over_the_src_listing(tmp_path: Path) -> None:
+    """``[tool.poetry] packages`` names the real package even when ``src/`` holds two."""
+    _write_all(
+        tmp_path,
+        dict_files={
+            "pyproject.toml": '[tool.poetry]\npackages = [{ include = "mypkg", from = "src" }]\n',
+            "src/mypkg/__init__.py": "",
+            "src/other/__init__.py": "",
+        },
+    )
+
+    assert drift.real_package(tmp_path) == "mypkg"
+
+
+def test_an_ambiguous_src_has_no_real_package(tmp_path: Path) -> None:
+    """Two packages and no pyproject hint: the name is not guessed."""
+    _write_all(tmp_path, dict_files={"src/a/__init__.py": "", "src/b/__init__.py": ""})
+
+    assert drift.real_package(tmp_path) is None
+
+
+def test_an_undeterminable_package_skips_and_changes_nothing(
+    tmp_path: Path, *, capsys: pytest.CaptureFixture
+) -> None:
+    """With no real package to map to, the update says so and writes nothing."""
+    path_project, path_bx, _ = _scenario(
+        tmp_path,
+        dict_base=_PLACEHOLDER,
+        dict_ours={"README.md": "x\n"},
+        dict_theirs={"src/project/mod.py": "new\n"},
+    )
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert "SKIPPED" in capsys.readouterr().out and not (path_project / "src").exists()
