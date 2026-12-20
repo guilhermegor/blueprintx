@@ -201,14 +201,24 @@ refresh_lockfile_for_otel() {
 allow_otel_vendors_in_utils() {
     local config_path="$1"
     local reason="OTLP log export (opt-in): utils/otel-log-emitter.ts is the only module that imports it."
-    local vendor
-    local block="  utils: {\n    allow: {\n"
+    local anchor=$'const VENDOR_POLICY = {\n'
+    local vendor content block
+    block=$'  utils: {\n    allow: {\n'
     for vendor in api-logs sdk-logs exporter-logs-otlp-http resources; do
-        block+="      '@opentelemetry/$vendor': '$reason',\n"
+        block+="      '@opentelemetry/$vendor': '$reason',"$'\n'
     done
-    block+="    },\n  },\n"
-    sed -i "/^const VENDOR_POLICY = {\$/a\\
-$block" "$config_path"
+    block+=$'    },\n  },\n'
+    content="$(cat "$config_path"; printf x)"
+    content="${content%x}"
+    if [[ "$content" != *"$anchor"* ]]; then
+        print_status "error" "VENDOR_POLICY anchor not found in $config_path"
+        return 1
+    fi
+    printf '%s' "${content/"$anchor"/"$anchor$block"}" >"$config_path"
+    grep -q "'@opentelemetry/api-logs'" "$config_path" || {
+        print_status "error" "OTel vendor allowance was not written to $config_path"
+        return 1
+    }
 }
 
 conditional_copy_otel() {
