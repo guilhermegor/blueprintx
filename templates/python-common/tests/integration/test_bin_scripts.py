@@ -3223,3 +3223,9 @@ def test_unparseable_dependency_never_reaches_the_success_message(tmp_path: Path
     assert cls_result.returncode != 0
     assert "Unsupported dependency type for pip fallback: broken -> git" in str_output
     assert "installed with pip fallback" not in str_output
+
+
+def test_venv_sh_installs_git_hooks_on_both_success_branches() -> None:
+    """``venv.sh`` must reach ``precommit.sh`` after the Poetry and the pip-fallback env."""
+    str_text = _bin_script("venv.sh").read_text(encoding="utf-8")
+    assert str_text.count("\n\t\tinstall_git_hooks\n") == 2

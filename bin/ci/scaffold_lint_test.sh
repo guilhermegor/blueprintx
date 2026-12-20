@@ -172,6 +172,21 @@ echo "::endgroup::"
 git add -A
 git commit -q --no-verify -m "ci: scaffold baseline" || true
 
+bash bin/venv.sh
+for str_hook in pre-commit commit-msg pre-push; do
+    [ -x ".git/hooks/$str_hook" ] || { echo "ERROR: [$SKELETON] bin/venv.sh did not install the $str_hook git hook" >&2; exit 1; }
+done
+mkdir -p tests/unit
+printf 'def test_two():\n    assert 1\n    assert 2\n' >tests/unit/test_two.py
+git add tests/unit/test_two.py
+if git commit -q -m "test: two asserts"; then
+    echo "ERROR: [$SKELETON] the installed hooks accepted a commit that breaks the one-assert gate" >&2
+    exit 1
+fi
+git reset -q
+rm -f tests/unit/test_two.py
+echo "bin/venv.sh installed the git hooks and a gate-breaking commit is rejected."
+
 git branch -M main
 str_clean_sha="$(git rev-parse HEAD)"
 mkdir -p tests/unit

@@ -40,6 +40,15 @@ fi
 
 cd "$PROJECT_PATH"
 npm ci --no-audit --no-fund
+[ "$(git config core.hooksPath)" = ".husky" ] || { echo "ERROR: npm ci did not activate .husky" >&2; exit 1; }
+printf '\nRun `npm run no-such-script` first.\n' >>README.md
+git add README.md
+if git commit -q -m "docs: cite a missing script"; then
+    echo "ERROR: the husky pre-commit accepted a commit that breaks lint:docs" >&2
+    exit 1
+fi
+git reset -q
+git checkout -q -- README.md
 npm run lint
 for str_witness in "expect(1).toBe(1); expect(2).toBe(2);:max-expects" ":expect-expect"; do
     printf "it('x', () => { %s });\n" "${str_witness%%:*}" >src/zz-expects.test.ts
