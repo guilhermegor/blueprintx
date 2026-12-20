@@ -168,10 +168,6 @@ def test_unevaluable_marker_is_verified_not_skipped(monkeypatch: pytest.MonkeyPa
     assert MODULE.requirement_is_active('foo; python_version < "3.0"') is True
 
 
-if __name__ == "__main__":
-    pytest.main([__file__])
-
-
 def test_check_requirement_empty_exception_message_is_reported(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -180,3 +176,7 @@ def test_check_requirement_empty_exception_message_is_reported(
     monkeypatch.syspath_prepend(str(tmp_path))
     monkeypatch.setattr(MODULE, "top_level_imports", lambda _name: ["empty_msg_xyz"])
     assert "RuntimeError" in MODULE.check_requirement("pywin32")
+
+
+if __name__ == "__main__":
+    pytest.main([__file__])
