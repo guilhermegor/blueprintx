@@ -2305,3 +2305,36 @@ def test_a_long_try_line_is_cut_with_an_ellipsis_in_the_message() -> None:
     str_old = "def test_a():\n    try:\n        fetch(1)\n" + str_tail
     str_new = f"def test_a():\n    try:\n        {str_call}\n" + str_tail
     assert f"(try: {str_call[:60]}\u2026)" in _sole_finding(str_old, str_new=str_new)
+
+
+def test_a_bare_marker_does_not_borrow_the_next_line_as_its_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#1382: a newline after the colon never lends the next line as a reason."""
+    monkeypatch.setattr(gate, "_git", lambda _args: "test-change-ok:\nunrelated body line\n")
+
+    assert gate.report(["some finding"], str_base="base-sha", int_changed_count=1) == 1
+
+
+def test_a_failing_git_diff_fails_closed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """#1382: a failing ``git diff --cached`` raises instead of reading as no changes."""
+    monkeypatch.setattr(gate, "PATH_ROOT", tmp_path)
+
+    with pytest.raises(subprocess.CalledProcessError):
+        gate.changed_paths("deadbeef")
+
+
+def test_the_first_commit_on_a_new_branch_is_not_skipped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#1382: base == HEAD with a staged change is checked; with nothing staged it is skipped."""
+    _git_in(tmp_path, "init", "-q", "--initial-branch=main")
+    _git_in(tmp_path, "config", "user.email", "t@example.com")
+    _git_in(tmp_path, "config", "user.name", "t")
+    _git_in(tmp_path, "config", "commit.gpgsign", "false")
+    _git_in(tmp_path, "commit", "-q", "--allow-empty", "-m", "seed")
+    monkeypatch.setattr(gate, "PATH_ROOT", tmp_path)
+    assert gate.resolve_base() is None
+    (tmp_path / "f").write_text("x", encoding="utf-8")
+    _git_in(tmp_path, "add", "f")
+    assert gate.resolve_base() == _git_in(tmp_path, "rev-parse", "HEAD")
