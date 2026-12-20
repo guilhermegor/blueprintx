@@ -12,6 +12,7 @@ unchanged RHS constant must not be read as an edited expected value).
 import ast
 from functools import partial
 import importlib.util
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -638,6 +639,7 @@ def _git_in(path_repo: Path, *args: str) -> str:
         text=True,
         encoding="utf-8",
         check=True,
+        env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"},
     )
     return cls_proc.stdout.strip()
 
