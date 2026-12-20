@@ -27,7 +27,7 @@ it and calls `run()`. This is the right default — **don't add intent dispatch 
 ## Mode: multi (intent dispatch)
 
 When one service runs several distinct **purposes** off the same codebase (e.g. `send` /
-`reconcile` / `notify`), it dispatches on a `PIPELINE_INTENT` env key instead of forking the
+`reconcile` / `notify`), it dispatches on the `poe run <intent>` argument instead of forking the
 repo or branching inside `main`:
 
 - **`controller/pipeline_common.py`** — the shared ports (`EmailHandler`, `WebhookNotifier`,
@@ -37,12 +37,12 @@ repo or branching inside `main`:
   **same constructor contract** and a **zero-arg `run()`** (no leading underscore — these are
   discoverable, unlike single mode's `_pipeline.py`). Shipped examples: `pipeline_send.py`
   (read → render → persist → notify) and `pipeline_reconcile.py` (re-read the last run).
-- **`controller/pipeline_dispatch.py`** — `raw_intent(argv, env_value)` picks an explicit CLI
-  argument (`poe run reconcile`) over the inherited `PIPELINE_INTENT` env value; `resolve_intent(raw)`
+- **`controller/pipeline_dispatch.py`** — `raw_intent(argv)` picks the CLI
+  argument (`poe run reconcile`), or the default intent (`send`) when there is none; no env variable is read; `resolve_intent(raw)`
   normalises the result (case/accents/separators, bilingual aliases) and **fails loud**
   (`SystemExit(2)`) on a typo; `build_pipeline(intent, **shared)` constructs the matching
   orchestrator from a dispatch table.
-- **`controller/main.py`** — thin: `build_pipeline(resolve_intent(raw_intent(sys.argv, PIPELINE_INTENT)), …).run()`.
+- **`controller/main.py`** — thin: `build_pipeline(resolve_intent(raw_intent(sys.argv)), …).run()`.
 - Add a purpose = add a `pipeline_<intent>.py` + one entry in each table in `pipeline_dispatch`.
 
 ### Multi-intent + a "reconcile" purpose (re-reading the last run)

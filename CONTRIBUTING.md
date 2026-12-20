@@ -1632,8 +1632,9 @@ single-sources the root file.
   rewrite is scoped to `_internal/` and `main.py` is copied outside it. A bare import would ship
   unrewritten, and an absolute package-qualified one cannot be written because the package name is
   known only at scaffold time.
-- **`multi_pipeline`.** An explicit `poe run <intent>` argument wins over `PIPELINE_INTENT`, which
-  keeps `.env`-driven callers (CI, cron, containers) working. `resolve_intent` folds case, accents,
+- **`multi_pipeline`.** The `poe run <intent>` argument is the only selector (no `PIPELINE_INTENT`, #1372):
+  a bare `poe run` runs the default intent `send`, and CI, cron or container callers pass the
+  intent as an argument. `resolve_intent` folds case, accents,
   spaces and hyphens, accepts English and pt-BR, and exits 2 on an unknown value. The e-mail
   handler assignment is replaced at scaffold time when the opt-in is chosen. `PLR0913` is
   suppressed on the pipeline builder because it is a composition root and injecting collaborators
