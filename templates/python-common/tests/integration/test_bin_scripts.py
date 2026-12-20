@@ -3237,6 +3237,23 @@ _STR_MSG_HOOK = (
 )
 
 
+def _git_as_tester(path_repo: Path, *tuple_args: str) -> None:
+    """Run one git command in ``path_repo`` with a throwaway identity.
+
+    Parameters
+    ----------
+    path_repo : pathlib.Path
+        Repository to run in.
+    *tuple_args : str
+        Arguments passed to git.
+    """
+    subprocess.run(  # noqa: S603
+        [_STR_GIT, "-c", "user.name=t", "-c", "user.email=t@t", *tuple_args],
+        cwd=path_repo,
+        check=True,
+    )
+
+
 def _merge_repo(path_root: Path, *, str_branch: str, str_hook_name: str, str_hook: str) -> Path:
     """Create a repo on ``main`` plus a committed feature branch, with one hook installed.
 
@@ -3258,17 +3275,10 @@ def _merge_repo(path_root: Path, *, str_branch: str, str_hook_name: str, str_hoo
     """
     path_repo = path_root / "repo"
     path_repo.mkdir()
-    for list_cmd in (
-        ["init", "-q", "-b", "main"],
-        ["commit", "-q", "--allow-empty", "-m", "init"],
-        ["checkout", "-q", "-b", str_branch],
-        ["commit", "-q", "--allow-empty", "-m", "work"],
-    ):
-        subprocess.run(  # noqa: S603
-            [_STR_GIT, "-c", "user.name=t", "-c", "user.email=t@t", *list_cmd],
-            cwd=path_repo,
-            check=True,
-        )
+    _git_as_tester(path_repo, "init", "-q", "-b", "main")
+    _git_as_tester(path_repo, "commit", "-q", "--allow-empty", "-m", "init")
+    _git_as_tester(path_repo, "checkout", "-q", "-b", str_branch)
+    _git_as_tester(path_repo, "commit", "-q", "--allow-empty", "-m", "work")
     path_hook = path_repo / ".git" / "hooks" / str_hook_name
     path_hook.write_text(str_hook, encoding="utf-8")
     path_hook.chmod(0o755)
