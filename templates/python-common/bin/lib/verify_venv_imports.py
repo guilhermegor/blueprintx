@@ -184,7 +184,7 @@ def _import_error(str_module: str) -> str | None:
     try:
         __import__(str_module)
     except Exception as exc:  # noqa: BLE001 - report every distinct import failure by name
-        return str(exc)
+        return str(exc) or type(exc).__name__
     return None
 
 

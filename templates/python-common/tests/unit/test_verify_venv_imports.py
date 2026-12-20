@@ -170,3 +170,13 @@ def test_unevaluable_marker_is_verified_not_skipped(monkeypatch: pytest.MonkeyPa
 
 if __name__ == "__main__":
     pytest.main([__file__])
+
+
+def test_check_requirement_empty_exception_message_is_reported(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """SHOULD-FAIL WITNESS: an import raising ``RuntimeError()`` (empty text) is a failure."""
+    (tmp_path / "empty_msg_xyz.py").write_text("raise RuntimeError()\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(MODULE, "top_level_imports", lambda _name: ["empty_msg_xyz"])
+    assert "RuntimeError" in MODULE.check_requirement("pywin32")
