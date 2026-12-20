@@ -180,5 +180,11 @@ def test_check_requirement_empty_exception_message_is_reported(
     assert "RuntimeError" in MODULE.check_requirement("pywin32")
 
 
+def test_check_requirement_with_no_modules_passes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An installed distribution whose ``top_level.txt`` is blank has nothing to import."""
+    monkeypatch.setattr(MODULE, "top_level_imports", lambda _name: [])
+    assert MODULE.check_requirement("some-metapackage") is None
+
+
 if __name__ == "__main__":
     pytest.main([__file__])

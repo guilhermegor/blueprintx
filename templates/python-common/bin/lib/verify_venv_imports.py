@@ -204,7 +204,9 @@ def check_requirement(str_req: str) -> str | None:
     Notes
     -----
     One importable top-level name proves the distribution is installed; ``top_level.txt``
-    can list names that never import on their own (pywin32's ``PyISAPI_loader``).
+    can list names that never import on their own (pywin32's ``PyISAPI_loader``). An empty
+    ``top_level.txt``, which setuptools writes for a distribution with no modules, leaves
+    nothing to import, so being installed is enough.
     """
     str_name = requirement_name(str_req)
     if str_name is None:
@@ -222,7 +224,7 @@ def check_requirement(str_req: str) -> str | None:
         for str_module in list_modules
         if (str_error := _import_error(str_module))
     ]
-    if len(list_failures) < len(list_modules):
+    if not list_modules or len(list_failures) < len(list_modules):
         return None
     return f"{str_name}: " + "; ".join(list_failures)
 
