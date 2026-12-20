@@ -791,23 +791,42 @@ def test_an_ambiguous_src_has_no_real_package(tmp_path: Path) -> None:
     assert drift.real_package(tmp_path) is None
 
 
-def test_an_undeterminable_package_leaves_out_only_the_placeholder_files(
-    tmp_path: Path, *, capsys: pytest.CaptureFixture
-) -> None:
-    """With no real package, a warning is printed and only ``src/project/**`` is left alone."""
+@pytest.fixture
+def unmapped_run(tmp_path: Path, capsys: pytest.CaptureFixture) -> tuple[Path, str]:
+    """Apply an update to a project whose real package cannot be determined.
+
+    Returns
+    -------
+    tuple of (pathlib.Path, str)
+            The project root and what the updater printed.
+    """
     path_project, path_bx, _ = _scenario(
         tmp_path,
         dict_base={**_PLACEHOLDER, "a.txt": "l1\nl2\n"},
         dict_ours={"README.md": "x\n", "a.txt": "l1\nl2\n"},
         dict_theirs={"src/project/mod.py": "new\n", "a.txt": "l1\nl2\nl3\n"},
     )
-
     _update(path_project, "--apply", path_bx=path_bx)
+    return path_project, capsys.readouterr().out
 
-    str_out = capsys.readouterr().out
-    assert "WARNING" in str_out
-    assert not (path_project / "src").exists()
-    assert (path_project / "a.txt").read_text(encoding="utf-8") == "l1\nl2\nl3\n"
+
+def test_an_undeterminable_package_prints_a_warning(unmapped_run: tuple[Path, str]) -> None:
+    """The unmapped placeholder files are reported loudly, not skipped silently."""
+    assert "WARNING" in unmapped_run[1]
+
+
+def test_an_undeterminable_package_writes_no_placeholder_tree(
+    unmapped_run: tuple[Path, str],
+) -> None:
+    """No ``src/`` tree is created when the package name is unknown."""
+    assert not (unmapped_run[0] / "src").exists()
+
+
+def test_an_undeterminable_package_still_updates_other_files(
+    unmapped_run: tuple[Path, str],
+) -> None:
+    """A file that does not depend on the package name is updated as usual."""
+    assert (unmapped_run[0] / "a.txt").read_text(encoding="utf-8") == "l1\nl2\nl3\n"
 
 
 @pytest.mark.parametrize(
