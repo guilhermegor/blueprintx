@@ -3359,8 +3359,17 @@ review / Done, and adds <code>Priority</code>, <code>Size</code>, <code>Estimate
 <p>It is safe to re-run: labels use <code>--force</code>, an existing <code>&lt;repo&gt; kanban</code> board is skipped, and two
 boards with that title are reported, never guessed between. A token without the <code>project</code> scope
 prints <code>gh auth refresh -s project</code> and scaffolding carries on. Views and the built-in workflows
-(auto-add items, item closed to Done) have no public API, so enable them at the URL the
-scaffolder prints (<code>.../projects/&lt;n&gt;/workflows</code>).</p>
+have no public API, so set them at the URL the scaffolder prints (<code>.../projects/&lt;n&gt;/workflows</code>):</p>
+<ul>
+<li><strong>Auto-add to project:</strong> ON, filter <code>is:issue is:open</code>. The default <code>label:bug</code> adds almost
+  nothing; adding <code>is:pr</code> duplicates every issue with its PR card.</li>
+<li><strong>Item closed</strong> and <strong>Pull request merged</strong> to Done: ON.</li>
+<li><strong>Pull request linked to issue</strong> to In review: ON. It moves cards for PRs opened outside the
+  agent and agrees with the <code>kanban_lifecycle</code> hook.</li>
+<li><strong>Item added to project:</strong> leave OFF. It races the scripted item-add plus status-set flow and
+  can overwrite a just-set Ready or Blocked.</li>
+</ul>
+<p>A red icon on an OFF workflow only means no value is configured; it is harmless.</p>
 <h2 id="how-is-blueprintx-itself-versioned">How is BlueprintX itself versioned?<a class="headerlink" href="#how-is-blueprintx-itself-versioned" title="Permanent link">&para;</a></h2>
 <p>The version is the git tag. Cut a release from the <strong>Release</strong> GitHub Action (enter the version
 once); <code>blueprintx --version</code> resolves it via <code>git describe</code> from a checkout, or a stamped
