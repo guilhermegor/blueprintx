@@ -288,8 +288,10 @@ describe('assertion weakening gate as a command', () => {
       fs.writeFileSync(path.join(dir, 'a.test.ts'), spec('toBeGreaterThan'));
       run('add', '.');
       const result = spawnSync('node', [GATE], { cwd: dir, env: GATE_ENV, encoding: 'utf8' });
-      expect(result.status).toBe(1);
-      expect(result.stdout).toContain('toBe loosened to toBeGreaterThan');
+      expect(result).toMatchObject({
+        status: 1,
+        stdout: expect.stringContaining('toBe loosened to toBeGreaterThan'),
+      });
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -315,8 +317,10 @@ describe('assertion weakening gate as a command', () => {
       fs.writeFileSync(path.join(dir, 'b.test.ts'), UNCHANGED + spec('toBeGreaterThan'));
       run('add', '.');
       const result = spawnSync('node', [GATE], { cwd: dir, env: GATE_ENV, encoding: 'utf8' });
-      expect(result.status).toBe(1);
-      expect(result.stdout).toContain('b.test.ts: computes: toBe loosened to toBeGreaterThan');
+      expect(result).toMatchObject({
+        status: 1,
+        stdout: expect.stringContaining('b.test.ts: computes: toBe loosened to toBeGreaterThan'),
+      });
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
