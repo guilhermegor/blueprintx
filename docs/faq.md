@@ -124,8 +124,17 @@ review / Done, and adds `Priority`, `Size`, `Estimate`, `Start date`, `Target da
 It is safe to re-run: labels use `--force`, an existing `<repo> kanban` board is skipped, and two
 boards with that title are reported, never guessed between. A token without the `project` scope
 prints `gh auth refresh -s project` and scaffolding carries on. Views and the built-in workflows
-(auto-add items, item closed to Done) have no public API, so enable them at the URL the
-scaffolder prints (`.../projects/<n>/workflows`).
+have no public API, so set them at the URL the scaffolder prints (`.../projects/<n>/workflows`):
+
+- **Auto-add to project:** ON, filter `is:issue is:open`. The default `label:bug` adds almost
+  nothing; adding `is:pr` duplicates every issue with its PR card.
+- **Item closed** and **Pull request merged** to Done: ON.
+- **Pull request linked to issue** to In review: ON. It moves cards for PRs opened outside the
+  agent and agrees with the `kanban_lifecycle` hook.
+- **Item added to project:** leave OFF. It races the scripted item-add plus status-set flow and
+  can overwrite a just-set Ready or Blocked.
+
+A red icon on an OFF workflow only means no value is configured; it is harmless.
 
 ## How is BlueprintX itself versioned?
 
