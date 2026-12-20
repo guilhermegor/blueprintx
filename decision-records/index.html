@@ -6011,7 +6011,7 @@ is shaped as it is.</p>
 <li><strong><code>venv.sh</code>, <code>run.sh</code>.</strong> <code>run.sh</code> resolves the entrypoint, ensures a venv, prefers Poetry and
   falls back to stdlib venv plus pip requirements; the pinned interpreter is selected first so
   both branches use it. Tokens after the entrypoint are the user's argv: <code>poe run backfill</code>
-  forwards <code>backfill</code>, and dropping it makes <code>main.py</code> fall back to <code>PIPELINE_INTENT</code> (#317).
+  forwards <code>backfill</code>, and dropping it makes <code>main.py</code> run the default intent (#317).
   The Playwright install in <code>venv.sh</code> is best-effort and never aborts <code>init</code>: it warns and points
   at <code>poe fix_playwright</code>, since the environment is usable without browsers and <code>playwright
   install</code> fails on hosts without a compatible toolchain (<code>Error: spawn UNKNOWN</code> under Git Bash
