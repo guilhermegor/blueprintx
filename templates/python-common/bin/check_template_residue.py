@@ -71,7 +71,9 @@ def placeholder_modules(dict_modules: dict[str, pathlib.Path]) -> list[str]:
     )
 
 
-def project_packages(path_root: pathlib.Path, dict_modules: dict[str, pathlib.Path]) -> set[str]:
+def project_packages(
+    path_root: pathlib.Path, *, dict_modules: dict[str, pathlib.Path]
+) -> set[str]:
     """Name the top-level packages the project ships.
 
     Parameters
@@ -98,7 +100,9 @@ def project_packages(path_root: pathlib.Path, dict_modules: dict[str, pathlib.Pa
     return set_named or {str_module.partition(".")[0] for str_module in dict_modules}
 
 
-def stale_agents_lines(path_root: pathlib.Path, dict_modules: dict[str, pathlib.Path]) -> list[str]:
+def stale_agents_lines(
+    path_root: pathlib.Path, *, dict_modules: dict[str, pathlib.Path]
+) -> list[str]:
     """Name the ``AGENTS.md`` lines that still describe a deleted placeholder ``main.py``.
 
     Parameters
@@ -111,11 +115,11 @@ def stale_agents_lines(path_root: pathlib.Path, dict_modules: dict[str, pathlib.
     Returns
     -------
     list of str
-        One ``AGENTS.md:<line>: <text>`` per stale line; empty while a project package has a ``main``
-        module or when there is no ``AGENTS.md``.
+        One ``AGENTS.md:<line>: <text>`` per stale line; empty while a project package has a
+        ``main`` module or when there is no ``AGENTS.md``.
     """
     path_agents = path_root / "AGENTS.md"
-    set_packages = project_packages(path_root, dict_modules)
+    set_packages = project_packages(path_root, dict_modules=dict_modules)
     if not path_agents.is_file() or any(
         f"{str_pkg}{STR_ENTRY_SUFFIX}" in dict_modules for str_pkg in set_packages
     ):
@@ -341,10 +345,10 @@ def report_stale_agents(path_root: pathlib.Path) -> list[str]:
     list of str
         The lines ``stale_agents_lines`` finds.
     """
-    return stale_agents_lines(path_root, unreachable.module_map(path_root / "src"))
+    return stale_agents_lines(path_root, dict_modules=unreachable.module_map(path_root / "src"))
 
 
-def print_blockers(list_files: list[str], list_stale: list[str]) -> None:
+def print_blockers(list_files: list[str], *, list_stale: list[str]) -> None:
     """Print the findings that fail the gate even without ``--strict``.
 
     Parameters
@@ -391,7 +395,7 @@ def main(list_argv: list[str] | None = None) -> int:
     except (SyntaxError, ValueError) as cls_error:
         print(f"❌ {cls_error}")
         return 1
-    print_blockers(list_files, list_stale)
+    print_blockers(list_files, list_stale=list_stale)
     for str_problem in list_problems:
         print(f"allowlist: {str_problem}")
     for str_module in list_residue:
@@ -415,8 +419,7 @@ def main(list_argv: list[str] | None = None) -> int:
             " dynamically."
         )
     return int(
-        bool(list_files)
-        or (cls_args.strict and bool(list_residue or list_problems or list_stale))
+        bool(list_files) or (cls_args.strict and bool(list_residue or list_problems or list_stale))
     )
 
 
