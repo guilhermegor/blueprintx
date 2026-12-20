@@ -58,8 +58,14 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     monkeypatch.delenv("CI", raising=False)
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-    monkeypatch.delenv("TEST_CHANGE_OK", raising=False)
-    monkeypatch.delenv("GITHUB_EVENT_PATH", raising=False)
+    for str_var in (
+        "TEST_CHANGE_OK",
+        "GITHUB_EVENT_PATH",
+        "GIT_DIR",
+        "GIT_INDEX_FILE",
+        "GIT_WORK_TREE",
+    ):
+        monkeypatch.delenv(str_var, raising=False)
     monkeypatch.setenv("PRE_COMMIT", "1")
     monkeypatch.setattr(sys.modules["gate_env"], "has_terminal", lambda: True)
 
@@ -2311,15 +2317,69 @@ def test_a_bare_marker_does_not_borrow_the_next_line_as_its_reason(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """#1382: a newline after the colon never lends the next line as a reason."""
+    for str_var in (
+        "TEST_CHANGE_OK",
+        "GITHUB_EVENT_PATH",
+        "GIT_DIR",
+        "GIT_INDEX_FILE",
+        "GIT_WORK_TREE",
+    ):
+        monkeypatch.delenv(str_var, raising=False)
     monkeypatch.setattr(gate, "_git", lambda _args: "test-change-ok:\nunrelated body line\n")
 
     assert gate.report(["some finding"], str_base="base-sha", int_changed_count=1) == 1
+
+
+def test_a_marker_with_a_reason_on_its_line_is_accepted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#1382: the positive companion — a real reason on the marker line still passes."""
+    monkeypatch.delenv("TEST_CHANGE_OK", raising=False)
+    monkeypatch.delenv("GITHUB_EVENT_PATH", raising=False)
+    monkeypatch.setattr(gate, "_git", lambda _args: "test-change-ok: real reason\n")
+
+    assert gate.report(["some finding"], str_base="base-sha", int_changed_count=1) == 0
+
+
+def test_a_git_failure_in_main_prints_a_failing_line_and_exits_non_zero(
+    *, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """#1382: a CalledProcessError from a checked git call is a ❌ line, not a traceback."""
+    monkeypatch.setattr(gate, "apply_root_flag", lambda _argv: True)
+    monkeypatch.setattr(gate, "resolve_base", lambda: "base-sha")
+    monkeypatch.setattr(gate, "changed_paths", _raise_git_error)
+
+    assert (gate.main([]), "❌ git failed" in capsys.readouterr().out) == (1, True)
+
+
+def _raise_git_error(_base: str) -> list:
+    """Raise the error a failing ``git diff --cached`` produces.
+
+    Parameters
+    ----------
+    _base : str
+        Ignored.
+
+    Raises
+    ------
+    subprocess.CalledProcessError
+        Always.
+    """
+    raise subprocess.CalledProcessError(128, ["git", "diff"], stderr="boom")
 
 
 def test_a_failing_git_diff_fails_closed(
     *, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """#1382: a failing ``git diff --cached`` raises instead of reading as no changes."""
+    for str_var in (
+        "TEST_CHANGE_OK",
+        "GITHUB_EVENT_PATH",
+        "GIT_DIR",
+        "GIT_INDEX_FILE",
+        "GIT_WORK_TREE",
+    ):
+        monkeypatch.delenv(str_var, raising=False)
     monkeypatch.setattr(gate, "PATH_ROOT", tmp_path)
 
     with pytest.raises(subprocess.CalledProcessError):
@@ -2330,6 +2390,14 @@ def test_the_first_commit_on_a_new_branch_is_not_skipped(
     *, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """#1382: base == HEAD with a staged change is checked; with nothing staged it is skipped."""
+    for str_var in (
+        "TEST_CHANGE_OK",
+        "GITHUB_EVENT_PATH",
+        "GIT_DIR",
+        "GIT_INDEX_FILE",
+        "GIT_WORK_TREE",
+    ):
+        monkeypatch.delenv(str_var, raising=False)
     _git_in(tmp_path, "init", "-q", "--initial-branch=main")
     _git_in(tmp_path, "config", "user.email", "t@example.com")
     _git_in(tmp_path, "config", "user.name", "t")

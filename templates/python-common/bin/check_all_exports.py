@@ -1130,8 +1130,6 @@ def _names_writer(cls_sub: ast.AST) -> bool:
     if isinstance(cls_sub, ast.Attribute):
         if cls_sub.attr == "__class__":
             return isinstance(cls_sub.ctx, ast.Store)
-        if isinstance(cls_sub.value, ast.Name) and cls_sub.value.id in {"self", "cls"}:
-            return False
         return cls_sub.attr in _SET_DYNAMIC_WRITERS
     return (
         isinstance(cls_sub, ast.ImportFrom)
@@ -1197,12 +1195,13 @@ def _own_write_node(cls_sub: ast.AST, *, str_param: str) -> ast.AST | None:
     Returns
     -------
     ast.AST or None
-        The ``setattr``/``vars`` name of a call on the parameter, or the ``__class__``
-        attribute of a store to it.
+        The ``setattr``/``vars`` name of a call on the parameter, or any writer-named
+        attribute of the parameter (``self.modules``, ``__class__``).
     """
     if isinstance(cls_sub, ast.Attribute):
         is_own = isinstance(cls_sub.value, ast.Name) and cls_sub.value.id == str_param
-        return cls_sub if is_own and cls_sub.attr == "__class__" else None
+        is_writer = cls_sub.attr == "__class__" or cls_sub.attr in _SET_DYNAMIC_WRITERS
+        return cls_sub if is_own and is_writer else None
     if not (isinstance(cls_sub, ast.Call) and isinstance(cls_sub.func, ast.Name)):
         return None
     is_own = bool(cls_sub.args) and (

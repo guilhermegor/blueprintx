@@ -2579,13 +2579,17 @@ def main(list_argv: list) -> int:
     if not apply_root_flag(list_argv):
         return 1
 
-    str_base = resolve_base()
-    if str_base is None:
-        return 0
-    if not str_base:
+    try:
+        str_base = resolve_base()
+        if str_base is None:
+            return 0
+        if not str_base:
+            return 1
+        list_changed = changed_paths(str_base)
+    except subprocess.CalledProcessError as cls_exc:
+        print(f"❌ git failed ({' '.join(map(str, cls_exc.cmd))}): {cls_exc.stderr or cls_exc}")
         return 1
 
-    list_changed = changed_paths(str_base)
     list_problems = collect_problems(list_changed, str_base=str_base)
     return report(list_problems, str_base=str_base, int_changed_count=len(list_changed))
 
