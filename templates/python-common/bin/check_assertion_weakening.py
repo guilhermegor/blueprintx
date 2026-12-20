@@ -81,7 +81,7 @@ from gate_rename import deleted_message, rename_pairs  # noqa: E402
 PATH_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
-RE_JUSTIFICATION = re.compile(r"^\s*test-change-ok:\s*(\S.*)$", re.I | re.M)
+RE_JUSTIFICATION = re.compile(r"^\s*test-change-ok:[ \t]*(\S.*)$", re.I | re.M)
 RE_TEST_PATH = re.compile(r"(^|/)tests/.*test_[^/]+\.py$")
 RE_DOC_PATH = re.compile(r"\.md$|(^|/)docs/")
 RE_TEST_TREE = re.compile(r"(^|/)tests/")
@@ -156,6 +156,29 @@ def _git(list_args: list) -> str:
     return cls_proc.stdout
 
 
+def _git_checked(list_args: list) -> str:
+    """Run a git command and return stdout, raising when git exits non-zero.
+
+    Parameters
+    ----------
+    list_args : list of str
+        Arguments after ``git``.
+
+    Returns
+    -------
+    str
+        Captured stdout.
+    """
+    return subprocess.run(  # noqa: S603
+        ["git", *list_args],  # noqa: S607
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        cwd=PATH_ROOT,
+    ).stdout
+
+
 def show(str_ref: str, *, str_path: str) -> str | None:
     """Return a blob's text content at a git ref/path, or ``None`` when unreadable.
 
@@ -224,7 +247,7 @@ def changed_paths(str_base: str) -> list:
         a rename; the base version lives at the source, the head version at the
         destination (blueprintx#590).
     """
-    str_out = _git(["diff", "--cached", "--name-status", "--find-renames", str_base])
+    str_out = _git_checked(["diff", "--cached", "--name-status", "--find-renames", str_base])
     list_rows = []
     for str_line in str_out.splitlines():
         list_parts = str_line.split("\t")
@@ -355,7 +378,7 @@ def resolve_base() -> str | None:
         print(f"❌ could not resolve a merge-base against {str_ref!r} — refusing to pass blind.")
         return ""
     str_head = _git(["rev-parse", "HEAD"]).strip()
-    if str_base == str_head:
+    if str_base == str_head and not _git_checked(["diff", "--cached", "--name-only"]).strip():
         print("✅ assertion-weakening check skipped — on the default branch (nothing to diff).")
         return None
     return str_base
@@ -2556,13 +2579,17 @@ def main(list_argv: list) -> int:
     if not apply_root_flag(list_argv):
         return 1
 
-    str_base = resolve_base()
-    if str_base is None:
-        return 0
-    if not str_base:
+    try:
+        str_base = resolve_base()
+        if str_base is None:
+            return 0
+        if not str_base:
+            return 1
+        list_changed = changed_paths(str_base)
+    except subprocess.CalledProcessError as cls_exc:
+        print(f"❌ git failed ({' '.join(map(str, cls_exc.cmd))}): {cls_exc.stderr or cls_exc}")
         return 1
 
-    list_changed = changed_paths(str_base)
     list_problems = collect_problems(list_changed, str_base=str_base)
     return report(list_problems, str_base=str_base, int_changed_count=len(list_changed))
 
