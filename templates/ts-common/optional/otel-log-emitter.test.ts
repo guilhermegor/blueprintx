@@ -9,6 +9,8 @@ import {
   withOtelLogExport,
 } from './otel-log-emitter';
 
+const OTEL_SEVERITY_NUMBER_INFO = 9;
+
 describe('resolveSignalOverride', () => {
   it('prefers a set-but-empty signal value over the generic one', () => {
     expect(resolveSignalOverride('', 'http://generic.example:4318')).toBe('');
@@ -254,7 +256,7 @@ describe('withOtelLogExport with a resolving installer', () => {
   it('forwards to the resolved OTel logger too, once the injected installer RESOLVES', async () => {
     expect((await resolvedRun()).emitted).toContainEqual({
       severityText: 'INFO',
-      severityNumber: 9,
+      severityNumber: OTEL_SEVERITY_NUMBER_INFO,
       body: 'hello',
       attributes: { key: 'value' },
     });

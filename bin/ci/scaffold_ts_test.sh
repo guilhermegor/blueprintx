@@ -25,8 +25,16 @@ trap 'rm -rf "$WORK_DIR"' EXIT
 PROJECT_NAME="ci-scaffold"
 PROJECT_PATH="$WORK_DIR/$PROJECT_NAME"
 
+if [ "${SCAFFOLD_TS_OTEL:-}" = "1" ] && [ "$SKELETON" != "ts-lib" ]; then
+    echo "ERROR: SCAFFOLD_TS_OTEL=1 is only supported for ts-lib (got $SKELETON)" >&2
+    exit 1
+fi
+
 echo "::group::Scaffold $SKELETON (offline, default answers)"
-printf '\n%.0s' {1..80} \
+{
+    if [ "${SCAFFOLD_TS_OTEL:-}" = "1" ]; then printf '\ny\n'; fi
+    printf '\n%.0s' {1..80}
+} \
     | BLUEPRINTX_STDIN_ANSWERS=1 GITHUB_USERNAME=ci-bot LINKEDIN_URL=https://www.linkedin.com/in/ci-bot \
         bash "$REPO_ROOT/$str_scaffold_rel" "$WORK_DIR" "$PROJECT_NAME" "CI scaffold jest" "0.0.1"
 echo "::endgroup::"
@@ -36,6 +44,13 @@ if [ -n "${SCAFFOLD_TS_SABOTAGE:-}" ]; then
     [ -n "$str_victim" ] || { echo "ERROR: no shipped jest test to sabotage" >&2; exit 1; }
     printf "\nit('sabotage', () => { expect(1).toBe(2); });\n" >>"$str_victim"
     echo "Sabotaged $str_victim"
+fi
+
+if [ "${SCAFFOLD_TS_OTEL:-}" = "1" ]; then
+    if [ ! -f "$PROJECT_PATH/src/utils/otel-log-emitter.ts" ] || ! grep -q '"@opentelemetry/' "$PROJECT_PATH/package.json"; then
+        echo "ERROR: SCAFFOLD_TS_OTEL=1 but the scaffold did not enable the OTel option" >&2
+        exit 1
+    fi
 fi
 
 cd "$PROJECT_PATH"
