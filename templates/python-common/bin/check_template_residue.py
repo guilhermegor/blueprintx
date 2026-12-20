@@ -71,6 +71,33 @@ def placeholder_modules(dict_modules: dict[str, pathlib.Path]) -> list[str]:
     )
 
 
+def project_packages(path_root: pathlib.Path, dict_modules: dict[str, pathlib.Path]) -> set[str]:
+    """Name the top-level packages the project ships.
+
+    Parameters
+    ----------
+    path_root : pathlib.Path
+        Project root holding ``pyproject.toml``.
+    dict_modules : dict of str to pathlib.Path
+        Every module under ``src/``.
+
+    Returns
+    -------
+    set of str
+        The ``[tool.poetry].packages`` ``include`` names; every top-level package under
+        ``src/`` when the manifest names none.
+    """
+    path_pyproject = path_root / "pyproject.toml"
+    dict_toml = (
+        tomllib.loads(path_pyproject.read_text(encoding="utf-8"))
+        if path_pyproject.is_file()
+        else {}
+    )
+    list_packages = dict_toml.get("tool", {}).get("poetry", {}).get("packages", [])
+    set_named = {dict_pkg["include"] for dict_pkg in list_packages if "include" in dict_pkg}
+    return set_named or {str_module.partition(".")[0] for str_module in dict_modules}
+
+
 def stale_agents_lines(path_root: pathlib.Path, dict_modules: dict[str, pathlib.Path]) -> list[str]:
     """Name the ``AGENTS.md`` lines that still describe a deleted placeholder ``main.py``.
 
@@ -84,13 +111,13 @@ def stale_agents_lines(path_root: pathlib.Path, dict_modules: dict[str, pathlib.
     Returns
     -------
     list of str
-        One ``AGENTS.md:<line>: <text>`` per stale line; empty while a top-level ``main``
-        module exists or when there is no ``AGENTS.md``.
+        One ``AGENTS.md:<line>: <text>`` per stale line; empty while a project package has a ``main``
+        module or when there is no ``AGENTS.md``.
     """
     path_agents = path_root / "AGENTS.md"
+    set_packages = project_packages(path_root, dict_modules)
     if not path_agents.is_file() or any(
-        str_module.count(".") == 1 and str_module.endswith(STR_ENTRY_SUFFIX)
-        for str_module in dict_modules
+        f"{str_pkg}{STR_ENTRY_SUFFIX}" in dict_modules for str_pkg in set_packages
     ):
         return []
     list_lines = path_agents.read_text(encoding="utf-8").splitlines()

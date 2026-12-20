@@ -217,6 +217,19 @@ test_unrelated_main_mention_passes() {
     rm -rf "$str_root"
 }
 
+test_other_package_main_does_not_hide_stale_agents_md() {
+    local str_root
+    str_root="$(make_project)"
+    drop_main "$str_root"
+    printf '[tool.poetry]\npackages = [{ include = "pkg", from = "src" }]\n' >> "$str_root/pyproject.toml"
+    mkdir -p "$str_root/src/cli"
+    : > "$str_root/src/cli/__init__.py"
+    printf 'def main() -> None:\n    return None\n' > "$str_root/src/cli/main.py"
+    make_agents "$str_root"
+    expect "unrelated cli/main.py, stale AGENTS.md" fail "$str_root" "AGENTS.md:4" --strict
+    rm -rf "$str_root"
+}
+
 main() {
     local str_fn
     for str_fn in $(declare -F | awk '$3 ~ /^test_/ {print $3}'); do
