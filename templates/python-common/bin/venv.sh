@@ -115,6 +115,7 @@ main() {
 	local bool_fallback_used=0
 
 	print_status "section" "Virtual Environment Setup"
+	"$BASH" "$SCRIPT_DIR/ensure_env.sh"
 	bootstrap_init
 	ensure_python_version
 	wire_corporate_ca

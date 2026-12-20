@@ -2377,6 +2377,7 @@ def _stage_venv_project(path_root: Path) -> tuple[Path, Path, Path]:
         yet created).
     """
     path_script = _materialise_gate_tree(path_root, str_script="venv.sh")
+    shutil.copy(_bin_script("ensure_env.sh"), path_script.parent / "ensure_env.sh")
     return path_script, _stage_tools_dir(path_root), path_root / ".venv" / "bin"
 
 
@@ -2475,6 +2476,12 @@ def test_venv_sh_from_inside_the_project_venv_fails_instead_of_reporting_success
     cls_result, _, _, _ = tuple_inside_venv_with_base
 
     assert cls_result.returncode != 0
+
+
+def test_venv_sh_seeds_env_before_bootstrap_init() -> None:
+    """``main`` must seed ``.env`` first: the pip fallback prunes DB drivers by it."""
+    str_main = _bin_script("venv.sh").read_text(encoding="utf-8").split("\nmain() {", 1)[1]
+    assert str_main.index("ensure_env.sh") < str_main.index("bootstrap_init")
 
 
 def test_venv_sh_from_inside_the_project_venv_keeps_the_venv(
