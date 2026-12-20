@@ -168,6 +168,26 @@ def requirement_is_active(str_line: str) -> bool:
     return bool(Marker(str_marker).evaluate())
 
 
+def _import_error(str_module: str) -> str | None:
+    """Return the import failure text for one module name, or ``None`` when it imports.
+
+    Parameters
+    ----------
+    str_module : str
+        A top-level module name.
+
+    Returns
+    -------
+    str or None
+        The exception text, or ``None`` on success.
+    """
+    try:
+        __import__(str_module)
+    except Exception as exc:  # noqa: BLE001 - report every distinct import failure by name
+        return str(exc)
+    return None
+
+
 def check_requirement(str_req: str) -> str | None:
     """Verify one requirement line is actually importable in THIS interpreter.
 
@@ -180,6 +200,11 @@ def check_requirement(str_req: str) -> str | None:
     -------
     str or None
         A one-line failure message, or ``None`` when the requirement imports fine.
+
+    Notes
+    -----
+    One importable top-level name proves the distribution is installed; ``top_level.txt``
+    can list names that never import on their own (pywin32's ``PyISAPI_loader``).
     """
     str_name = requirement_name(str_req)
     if str_name is None:
@@ -192,12 +217,14 @@ def check_requirement(str_req: str) -> str | None:
     except importlib.metadata.PackageNotFoundError:
         return f"{str_name}: not installed in the target venv"
 
-    for str_module in list_modules:
-        try:
-            __import__(str_module)
-        except Exception as exc:  # noqa: BLE001 - report every distinct import failure by name
-            return f"{str_name}: import {str_module!r} failed ({exc})"
-    return None
+    list_failures = [
+        f"import {str_module!r} failed ({str_error})"
+        for str_module in list_modules
+        if (str_error := _import_error(str_module))
+    ]
+    if len(list_failures) < len(list_modules):
+        return None
+    return f"{str_name}: " + "; ".join(list_failures)
 
 
 def main() -> int:
