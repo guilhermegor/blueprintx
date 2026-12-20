@@ -89,7 +89,9 @@ def test_check_requirement_one_importable_top_level_name_passes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A distribution whose ``top_level.txt`` lists one unimportable name still passes."""
-    monkeypatch.setattr(MODULE, "top_level_imports", lambda _name: ["PyISAPI_loader_xyz", "pytest"])
+    monkeypatch.setattr(
+        MODULE, "top_level_imports", lambda _name: ["PyISAPI_loader_xyz", "pytest"]
+    )
     assert MODULE.check_requirement("pywin32") is None
 
 
@@ -169,7 +171,7 @@ def test_unevaluable_marker_is_verified_not_skipped(monkeypatch: pytest.MonkeyPa
 
 
 def test_check_requirement_empty_exception_message_is_reported(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    *, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """SHOULD-FAIL WITNESS: an import raising ``RuntimeError()`` (empty text) is a failure."""
     (tmp_path / "empty_msg_xyz.py").write_text("raise RuntimeError()\n")
