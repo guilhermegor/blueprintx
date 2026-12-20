@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/logo.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -55,7 +55,7 @@
     
       <link rel="stylesheet" href="../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -5101,9 +5101,11 @@ is shaped as it is; a generated project gets the behavior, not the history.</p>
   at least one <code>posts: threads</code> member is required. Zero threads is judged against a submitted
   review, never against silence (#208). A missing file fails the gate; opt out with <code>adopted: false</code> in the roster, which
   counts only when the base branch declares it too (#952). See also the records at the top of this page.</li>
-<li><strong><code>.shellcheckrc</code>.</strong> <code>severity=warning</code> is the level at which the scripts are clean while still
-  catching real bugs (unquoted expansions, undefined variables, bad test syntax). SC1091 is
-  disabled because <code>lib/common.sh</code> is resolved at run time, not lint time.</li>
+<li><strong><code>.shellcheckrc</code>.</strong> <code>bin/lint_shell.sh</code> passes <code>--severity=warning</code>, the level at which the
+  scripts are clean while still catching real bugs (unquoted expansions, undefined variables, bad
+  test syntax). The level is not in the file because ShellCheck has no <code>severity</code> directive: 0.12
+  reports the unknown key as SC1107 and fails the gate (blueprintx#1395). SC1091 is disabled
+  because <code>lib/common.sh</code> is resolved at run time, not lint time.</li>
 <li><strong><code>.sqlfluff</code>.</strong> The top-level dialect is a fallback for a <code>.sql</code> file outside the per-engine
   layout. Mixing engines needs no change here or in <code>bin/lint_sql.sh</code>: queries live in
   <code>src/config/queries/&lt;engine&gt;/&lt;table&gt;__&lt;purpose&gt;.sql</code> and sqlfluff resolves config per
