@@ -161,9 +161,9 @@ def download_daily(
     The zero-byte guard alone is not enough: a truncated but non-empty file — disk full, a
     killed process, or another process reading while this one writes — would be served as a hit
     and reach the parser. The rename is atomic on POSIX, and on Windows for a same-filesystem
-    move, which staging inside the cache directory guarantees. The staging name carries the PID
-    so two concurrent downloads cannot corrupt each other; whichever finishes last wins, and
-    both wrote the same day's bytes.
+    move, which staging inside the cache directory guarantees. The staging name carries a random
+    UUID so two concurrent downloads cannot corrupt each other; whichever finishes last wins,
+    and both wrote the same day's bytes.
 
     A ``datetime`` is rejected explicitly even though it satisfies the ``date`` annotation: it
     is a **subclass**, so the runtime checker accepts a wall-clock value, and it formats into a

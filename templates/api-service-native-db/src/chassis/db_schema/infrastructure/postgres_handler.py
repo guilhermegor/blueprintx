@@ -192,6 +192,11 @@ class PostgresDatabaseHandler(DatabaseHandler):
         -------
         Path
             Path to the created backup file.
+
+        Raises
+        ------
+        RuntimeError
+            If ``pg_dump`` is not found in ``PATH`` or exits with a non-zero status.
         """
         path_target = Path(target_path)
         path_target.parent.mkdir(parents=True, exist_ok=True)

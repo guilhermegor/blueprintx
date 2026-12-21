@@ -200,6 +200,12 @@ class MariaDBDatabaseHandler(DatabaseHandler):
         -------
         Path
             Path to the created backup file.
+
+        Raises
+        ------
+        RuntimeError
+            If neither ``mariadb-dump`` nor the ``mysqldump`` fallback is found in ``PATH``, or
+            the dump tool exits with a non-zero status.
         """
         path_target = Path(target_path)
         path_target.parent.mkdir(parents=True, exist_ok=True)

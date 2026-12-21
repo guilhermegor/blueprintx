@@ -117,7 +117,13 @@ def delta_working_days(dt_start: date | datetime, *, dt_end: date | datetime) ->
     Returns
     -------
     int
-        The number of working days between ``dt_start`` and ``dt_end``.
+        The number of working days between ``dt_start`` and ``dt_end``; ``0`` when the two
+        dates are equal.
+
+    Raises
+    ------
+    ValueError
+        If ``dt_end`` is earlier than ``dt_start``.
     """
     return _CLS_CALENDAR.delta_working_days(dt_start, dt_end)
 
