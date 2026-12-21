@@ -437,7 +437,7 @@ def scaffold_source_text(path_scaffold: pathlib.Path) -> str:
     return "\n".join(list_parts)
 
 
-def tier_test_problems(path_scaffold: pathlib.Path, str_source: str) -> list:
+def tier_test_problems(path_scaffold: pathlib.Path, *, str_source: str) -> list:
     """Return the tier-owned tests a scaffold never copies into a generated project.
 
     Parameters
@@ -501,7 +501,7 @@ def scaffold_problems(
 
     return (
         required_util_problems(path_scaffold, str_source)
-        + tier_test_problems(path_scaffold, str_source)
+        + tier_test_problems(path_scaffold, str_source=str_source)
         + asset_problems(
             path_scaffold,
             set_docs,
