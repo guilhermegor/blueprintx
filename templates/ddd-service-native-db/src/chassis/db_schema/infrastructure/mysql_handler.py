@@ -45,6 +45,22 @@ class MySQLDatabaseHandler(DatabaseHandler):
     """
 
     def __init__(self, *, dsn: str, table: str = "records", id_field: str = "id") -> None:
+        """Validate the identifiers and parse the DSN into connection settings.
+
+        Parameters
+        ----------
+        dsn : str
+            Connection string for mysql-connector.
+        table : str
+            Table name used for storage (default ``"records"``).
+        id_field : str
+            Identifier field name (default ``"id"``).
+
+        Raises
+        ------
+        ImportError
+            If ``mysql-connector-python`` is not installed.
+        """
         if mysql_connector is None:
             raise ImportError(
                 "mysql-connector-python is required for MySQLDatabaseHandler; "
@@ -180,7 +196,23 @@ class MySQLDatabaseHandler(DatabaseHandler):
         return deleted
 
     def backup(self, target_path: str | Path) -> Path:  # complexity-ok: dump + error translation
-        """Create a MySQL backup using mysqldump."""
+        """Create a MySQL backup using mysqldump.
+
+        Parameters
+        ----------
+        target_path : str | Path
+            Destination file; its parent directory is created.
+
+        Returns
+        -------
+        Path
+            The path of the written dump.
+
+        Raises
+        ------
+        RuntimeError
+            If ``mysqldump`` is not on ``PATH`` or exits non-zero.
+        """
         target = Path(target_path)
         target.parent.mkdir(parents=True, exist_ok=True)
 
@@ -215,7 +247,13 @@ class MySQLDatabaseHandler(DatabaseHandler):
         """No-op because connections are created per call."""
 
     def _connect(self) -> DbManagedConnection:
-        """Create a mysql-connector connection using the parsed DSN."""
+        """Create a mysql-connector connection using the parsed DSN.
+
+        Returns
+        -------
+        DbManagedConnection
+            An open connection; the caller closes it.
+        """
         return cast(DbManagedConnection, mysql_connector.connect(**self.connection_kwargs))
 
     def _ensure_table(self) -> None:
@@ -234,7 +272,19 @@ class MySQLDatabaseHandler(DatabaseHandler):
 
     @staticmethod
     def _parse_dsn(dsn: str) -> DsnParts:
-        """Parse a MySQL DSN into keyword arguments for mysql-connector."""
+        """Parse a MySQL DSN into keyword arguments for mysql-connector.
+
+        Parameters
+        ----------
+        dsn : str
+            The connection string, e.g. ``mysql://user:pw@host:3306/db``.
+
+        Returns
+        -------
+        DsnParts
+            ``user``, ``password``, ``host``, ``port`` and ``database``, each falling back
+            to its ``DB_*`` variable.
+        """
         parsed = urlparse(dsn)
         return {
             "user": parsed.username or os.getenv("DB_USER"),

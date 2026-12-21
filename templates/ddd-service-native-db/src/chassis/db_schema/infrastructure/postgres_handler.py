@@ -45,6 +45,22 @@ class PostgresDatabaseHandler(DatabaseHandler):
     """
 
     def __init__(self, *, dsn: str, table: str = "records", id_field: str = "id") -> None:
+        """Validate the identifiers and parse the DSN into connection parts.
+
+        Parameters
+        ----------
+        dsn : str
+            Connection string for psycopg.
+        table : str
+            Table name used for storage (default ``"records"``).
+        id_field : str
+            Identifier field name (default ``"id"``).
+
+        Raises
+        ------
+        ImportError
+            If ``psycopg`` is not installed.
+        """
         if psycopg is None:
             raise ImportError(
                 "psycopg is required for PostgresDatabaseHandler; install psycopg[binary]."
@@ -215,12 +231,30 @@ class PostgresDatabaseHandler(DatabaseHandler):
         """No-op because connections are opened per operation."""
 
     def _connect(self) -> DbManagedConnection:
-        """Create a psycopg connection using the configured DSN."""
+        """Create a psycopg connection using the configured DSN.
+
+        Returns
+        -------
+        DbManagedConnection
+            An open connection; the caller closes it.
+        """
         return cast(DbManagedConnection, psycopg.connect(self.dsn))
 
     @staticmethod
     def _parse_dsn(dsn: str) -> DsnParts:
-        """Parse a PostgreSQL DSN into connection parts for pg_dump."""
+        """Parse a PostgreSQL DSN into connection parts for pg_dump.
+
+        Parameters
+        ----------
+        dsn : str
+            The connection string, e.g. ``postgresql://user:pw@host:5432/db``.
+
+        Returns
+        -------
+        DsnParts
+            ``user``, ``password``, ``host``, ``port`` and ``database``; ``None`` for any part
+            the DSN omits.
+        """
         cls_parsed = urlparse(dsn)
         return {
             "user": cls_parsed.username,

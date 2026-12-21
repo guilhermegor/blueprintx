@@ -21,7 +21,20 @@ from chassis.db_schema.infrastructure import (
 
 
 def _compose_dsn(str_backend: str) -> str:  # complexity-ok: DSN assembly per backend
-    """Build a connection DSN from generic environment variables."""
+    """Build a connection DSN from generic environment variables.
+
+    Parameters
+    ----------
+    str_backend : str
+        One of ``postgresql``, ``mariadb``, ``mysql``, ``mssql`` or ``oracle``.
+
+    Returns
+    -------
+    str
+        A SQLAlchemy-style URL; ``mssql`` carries the URL-quoted ODBC driver as a query
+        parameter and ``oracle`` the service name. Values come from the ``DB_USER``,
+        ``DB_PASSWORD``, ``DB_HOST``, ``DB_PORT`` and ``DB_NAME`` variables.
+    """
     str_user = os.getenv("DB_USER", "user")
     str_password = os.getenv("DB_PASSWORD", "password")
     str_host = os.getenv("DB_HOST", "localhost")
@@ -52,7 +65,13 @@ def _compose_dsn(str_backend: str) -> str:  # complexity-ok: DSN assembly per ba
 
 
 def _sqlite() -> SQLiteDatabaseHandler:
-    """Open a SQLite handler at ``DB_PATH``, creating the parent directory."""
+    """Open a SQLite handler at ``DB_PATH``, creating the parent directory.
+
+    Returns
+    -------
+    SQLiteDatabaseHandler
+        A handler bound to the database file.
+    """
     path_db = Path(os.getenv("DB_PATH", "./data/app.db"))
     path_db.parent.mkdir(parents=True, exist_ok=True)
     return SQLiteDatabaseHandler(db_path=path_db)
