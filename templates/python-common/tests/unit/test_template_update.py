@@ -792,7 +792,7 @@ def test_an_ambiguous_src_has_no_real_package(tmp_path: Path) -> None:
 
 
 @pytest.fixture
-def unmapped_run(tmp_path: Path, capsys: pytest.CaptureFixture) -> tuple[Path, str]:
+def unmapped_run(tmp_path: Path, *, capsys: pytest.CaptureFixture) -> tuple[Path, str]:
     """Apply an update to a project whose real package cannot be determined.
 
     Returns
