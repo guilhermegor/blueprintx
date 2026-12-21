@@ -117,6 +117,10 @@ main() {
 	print_status "section" "Virtual Environment Setup"
 	"$BASH" "$SCRIPT_DIR/ensure_env.sh"
 	bootstrap_init
+	cd "$PROJECT_ROOT" || {
+		print_status "error" "Cannot cd into project root: $PROJECT_ROOT"
+		exit 1
+	}
 	ensure_python_version
 	wire_corporate_ca
 
