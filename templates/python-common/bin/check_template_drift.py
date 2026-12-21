@@ -1058,7 +1058,7 @@ def real_package(path_root: pathlib.Path) -> str | None:
     try:
         dict_toml = tomllib.loads((path_root / "pyproject.toml").read_text(encoding="utf-8"))
         list_packages = dict_toml.get("tool", {}).get("poetry", {}).get("packages", [])
-    except (OSError, ValueError):
+    except (OSError, ValueError, AttributeError):
         list_packages = []
     list_declared = [
         d["include"]
@@ -1067,10 +1067,9 @@ def real_package(path_root: pathlib.Path) -> str | None:
         and isinstance(d.get("include"), str)
         and pathlib.PurePosixPath(str(d.get("from", ""))) == pathlib.PurePosixPath("src")
         and d["include"].isidentifier()
-        and (path_root / "src" / d["include"]).is_dir()
     ]
     if list_declared:
-        return list_declared[0]
+        return list_declared[0] if (path_root / "src" / list_declared[0]).is_dir() else None
     path_src = path_root / "src"
     list_found = (
         sorted(p.name for p in path_src.iterdir() if (p / "__init__.py").is_file())

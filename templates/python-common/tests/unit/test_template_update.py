@@ -845,6 +845,29 @@ def test_a_malformed_packages_entry_is_not_trusted(tmp_path: Path, *, str_toml: 
     assert drift.real_package(tmp_path) == "mypkg"
 
 
+def test_a_declared_package_missing_on_disk_is_not_replaced_by_a_guess(tmp_path: Path) -> None:
+    """A valid entry whose directory is gone yields ``None``, not the lone other package."""
+    _write_all(
+        tmp_path,
+        dict_files={
+            "pyproject.toml": '[tool.poetry]\npackages = [{ include = "mypkg", from = "src" }]\n',
+            "src/utils/__init__.py": "",
+        },
+    )
+
+    assert drift.real_package(tmp_path) is None
+
+
+def test_a_non_table_tool_poetry_falls_back_to_the_listing(tmp_path: Path) -> None:
+    """``[tool] poetry = "x"`` is valid TOML but not a table; it must not crash."""
+    _write_all(
+        tmp_path,
+        dict_files={"pyproject.toml": '[tool]\npoetry = "x"\n', "src/mypkg/__init__.py": ""},
+    )
+
+    assert drift.real_package(tmp_path) == "mypkg"
+
+
 def test_a_non_utf8_pyproject_falls_back_to_the_listing(tmp_path: Path) -> None:
     """Invalid UTF-8 is a ``ValueError``; it must not crash the tool."""
     _write_all(tmp_path, dict_files={"src/mypkg/__init__.py": ""})
