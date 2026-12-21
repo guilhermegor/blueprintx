@@ -13,6 +13,7 @@ Two defects, one file because both live in the six handlers' shared shape:
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
 from contextlib import suppress
 import importlib
 import json
@@ -43,7 +44,12 @@ LIST_HANDLERS = [
     ("mssql_handler", "MSSQLDatabaseHandler", "pyodbc", {"connection_string": "DSN=x"}),
     ("postgres_handler", "PostgresDatabaseHandler", "psycopg", {"dsn": "postgresql://u:p@h/db"}),
     ("mysql_handler", "MySQLDatabaseHandler", "mysql_connector", {"dsn": "mysql://u:p@h/db"}),
-    ("mariadb_handler", "MariaDBDatabaseHandler", "mysql_connector", {"dsn": "mariadb://u:p@h/db"}),
+    (
+        "mariadb_handler",
+        "MariaDBDatabaseHandler",
+        "mysql_connector",
+        {"dsn": "mariadb://u:p@h/db"},
+    ),
     ("oracle_handler", "OracleDatabaseHandler", "oracledb", {"dsn": "dsn"}),
 ]
 
@@ -74,7 +80,7 @@ class PyodbcLikeCursor:
         """
         return (STR_STORED,)
 
-    def __iter__(self) -> object:
+    def __iter__(self) -> Iterator[tuple[str]]:
         """Iterate the single stored row, as ``backup`` does.
 
         Returns
@@ -129,7 +135,9 @@ class PyodbcLikeConnection:
         """
 
 
-def _open_connections(list_made: list, *, cls_factory: object) -> object:
+def _open_connections(
+    list_made: list, *, cls_factory: Callable[[], object]
+) -> Callable[[], object]:
     """Build a ``_connect`` replacement that records every connection it hands out.
 
     Parameters
