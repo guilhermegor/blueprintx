@@ -24,6 +24,7 @@ from chassis.db_schema.infrastructure.sqlite_handler import SQLiteDatabaseHandle
 
 STR_AWKWARD_VALUE = "p@ss/w:rd+ x"
 STR_PLAIN_VALUE = "p"
+STR_PLUS_VALUE = "a+b"
 STR_RECORD_ID = "r1"
 
 
@@ -63,7 +64,7 @@ def test_mssql_dsn_is_an_odbc_connection_string(*, env_db: pytest.MonkeyPatch) -
         Pinned environment.
     """
     assert _compose_dsn("mssql") == (
-        "DRIVER={ODBC Driver 17 for SQL Server};SERVER=h,1433;DATABASE=app;UID=u;PWD=p"
+        "DRIVER={ODBC Driver 17 for SQL Server};SERVER=h,1433;DATABASE=app;UID={u};PWD={p}"
     )
 
 
@@ -76,6 +77,55 @@ def test_oracle_dsn_is_host_port_service(*, env_db: pytest.MonkeyPatch) -> None:
         Pinned environment.
     """
     assert _compose_dsn("oracle") == "h:1521/svc"
+
+
+def test_mssql_dsn_escapes_semicolon_and_brace_in_password(*, env_db: pytest.MonkeyPatch) -> None:
+    """A ``;`` or ``}`` in the password stays inside its braced ODBC value.
+
+    Parameters
+    ----------
+    env_db : pytest.MonkeyPatch
+        Pinned environment.
+    """
+    env_db.setenv("DB_PASSWORD", "a;b}c")
+    assert _compose_dsn("mssql").endswith("UID={u};PWD={a;b}}c}")
+
+
+def test_postgresql_dsn_encodes_space_as_percent_20(*, env_db: pytest.MonkeyPatch) -> None:
+    """A space is written as ``%20``, because libpq decodes only ``%XX`` and not ``+``.
+
+    Parameters
+    ----------
+    env_db : pytest.MonkeyPatch
+        Pinned environment.
+    """
+    env_db.setenv("DB_PASSWORD", "a b")
+    assert ":a%20b@" in _compose_dsn("postgresql")
+
+
+@pytest.mark.parametrize(
+    ("str_module", "str_class"),
+    [
+        ("postgres_handler", "PostgresDatabaseHandler"),
+        ("mysql_handler", "MySQLDatabaseHandler"),
+        ("mariadb_handler", "MariaDBDatabaseHandler"),
+    ],
+)
+def test_literal_plus_in_raw_dsn_is_kept(*, str_module: str, str_class: str) -> None:
+    """A ``+`` in a hand-written ``DB_DSN`` password is a plus, not a space.
+
+    Parameters
+    ----------
+    str_module : str
+        Handler module under ``chassis.db_schema.infrastructure``.
+    str_class : str
+        Handler class in that module.
+    """
+    cls_handler = getattr(
+        importlib.import_module(f"chassis.db_schema.infrastructure.{str_module}"), str_class
+    )
+    dict_parts = cls_handler._parse_dsn(f"scheme://u:{STR_PLUS_VALUE}@h/db")
+    assert dict_parts["password"] == STR_PLUS_VALUE
 
 
 @pytest.mark.parametrize(
