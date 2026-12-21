@@ -2953,6 +2953,14 @@ or parsing its shell source.</p>
   destination for a single source, or an unmatched glob (printed as a literal path).</li>
 <li>A new copy that depends on a new opt-in flag is only treated as conditional if the dry run is
   taught that flag; today the only one is the review-bot roster.</li>
+<li>The <code>lib-minimal</code> dry run scaffolds a project named <code>project</code>, so its destinations are under
+  <code>src/project/</code>. <code>managed_sources</code> renames them to <code>src/&lt;real_pkg&gt;/</code> (blueprintx#1407) before the
+  drift check and <code>poe template_update</code> use them, so an update merges into the real package and never
+  creates <code>src/project/</code>. The real package is the first <code>[tool.poetry] packages</code> entry with
+  <code>from = "src"</code>, else the only directory under <code>src/</code> with an <code>__init__.py</code>. When neither names
+  exactly one, a <code>WARNING</code> is printed and only the <code>src/project/**</code> files are left out of the run
+  (drift, update and removed-file checks alike); every other managed file is handled as usual. The
+  name is never guessed.</li>
 </ul>
 <h2 id="conditional-copies">Conditional copies<a class="headerlink" href="#conditional-copies" title="Permanent link">&para;</a></h2>
 <p>The doctor makes one dry run per project, passing <code>--roster false</code> for a project that declined the
