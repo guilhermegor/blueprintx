@@ -692,6 +692,7 @@ main() {
     copy_typing_chassis "$PROJECT_PATH"
     copy_required_chassis_db "$PROJECT_PATH"
     copy_templates "$PROJECT_PATH"
+    scaffold_copy_tier_tests ddd-service-native-db "$PROJECT_PATH"
     copy_common_templates "$PROJECT_PATH"
     conditional_prune_optin_deps "$PROJECT_PATH"
     conditional_copy_docker_compose "$PROJECT_PATH"
@@ -723,6 +724,7 @@ list_copies_step() {
     copy_typing_chassis "$1"
     copy_required_chassis_db "$1"
     copy_templates "$1"
+    scaffold_copy_tier_tests ddd-service-native-db "$1"
     copy_common_templates "$1"
     copy_mkdocs_templates "$1"
 }

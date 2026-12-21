@@ -437,6 +437,45 @@ def scaffold_source_text(path_scaffold: pathlib.Path) -> str:
     return "\n".join(list_parts)
 
 
+def tier_test_problems(path_scaffold: pathlib.Path, str_source: str) -> list:
+    """Return the tier-owned tests a scaffold never copies into a generated project.
+
+    Parameters
+    ----------
+    path_scaffold : pathlib.Path
+        A ``bin/scaffold/python_*.sh`` script.
+    str_source : str
+        The scaffold's text, joined with the libs it sources.
+
+    Returns
+    -------
+    list of str
+        One message per ``templates/<tier>/tests/**/test_*.py`` when no active line copies that
+        tier's ``tests/`` directory; empty when the tier owns no tests.
+    """
+    str_active = re.sub(r"^[^\S\n]*#[^\n]*", "", str_source, flags=re.M)
+    for path_meta in sorted((_ROOT / "templates").glob("*/skeleton.meta")):
+        if f"scaffold=bin/scaffold/{path_scaffold.name}\n" not in path_meta.read_text(
+            encoding="utf-8"
+        ):
+            continue
+        str_tier = re.escape(path_meta.parent.name)
+        list_tests = sorted((path_meta.parent / "tests").rglob("test_*.py"))
+        if not list_tests or re.search(
+            rf"\bcp\b[^\n]*templates/{str_tier}/tests/\.|"
+            rf"^[^\S\n]*scaffold_copy_tier_tests\s+{str_tier}\b",
+            str_active,
+            re.M,
+        ):
+            return []
+        return [
+            f"❌ {path_scaffold.name}: never copies templates/{path_meta.parent.name}/tests/ — "
+            f"{path_test.name} would be written, committed, and never run in any generated project"
+            for path_test in list_tests
+        ]
+    return []
+
+
 def scaffold_problems(
     path_scaffold: pathlib.Path, set_shared: set, set_workflows: set, set_docs: set
 ) -> list:
@@ -462,6 +501,7 @@ def scaffold_problems(
 
     return (
         required_util_problems(path_scaffold, str_source)
+        + tier_test_problems(path_scaffold, str_source)
         + asset_problems(
             path_scaffold,
             set_docs,

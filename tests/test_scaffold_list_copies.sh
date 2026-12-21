@@ -158,5 +158,20 @@ else
 	fail "required-util" "a commented-out dates entry was not caught"
 fi
 
+for str_scaffold in python_api_service.sh python_ddd_service.sh; do
+	str_mut="$WORK_DIR/mut_tier_tests"
+	rm -rf "$str_mut"
+	mkdir -p "$str_mut"
+	cp "$REPO_ROOT"/bin/scaffold/python_*.sh "$str_mut/"
+	sed -i '/scaffold_copy_tier_tests/d' "$str_mut/$str_scaffold"
+	int_rc=0
+	str_gate="$(python3 "$REPO_ROOT/bin/ci/check_test_copy_lists.py" "$str_mut" 2>&1)" || int_rc=$?
+	if ((int_rc != 0)) && grep -q "$str_scaffold: never copies templates/.*/tests/ — test_db_schema_atomic_update.py" <<<"$str_gate"; then
+		pass "tier-tests: dropping the tier test copy from $str_scaffold is caught"
+	else
+		fail "tier-tests" "dropping the tier test copy from $str_scaffold was not caught"
+	fi
+done
+
 ((int_failures == 0)) || { echo "$int_failures failure(s)"; exit 1; }
 echo "all list-copies checks passed"
