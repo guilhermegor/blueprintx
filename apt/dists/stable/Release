@@ -1,23 +1,23 @@
 Architectures: all
 Codename: stable
 Components: main
-Date: Mon, 21 Dec 2026 05:45:44 +0000
+Date: Mon, 21 Dec 2026 06:29:20 +0000
 Label: blueprintx
 Origin: blueprintx
 Suite: stable
 MD5Sum:
- 44c45f1ab9e864a1a8da05b75b8ccaf7              142 Release
- 705d3a5a8c60538793697ca51dd108ec              667 main/binary-all/Packages
- c4d99e4aeed421f9662ecf966ccdb908              475 main/binary-all/Packages.gz
+ c1fe4a03c0b705c4fa394c57f8d9f60a              142 Release
+ 90547ce038e2816972c511be7bdcf4f5              667 main/binary-all/Packages
+ b74001e12552fc1904bfdd4bae485e4c              479 main/binary-all/Packages.gz
 SHA1:
- a0acc0c8b30078d374ec96598123ab0f28cdfea0              142 Release
- e7e2f273b68e432611e374e804ce3e3768661759              667 main/binary-all/Packages
- d56584e10290bb7f82594757d0e8f4e2ff376b4b              475 main/binary-all/Packages.gz
+ 898466a72590efb30a878bbd6eeca35ab1b755e3              142 Release
+ 2451f247619db990600a57916e7354acd8d28faa              667 main/binary-all/Packages
+ 8f7ac712e133b698fcb33e9b23812f04e8deb3da              479 main/binary-all/Packages.gz
 SHA256:
- 7917f27ba2b790e74f9a24a1427e416d69d517484b4a44394dfda8b5ecd78960              142 Release
- 305a3e5c0bc131a801e41d1dae0bfdbc7a1e964594dbba868d7fe10642537203              667 main/binary-all/Packages
- b6e19554559ed77234007aae202b99a67fa5801e1425ad246024401b6266c030              475 main/binary-all/Packages.gz
+ 8f6ddce062440c57e01aa091a71be657d18cd26a2cc8f3ecb0efd84ccda9ba3f              142 Release
+ 195635f4208606d8db7e4a1480bf6a74cee8869e2a14d021a4175f3f2eb2f6cc              667 main/binary-all/Packages
+ 7a86e273eb69f3ff316986e16bf70ed0f10172932a7435eaaeb83948dd6a6aad              479 main/binary-all/Packages.gz
 SHA512:
- 9a7efe492c09e8b0aa1317117c38b93ace5050d768a6496112d909920f9a4ff87fdfaaffa7d7c6bbe71d60749972c120f36942a0b5847c1f5dbb28cee9e5c789              142 Release
- 0ebf0cf95ff0ecb30639873869eec23d3d4395f0b30a581bc20bba681f093aad2f2b98551d0af421cf3a564a623e38e17dc13de7e116c8d4a41abf5cf18c99e6              667 main/binary-all/Packages
- ac4a1a62f07799e28464d3f0d7cd5f9a3efce129f0606de5a9d11bdc2b6c628fa1647f04b3d837ea1b73c34a4051e05e0ec4852fdc3f1f7129c6d7afb809395b              475 main/binary-all/Packages.gz
+ 6e8047e4b89fb5d4cc51fac8d1114c0f3eec4d771a92f6147a90682f205430d04c50afeb52336b06e785b275e68fdeb0ad80e28e69097dc625548b845d5d5fbd              142 Release
+ a4348d46f3c3eb06fafe6fd65fb326f9c7e935dbdd53465d68afc5db8cc424ac2ec0fe2aa2382b3cd2b1b50c3852ba3a71d6b4666ce4fb5a5aaf2e9a83cf8d5f              667 main/binary-all/Packages
+ a5124b88cf71046c4f7f5d7c86d810d46276b6562a4708fa0e418f631c1bfe5c607cae5fa44821dc147c90de22a9e50d0a1807108267876f31a0cffc4e715d1f              479 main/binary-all/Packages.gz
