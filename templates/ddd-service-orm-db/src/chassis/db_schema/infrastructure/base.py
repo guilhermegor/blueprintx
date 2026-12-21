@@ -49,6 +49,15 @@ class DatabaseSession:
     """
 
     def __init__(self, *, database_url: str, echo: bool = False) -> None:
+        """Create the engine and the session factory.
+
+        Parameters
+        ----------
+        database_url : str
+            SQLAlchemy connection URL (e.g. ``postgresql://user:pass@host/db``).
+        echo : bool
+            If ``True``, log all SQL statements.
+        """
         self.engine = create_engine(database_url, echo=echo)
         self._session_factory = sessionmaker(bind=self.engine, expire_on_commit=False)
 
@@ -111,6 +120,13 @@ class Repository(Generic[_EntityT], metaclass=ABCTypeCheckerMeta):
     """
 
     def __init__(self, session: Session) -> None:
+        """Keep the session every repository operation runs on.
+
+        Parameters
+        ----------
+        session : Session
+            SQLAlchemy session for database operations.
+        """
         self.session = session
 
     @abstractmethod
