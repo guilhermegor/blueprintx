@@ -55,7 +55,18 @@ if TYPE_CHECKING:
     _F = TypeVar("_F")
 
     def type_checker(fn: _F) -> _F:
-        """Type-only stub — see src/utils/CLAUDE.md."""
+        """Type-only stub — see src/utils/CLAUDE.md.
+
+        Parameters
+        ----------
+        fn : _F
+            The callable the runtime decorator would wrap.
+
+        Returns
+        -------
+        _F
+            ``fn`` unchanged; the runtime decorator is imported in the ``else`` branch.
+        """
 
     class TypeChecker(type):
         """Type-only stub — see src/utils/CLAUDE.md."""
@@ -139,6 +150,13 @@ class ContractError(Exception, metaclass=TypeChecker):
     """
 
     def __init__(self, list_problems: list[str]) -> None:
+        """Keep the problems and join them into the exception message.
+
+        Parameters
+        ----------
+        list_problems : list of str
+            The problem messages describing the violations.
+        """
         self.list_problems = list_problems
         super().__init__("; ".join(list_problems))
 
@@ -612,6 +630,35 @@ def _read_raw(
     is usually clean, which is exactly why nobody expects it.
 
     See :func:`_read_raw_dispatch` for the per-format reading itself.
+
+    Parameters
+    ----------
+    path_file : pathlib.Path
+        The file to read.
+    str_sheet : str
+        Worksheet name (Excel only; ignored for CSV and JSON).
+    str_dtype : str | None
+        Optional dtype applied to every column on read, or ``None`` to let the reader infer.
+    str_csv_sep : str
+        CSV delimiter (ignored for Excel and JSON).
+    list_columns : sequence of str, optional
+        CSV only: when given, read headerless and assign these column names.
+    str_encoding : str, optional
+        CSV text encoding (default ``"utf-8-sig"``).
+    int_header_row : int, optional
+        Excel header-row index (default ``0``). Ignored for CSV/JSON.
+    int_csv_quoting : int, optional
+        CSV :mod:`csv` quoting constant (default ``csv.QUOTE_MINIMAL``).
+
+    Returns
+    -------
+    pd.DataFrame
+        The raw rows as read, with whitespace-trimmed column names.
+
+    Raises
+    ------
+    ContractError
+        When two column names collide once trimmed.
     """
     df_raw = _read_raw_dispatch(
         path_file,

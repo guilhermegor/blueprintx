@@ -67,7 +67,15 @@ class WebhookNotifier(Protocol, metaclass=ProtocolTypeCheckerMeta):
     """
 
     def send(self, *, str_message: str, str_title: str = "ROUTINE_CONCLUSION") -> None:
-        """Send one notification."""
+        """Send one notification.
+
+        Parameters
+        ----------
+        str_message : str
+            The notification body.
+        str_title : str
+            The notification title.
+        """
         ...
 
 
