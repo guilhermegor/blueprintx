@@ -41,14 +41,20 @@ def _compose_dsn(str_backend: str) -> str:  # complexity-ok: DSN assembly per ba
         "mssql": "mssql+pyodbc",
         "oracle": "oracle+oracledb",
     }
-    str_scheme = dict_schemes[str_backend]
     if str_backend == "oracle":
         str_service = os.getenv("DB_SERVICE", "XEPDB1")
-        return f"{str_scheme}://{str_user}:{str_password}@{str_host}:{str_port}/?service_name={str_service}"
+        return f"{str_host}:{str_port}/{str_service}"
     if str_backend == "mssql":
-        str_driver = quote_plus(os.getenv("DB_ODBC_DRIVER", "ODBC Driver 17 for SQL Server"))
-        return f"{str_scheme}://{str_user}:{str_password}@{str_host}:{str_port}/{str_name}?driver={str_driver}"
-    return f"{str_scheme}://{str_user}:{str_password}@{str_host}:{str_port}/{str_name}"
+        str_driver = os.getenv("DB_ODBC_DRIVER", "ODBC Driver 17 for SQL Server")
+        return (
+            f"DRIVER={{{str_driver}}};SERVER={str_host},{str_port};"
+            f"DATABASE={str_name};UID={str_user};PWD={str_password}"
+        )
+    str_scheme = dict_schemes[str_backend]
+    return (
+        f"{str_scheme}://{quote_plus(str_user)}:{quote_plus(str_password)}"
+        f"@{str_host}:{str_port}/{str_name}"
+    )
 
 
 def _sqlite() -> SQLiteDatabaseHandler:
@@ -66,7 +72,11 @@ _DICT_BUILDERS: dict[str, Callable[[str], DatabaseHandler]] = {
     "mssql": lambda b: MSSQLDatabaseHandler(
         connection_string=os.getenv("DB_DSN") or _compose_dsn(b)
     ),
-    "oracle": lambda b: OracleDatabaseHandler(dsn=os.getenv("DB_DSN") or _compose_dsn(b)),
+    "oracle": lambda b: OracleDatabaseHandler(
+        dsn=os.getenv("DB_DSN") or _compose_dsn(b),
+        user=os.getenv("DB_USER", "app"),
+        password=os.getenv("DB_PASSWORD", ""),
+    ),
 }
 
 SET_BACKENDS: frozenset[str] = frozenset(_DICT_BUILDERS)

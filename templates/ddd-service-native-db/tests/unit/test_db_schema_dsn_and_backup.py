@@ -139,9 +139,7 @@ def path_wal_db(*, tmp_path: Path) -> object:
     cls_holder.close()
 
 
-def test_backup_contains_row_committed_only_in_wal(
-    *, path_wal_db: Path, tmp_path: Path
-) -> None:
+def test_backup_contains_row_committed_only_in_wal(*, path_wal_db: Path, tmp_path: Path) -> None:
     """The backup holds a row that is committed but still sits in the ``-wal`` file.
 
     Parameters

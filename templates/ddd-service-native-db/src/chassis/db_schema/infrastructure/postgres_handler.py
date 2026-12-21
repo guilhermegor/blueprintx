@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 from typing import cast
-from urllib.parse import urlparse
+from urllib.parse import unquote_plus, urlparse
 
 
 try:
@@ -223,8 +223,8 @@ class PostgresDatabaseHandler(DatabaseHandler):
         """Parse a PostgreSQL DSN into connection parts for pg_dump."""
         cls_parsed = urlparse(dsn)
         return {
-            "user": cls_parsed.username,
-            "password": cls_parsed.password,
+            "user": unquote_plus(cls_parsed.username) if cls_parsed.username else None,
+            "password": unquote_plus(cls_parsed.password) if cls_parsed.password else None,
             "host": cls_parsed.hostname,
             "port": cls_parsed.port,
             "database": (cls_parsed.path.lstrip("/") if cls_parsed.path else None),
