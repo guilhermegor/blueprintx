@@ -206,6 +206,18 @@ def test_backup_contains_row_committed_only_in_wal(*, path_wal_db: Path, tmp_pat
     }
 
 
+def test_backup_onto_the_live_database_is_rejected(*, path_wal_db: Path) -> None:
+    """Backing up onto the live file raises instead of waiting on its own lock.
+
+    Parameters
+    ----------
+    path_wal_db : Path
+        Live WAL-mode database.
+    """
+    with pytest.raises(ValueError, match="must differ"):
+        SQLiteDatabaseHandler(db_path=path_wal_db).backup(path_wal_db)
+
+
 def test_backup_taken_during_open_write_transaction_passes_integrity_check(
     *, path_wal_db: Path, tmp_path: Path
 ) -> None:

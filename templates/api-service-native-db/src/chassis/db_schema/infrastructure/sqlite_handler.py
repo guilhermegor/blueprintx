@@ -166,8 +166,16 @@ class SQLiteDatabaseHandler(DatabaseHandler):
         -------
         Path
             The path of the written backup.
+
+        Raises
+        ------
+        ValueError
+            If ``target_path`` is the live database file, which the backup API would wait on
+            forever.
         """
         path_target = Path(target_path)
+        if path_target.resolve() == self.db_path.resolve():
+            raise ValueError("backup target must differ from the live database file")
         path_target.parent.mkdir(parents=True, exist_ok=True)
         with (
             closing(self._connect()) as cls_source,
