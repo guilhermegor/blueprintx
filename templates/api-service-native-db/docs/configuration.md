@@ -26,7 +26,7 @@ outside it the variable is ignored, not wrong.
 | `DB_HOST` | yes | `DB_BACKEND` is not `sqlite` | yes | `localhost` | `db.internal` | Database host. |
 | `DB_PORT` | no | `DB_BACKEND` is not `sqlite` | no | per engine | `5432` | Left unset on purpose, see below. |
 | `DB_NAME` | yes | `DB_BACKEND` is not `sqlite` | yes | `app_db` | `app_db` | Database name. Oracle uses `DB_SERVICE` instead. |
-| `DB_DSN` | yes | `DB_BACKEND` is not `sqlite` | no | empty | `postgresql://u:p@h/db` | When set, replaces the individual fields. |
+| `DB_DSN` | yes | `DB_BACKEND` is not `sqlite` | no | empty | `postgresql://u:p@h/db` | When set, replaces the individual fields. Percent-escapes in the user and password are decoded (`%40` is `@`, `+` is a space), so escape a literal `%` or `+` as `%25` or `%2B`. |
 | `DB_SCHEMA` | yes | `DB_BACKEND=postgresql` | no | `public` | `public` | Schema (search path). |
 | `DB_SERVICE` | yes | `DB_BACKEND=oracle` | yes | `XEPDB1` | `XEPDB1` | Oracle service name; replaces `DB_NAME`. |
 | `DB_ODBC_DRIVER` | yes | `DB_BACKEND=mssql` | no | `ODBC Driver 17 for SQL Server` | `ODBC Driver 18 for SQL Server` | ODBC driver name used to build the pyodbc connection string. |
