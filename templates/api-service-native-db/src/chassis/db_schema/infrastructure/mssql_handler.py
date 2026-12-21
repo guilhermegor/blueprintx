@@ -39,7 +39,7 @@ class MSSQLDatabaseHandler(DatabaseHandler):
     def __init__(
         self, *, connection_string: str, table: str = "records", id_field: str = "id"
     ) -> None:
-        """Validate the identifiers and keep the ODBC connection string.
+        """Validate the identifiers, keep the ODBC string and create the table.
 
         Parameters
         ----------

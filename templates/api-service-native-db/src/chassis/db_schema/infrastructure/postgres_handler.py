@@ -45,7 +45,7 @@ class PostgresDatabaseHandler(DatabaseHandler):
     """
 
     def __init__(self, *, dsn: str, table: str = "records", id_field: str = "id") -> None:
-        """Validate the identifiers and parse the DSN into connection parts.
+        """Validate the identifiers, parse the DSN and create the backing table.
 
         Parameters
         ----------
