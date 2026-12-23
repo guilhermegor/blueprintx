@@ -362,6 +362,7 @@ STUB
 
 run_policy() {
     local str_dir="$WORK_DIR/pol"
+    rm -rf "$str_dir"
     mkdir -p "$str_dir/proj/bin/lib" "$str_dir/proj/.github/workflows"
     cp "$SCRIPT" "$str_dir/proj/bin/"
     cp "$REPO_ROOT/templates/common/bin/lib/common.sh" "$REPO_ROOT/templates/python-common/bin/lib/repo_slug.sh" "$str_dir/proj/bin/lib/"
@@ -375,14 +376,20 @@ case "$*" in
 *"-X POST"*"/actions/policies"*)
     cat >"$STUB_CAPTURE"
     [ -z "${STUB_POST_FAIL:-}" ] || { echo "gh: Forbidden (HTTP 403)" >&2; exit 1; } ;;
+*"/actions/policies/7"*)
+    printf '%s\n' $STUB_EXISTS ;;
 *"/actions/policies"*)
-    [ -z "${STUB_EXISTS:-}" ] || echo "allow pull_request_target for base-only workflows" ;;
-"api repos/o/r --jq .private") echo "${STUB_PRIVATE:-false}" ;;
+    [ -z "${STUB_LIST_FAIL:-}" ] || { echo "gh: Forbidden (HTTP 403)" >&2; exit 1; }
+    [ -z "${STUB_EXISTS:-}" ] || echo "7 allow pull_request_target for base-only workflows" ;;
+"api repos/o/r --jq .private")
+    [ -z "${STUB_VIS_FAIL:-}" ] || exit 1
+    echo "${STUB_PRIVATE:-false}" ;;
 esac
 exit 0
 STUB
     chmod +x "$str_dir/gh"
-    rm -f "$str_dir/payload.json"
+    [ -z "${STUB_NO_WORKFLOWS:-}" ] || rm "$str_dir"/proj/.github/workflows/*
+    [ -z "${STUB_NESTED:-}" ] || git init -q "$str_dir"
     PATH="$str_dir:$PATH" GITHUB_REPOSITORY=o/r STUB_CAPTURE="$str_dir/payload.json" \
         bash "$str_dir/proj/bin/enable_repo_rules.sh" actions_policy 2>&1
     echo "rc=$?"
@@ -398,21 +405,50 @@ test_actions_policy_public_lists_only_shipped_target_workflows() {
     assert_lacks "a workflow without the trigger is not listed" "late-rerun" "$str_out"
 }
 
-test_actions_policy_skips_private_and_existing() {
-    assert_lacks "private repo writes no policy" "restrict_action_events" "$(STUB_PRIVATE=true run_policy)"
-    assert_lacks "an existing policy is not recreated" "restrict_action_events" "$(STUB_EXISTS=1 run_policy)"
+test_actions_policy_skips_say_why() {
+    local str_out str_live=".github/workflows/branch-has-issue.yml .github/workflows/review-threads.yml"
+    str_out="$(STUB_PRIVATE=true run_policy)"
+    assert_has "private repo says why" "is private" "$str_out"
+    assert_has "private repo exits 0" "rc=0" "$str_out"
+    assert_lacks "private repo writes no policy" "restrict_action_events" "$str_out"
+    str_out="$(STUB_EXISTS="$str_live" run_policy)"
+    assert_has "a matching policy says it is present" "already present" "$str_out"
+    assert_has "a matching policy exits 0" "rc=0" "$str_out"
+    assert_lacks "a matching policy is not recreated" "restrict_action_events" "$str_out"
+    str_out="$(STUB_EXISTS=.github/workflows/branch-has-issue.yml run_policy)"
+    assert_has "a stale policy names the missing file" "missing: .github/workflows/review-threads.yml" "$str_out"
+    assert_has "a stale policy says to delete and rerun" "delete it" "$str_out"
+    assert_lacks "a stale policy is not rewritten" "restrict_action_events" "$str_out"
+    str_out="$(STUB_NO_WORKFLOWS=1 run_policy)"
+    assert_has "no matching workflow says why" "No listed workflow" "$str_out"
+    assert_has "no matching workflow exits 0" "rc=0" "$str_out"
 }
 
-test_actions_policy_failure_warns_with_retry() {
+test_actions_policy_failures_exit_non_zero() {
     local str_out
     str_out="$(STUB_POST_FAIL=1 run_policy)"
     assert_has "a failed create warns with the retry command" "bin/enable_repo_rules.sh actions_policy)" "$str_out"
-    assert_has "a failed create does not abort" "rc=0" "$str_out"
+    assert_has "a failed create exits 1" "rc=1" "$str_out"
+    str_out="$(STUB_VIS_FAIL=1 run_policy)"
+    assert_has "a failed visibility read says so" "Could not read the visibility" "$str_out"
+    assert_has "a failed visibility read exits 1" "rc=1" "$str_out"
+    str_out="$(STUB_LIST_FAIL=1 run_policy)"
+    assert_has "a failed listing says so" "Could not list Actions policies" "$str_out"
+    assert_has "a failed listing exits 1" "rc=1" "$str_out"
+    assert_lacks "a failed listing writes nothing" "restrict_action_events" "$str_out"
+}
+
+test_actions_policy_refuses_a_nested_copy() {
+    local str_out
+    str_out="$(STUB_NESTED=1 run_policy)"
+    assert_has "a copy below the repo root is refused" "not the root of its repository" "$str_out"
+    assert_lacks "a copy below the repo root writes nothing" "restrict_action_events" "$str_out"
 }
 
 test_actions_policy_public_lists_only_shipped_target_workflows
-test_actions_policy_skips_private_and_existing
-test_actions_policy_failure_warns_with_retry
+test_actions_policy_skips_say_why
+test_actions_policy_failures_exit_non_zero
+test_actions_policy_refuses_a_nested_copy
 test_create_sends_strict_false
 test_apply_updates_the_active_twin
 test_verify_picks_the_active_ruleset_not_the_first

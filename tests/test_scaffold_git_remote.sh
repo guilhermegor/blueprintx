@@ -144,7 +144,7 @@ test_prompt_fails_when_first_push_fails() {
 
 test_created_repo_gets_the_actions_policy() {
     local str_bin="$WORK_DIR/proj-pol/bin"
-    mkdir -p "$str_bin"
+    mkdir -p "$str_bin" "$WORK_DIR/proj-pol/.github/workflows"
     printf 'echo "policy $1 $GITHUB_REPOSITORY" >>"%s"\nexit 1\n' "$WORK_DIR/pol.log" >"$str_bin/enable_repo_rules.sh"
     run_create pol >/dev/null
     if grep -qx 'policy actions_policy o/r' "$WORK_DIR/pol.log" && grep -q '^status=0' "$WORK_DIR/pol.log"; then

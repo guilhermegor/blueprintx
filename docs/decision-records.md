@@ -2936,5 +2936,7 @@ branch is checked since #1339, so its approval takes the same path.
 > **Risk.** The policy lifts GitHub's safety default for the listed files. A listed workflow must
 > never check out or run PR code: that code would run with the write token and secrets.
 >
-> **Test.** `tests/test_enable_repo_rules.sh` (exact files, private and already-present skips,
-> failure warns) and `tests/test_scaffold_git_remote.sh` (the scaffold calls it).
+> **Test.** `tests/test_enable_repo_rules.sh` (exact files, skips, stale policy, failures),
+> `tests/test_scaffold_git_remote.sh` (the scaffold calls it) and
+> `tests/test_actions_policy_workflows.sh` (over the real templates: the allowed events cover
+> every listed file, every skeleton that ships one ships the script, and none checks out PR code).

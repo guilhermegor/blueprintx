@@ -43,21 +43,25 @@ GitHub blocks `pull_request_target` on public repositories by default: the run e
 [Actions policy](https://docs.github.com/en/rest/actions/policies) that allows it for exact files,
 those of this list that the project ships with that trigger: `branch-has-issue`,
 `pr-body-template`, `pr-title-conventional`, `dependabot-auto-merge`, `coderabbit-trigger` and
-`review-threads`. The scaffolder runs this right after `gh repo create`. Private repos are skipped.
+`review-threads`. The scaffolder runs this right after `gh repo create`; the Python service tiers,
+which add `.github/` after the first push, run it then. Private repos are skipped.
 
 A listed workflow must never check out or run PR code: it runs with a write token and secrets.
 A new `pull_request_target` workflow stays blocked until it is added to `POLICY_WORKFLOWS`.
 
 **Backfill an existing public repo** (needs repo-admin): copy the current
-`templates/python-common/bin/enable_repo_rules.sh` into the project's `bin/`, then run
+`templates/python-common/bin/enable_repo_rules.sh` into the project's `bin/`, with the two
+libraries it sources, `templates/common/bin/lib/common.sh` and
+`templates/python-common/bin/lib/repo_slug.sh`, into `bin/lib/`, then run
 
 ```bash
 bash bin/enable_repo_rules.sh actions_policy
 ```
 
-`poe enable_repo_rules` includes the same step. It creates the policy only when none with its
-name exists, so a changed file list needs the old policy deleted first
-(Settings, then Actions, then Policies).
+The command exits non-zero when an API call fails, and refuses a copy that is not at its
+repository root. `poe enable_repo_rules` includes the same step. An existing policy of the same
+name is never changed: when its file list differs, the script names the difference, and you delete
+the policy (Settings, then Actions, then Policies) and rerun.
 
 ## Arming auto-merge from `pr-gate.yml` (blueprintx#1148)
 

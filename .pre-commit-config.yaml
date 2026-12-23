@@ -457,6 +457,13 @@ repos:
         pass_filenames: false
         files: ^(bin/lib/(scaffold_(python_templates|provenance)|common)\.sh|templates/(python-)?common/.*|bin/scaffold/python_lib_minimal\.sh|templates/python-common/bin/check_template_drift\.py|tests/test_scaffold_python_templates\.sh)$
 
+      - id: actions-policy-workflows-tests
+        name: Actions policy covers only safe, shipped workflows (blueprintx#1417)
+        entry: bash tests/test_actions_policy_workflows.sh
+        language: system
+        pass_filenames: false
+        files: ^(bin/(lib|scaffold)/[a-z_]+\.sh|templates/.*(\.github/workflows/.*|enable_repo_rules\.sh|skeleton\.meta)|tests/test_actions_policy_workflows\.sh)$
+
       - id: scaffold-list-copies-tests
         name: scaffold --list-copies tests, every tier (blueprintx#872)
         entry: bash tests/test_scaffold_list_copies.sh

@@ -278,51 +278,83 @@ POLICY_NAME="allow pull_request_target for base-only workflows"
 POLICY_WORKFLOWS=(branch-has-issue pr-body-template pr-title-conventional
 	dependabot-auto-merge coderabbit-trigger review-threads)
 
-build_policy_json() {
-	local str_name str_file str_paths=""
+policy_workflow_paths() {
+	local str_name str_file
 	for str_name in "${POLICY_WORKFLOWS[@]}"; do
 		str_file=".github/workflows/$str_name.yml"
-		grep -q '^  pull_request_target:' "$SCRIPT_DIR/../$str_file" 2>/dev/null || continue
-		str_paths+="\"$str_file\","
+		! grep -q '^  pull_request_target:' "$SCRIPT_DIR/../$str_file" 2>/dev/null || echo "$str_file"
 	done
-	[ -n "$str_paths" ] || return 1
+}
+
+build_policy_json() {
+	local str_paths
+	str_paths="$(sed 's/.*/"&"/' <<<"$1" | paste -sd, -)"
 	cat <<EOF
 {"name":"$POLICY_NAME","enforcement":"active",
- "conditions":{"workflow_path":{"include":[${str_paths%,}],"exclude":[]}},
+ "conditions":{"workflow_path":{"include":[$str_paths],"exclude":[]}},
  "rules":[{"type":"restrict_action_events","parameters":{"allowed_events":[
    "pull_request_target","pull_request_review","pull_request_review_comment","issue_comment"]}}]}
 EOF
 }
 
-ensure_actions_policy() {
-	local str_repo="$1" str_json str_private str_names str_err str_retry
-	str_json="$(build_policy_json)" || return 0
-	str_retry="(cd '$(cd "$SCRIPT_DIR/.." && pwd)' && bash bin/enable_repo_rules.sh actions_policy)"
-	if ! str_private="$(gh api "repos/$str_repo" --jq .private 2>/dev/null)"; then
-		print_status "warning" "Could not read the visibility of $str_repo; no Actions policy written. Retry: $str_retry"
-		return 0
+compare_actions_policy() {
+	local str_repo="$1" str_id="$2" str_wanted="$3" str_retry="$4" str_live str_missing str_extra
+	if ! str_live="$(gh api "repos/$str_repo/actions/policies/$str_id" --jq '.conditions.workflow_path.include[]?' 2>&1)"; then
+		print_status "warning" "Could not read Actions policy $str_id on $str_repo: $str_live. Retry: $str_retry"
+		return 1
 	fi
-	[ "$str_private" != "true" ] || return 0
-	if ! str_names="$(gh api "repos/$str_repo/actions/policies?per_page=100" --paginate --jq '.policies[].name' 2>&1)"; then
-		print_status "warning" "Could not list Actions policies on $str_repo: $str_names. Retry: $str_retry"
-		return 0
-	fi
-	if grep -qxF "$POLICY_NAME" <<<"$str_names"; then
+	str_missing="$(grep -vxF -e "$str_live" <<<"$str_wanted" | paste -sd' ' - || true)"
+	str_extra="$(grep -vxF -e "$str_wanted" <<<"$str_live" | paste -sd' ' - || true)"
+	if [ -z "$str_missing$str_extra" ]; then
 		print_status "info" "Actions policy '$POLICY_NAME' already present on $str_repo"
 		return 0
 	fi
-	if str_err="$(gh api -X POST "repos/$str_repo/actions/policies" --input - <<<"$str_json" 2>&1 >/dev/null)"; then
+	print_status "warning" "Actions policy '$POLICY_NAME' on $str_repo is out of date (missing: ${str_missing:-none}; not shipped here: ${str_extra:-none}). Nothing was changed: delete it (Settings, Actions, Policies), then run: $str_retry"
+}
+
+ensure_actions_policy() {
+	local str_repo="$1" str_root str_top str_paths str_private str_list str_id str_err str_retry
+	str_root="$(cd "$SCRIPT_DIR/.." && pwd -P)"
+	str_retry="(cd '$str_root' && bash bin/enable_repo_rules.sh actions_policy)"
+	if str_top="$(git -C "$str_root" rev-parse --show-toplevel 2>/dev/null)" && [ "$str_top" != "$str_root" ]; then
+		print_status "warning" "$str_root is not the root of its repository ($str_top), so its workflows are not the ones GitHub runs; no Actions policy written"
+		return 1
+	fi
+	str_paths="$(policy_workflow_paths)"
+	if [ -z "$str_paths" ]; then
+		print_status "info" "No listed workflow with pull_request_target in $str_root; no Actions policy needed"
+		return 0
+	fi
+	if ! str_private="$(gh api "repos/$str_repo" --jq .private 2>/dev/null)"; then
+		print_status "warning" "Could not read the visibility of $str_repo; no Actions policy written. Retry: $str_retry"
+		return 1
+	fi
+	if [ "$str_private" = "true" ]; then
+		print_status "info" "$str_repo is private; no Actions policy needed (rerun if it becomes public)"
+		return 0
+	fi
+	if ! str_list="$(gh api "repos/$str_repo/actions/policies?per_page=100" --paginate --jq '.policies[] | "\(.id) \(.name)"' 2>&1)"; then
+		print_status "warning" "Could not list Actions policies on $str_repo: $str_list. Retry: $str_retry"
+		return 1
+	fi
+	str_id="$(awk -v name="$POLICY_NAME" '{id=$1; sub(/^[^ ]+ /, "")} $0 == name {print id; exit}' <<<"$str_list")"
+	if [ -n "$str_id" ]; then
+		compare_actions_policy "$str_repo" "$str_id" "$str_paths" "$str_retry"
+		return
+	fi
+	if str_err="$(build_policy_json "$str_paths" | gh api -X POST "repos/$str_repo/actions/policies" --input - 2>&1 >/dev/null)"; then
 		print_status "success" "Actions policy created: pull_request_target allowed for the listed workflows"
 		return 0
 	fi
 	print_status "warning" "Could not create the Actions policy on $str_repo, so pull_request_target workflows fail at startup: ${str_err:-no output from gh}. Retry: $str_retry"
+	return 1
 }
 
 run_actions_policy() {
-	require_gh || return 0
+	require_gh || return 1
 	local str_target="${GITHUB_REPOSITORY:-$(resolve_repo enable_repo_rules || true)}"
-	[ -z "$str_target" ] || ensure_actions_policy "$str_target"
-	return 0
+	[ -n "$str_target" ] || return 1
+	ensure_actions_policy "$str_target"
 }
 
 enable_merge_settings() {
@@ -463,7 +495,7 @@ main() {
 		report_stranded_prs "${GITHUB_REPOSITORY:-$(resolve_repo enable_repo_rules || true)}"
 		return 0
 	fi
-	[ "${1:-}" != "actions_policy" ] || { run_actions_policy && return 0; }
+	[ "${1:-}" != "actions_policy" ] || { run_actions_policy; return; }
 	if [ $# -gt 0 ]; then
 		print_status "error" "Unknown argument '$1' (expected: verify, check_ruleset, confirm_ruleset, stranded, actions_policy, dry_run, or none)"
 		return 2
@@ -481,7 +513,7 @@ main() {
 
 	enable_code_scanning "$str_repo"
 	enable_merge_settings "$str_repo"
-	ensure_actions_policy "$str_repo"
+	ensure_actions_policy "$str_repo" || true
 	ensure_optout_label "$str_repo"
 	apply_ruleset "$str_repo"
 	report_stranded_prs "$str_repo"
