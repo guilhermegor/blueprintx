@@ -1,5 +1,4 @@
 #!/bin/bash
-# End-to-end `new --spec` runs where the first push after `gh repo create` fails (blueprintx#1415).
 
 set -uo pipefail
 while IFS= read -r str_var; do unset "$str_var"; done < <(compgen -e | grep '^GIT_')
@@ -27,7 +26,6 @@ STUB
     printf '[user]\n\tname = T\n\temail = t@example.com\n' >"$WORK_DIR/gitconfig"
 }
 
-# GIT_SSH_COMMAND=false makes every push to git@github.com fail without touching the network.
 run_spec() {
     local str_name="$1" str_skeleton="$2" str_language="$3" str_remote="$4"
     cat >"$WORK_DIR/$str_name.spec" <<SPEC
@@ -59,7 +57,6 @@ has() {
     if grep -qF -- "$2" "$1"; then echo yes; else echo no; fi
 }
 
-# lib-minimal calls the remote prompt under `|| true`, etcher-chromeos under `if`.
 test_failed_push_stops_the_run() {
     local str_name="$1" str_skeleton="$2" str_language="$3" rc out proj
     run_spec "$str_name" "$str_skeleton" "$str_language" y

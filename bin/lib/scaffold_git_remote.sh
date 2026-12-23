@@ -96,7 +96,6 @@ scaffold_set_origin_head() {
 		print_status "warning" "Could not set origin/HEAD; run: git remote set-head origin -a"
 }
 
-# exit, not return: every caller reads a non-zero return as "no remote" and goes offline (#1415).
 scaffold_stop_push_failed() {
 	local str_project_path="$1" str_slug="$2"
 	scaffold_set_review_trigger_secret
