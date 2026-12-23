@@ -119,7 +119,7 @@ create_python_files() {
     touch "$project_path"/src/capabilities/__init__.py
     touch "$project_path"/src/utils/__init__.py
     touch "$project_path"/src/config/__init__.py
-    cp -r "$BLUEPRINTX_ROOT/templates/api-service-native-db/src/." "$project_path/src"
+    cp -R "$BLUEPRINTX_ROOT/templates/api-service-native-db/src/." "$project_path/src"
 
     print_status "success" "Python files created"
 }
@@ -360,7 +360,7 @@ copy_shared_utils() {
     for util in "${utils[@]}"; do
         if [ -d "$COMMON_TEMPLATE_ROOT/src/utils/${util}" ]; then
             mkdir -p "$project_path/src/utils/${util}"
-            cp -r "$COMMON_TEMPLATE_ROOT/src/utils/${util}/." "$project_path/src/utils/${util}/"
+            cp -R "$COMMON_TEMPLATE_ROOT/src/utils/${util}/." "$project_path/src/utils/${util}/"
         else
             cp "$COMMON_TEMPLATE_ROOT/src/utils/${util}.py" "$project_path/src/utils/${util}.py"
         fi
@@ -383,7 +383,7 @@ copy_shared_utils() {
 copy_typing_chassis() {
     local project_path="$1"
     mkdir -p "$project_path/src/chassis/typing" "$project_path/tests/unit"
-    cp -r "$COMMON_TEMPLATE_ROOT/optional/typing/." "$project_path/src/chassis/typing"
+    cp -R "$COMMON_TEMPLATE_ROOT/optional/typing/." "$project_path/src/chassis/typing"
     cp "$COMMON_TEMPLATE_ROOT/tests/unit/test_typing.py" "$project_path/tests/unit/test_typing.py"
     print_status "success" "Runtime type-checking engine (chassis/typing) + test applied"
 }
@@ -391,7 +391,7 @@ copy_typing_chassis() {
 copy_required_chassis_db() {
     local project_path="$1"
     mkdir -p "$project_path/src/chassis/db"
-    cp -r "$COMMON_TEMPLATE_ROOT/optional/chassis/db/." "$project_path/src/chassis/db/"
+    cp -R "$COMMON_TEMPLATE_ROOT/optional/chassis/db/." "$project_path/src/chassis/db/"
     print_status "success" "chassis/db copied (required by db_schema)"
 }
 
@@ -409,7 +409,7 @@ conditional_copy_storage() {
     local project_path="$1"
     if [[ "$INCLUDE_STORAGE" != "true" ]]; then return; fi
     mkdir -p "$project_path/src/chassis/db_wschema"
-    cp -r "$COMMON_TEMPLATE_ROOT/optional/chassis/db_wschema/." "$project_path/src/chassis/db_wschema/"
+    cp -R "$COMMON_TEMPLATE_ROOT/optional/chassis/db_wschema/." "$project_path/src/chassis/db_wschema/"
     cp "$COMMON_TEMPLATE_ROOT/optional/test_joblib_handler.py" "$project_path/tests/unit/test_joblib_handler.py"
     cp "$COMMON_TEMPLATE_ROOT/optional/test_db_wschema_row_ops.py" "$project_path/tests/unit/test_db_wschema_row_ops.py"
     cat "$COMMON_TEMPLATE_ROOT/optional/storage.env.fragment" >> "$project_path/.env"
@@ -566,7 +566,7 @@ conditional_copy_webhooks_yaml() {
     if [[ "$INCLUDE_WEBHOOK" != "true" ]]; then return; fi
     cp "$COMMON_TEMPLATE_ROOT/optional/webhooks.yaml" "$project_path/src/config/webhooks.yaml"
     mkdir -p "$project_path/src/chassis/webhook"
-    cp -r "$COMMON_TEMPLATE_ROOT/optional/webhook/." "$project_path/src/chassis/webhook/"
+    cp -R "$COMMON_TEMPLATE_ROOT/optional/webhook/." "$project_path/src/chassis/webhook/"
     local webhook_env
     webhook_env=$'\n# Webhook — platform auto-detected from the URL; fires only when ENV is a\n# production value (prod/production/...). Leave WEBHOOK_URL empty to opt out.\nWEBHOOK_URL=\n'
     printf '%s' "$webhook_env" >> "$project_path/.env"
@@ -607,7 +607,7 @@ conditional_copy_email() {
     local project_path="$1"
     if [[ "$INCLUDE_EMAIL" != "true" ]]; then return; fi
     mkdir -p "$project_path/src/chassis/email"
-    cp -r "$COMMON_TEMPLATE_ROOT/optional/email/." "$project_path/src/chassis/email/"
+    cp -R "$COMMON_TEMPLATE_ROOT/optional/email/." "$project_path/src/chassis/email/"
     mv "$project_path/src/chassis/email/tests/unit/test_email_handlers.py" \
         "$project_path/tests/unit/test_email_handlers.py"
     rm -rf "$project_path/src/chassis/email/tests"

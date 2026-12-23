@@ -81,7 +81,8 @@ repos:
       - id: shellcheck
         name: shellcheck (bin/**/*.sh)
         entry: bash bin/ci/check_shell.sh
-        language: system
+        language: python
+        additional_dependencies: [shellcheck-py==0.12.0.1]
         pass_filenames: false
         files: ^(bin|templates/common)/.*\.sh$|^templates/common/\.editorconfig$
 
@@ -116,7 +117,8 @@ repos:
       - id: lint-actions
         name: actionlint (workflows, repo + templates)
         entry: bash bin/ci/check_actions.sh
-        language: system
+        language: python
+        additional_dependencies: [shellcheck-py==0.12.0.1]
         pass_filenames: false
         files: (^|/)\.github/workflows/.*\.(yml|yaml)$
 

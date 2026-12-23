@@ -88,7 +88,7 @@ copy_skeleton_files() {
 
     print_status "info" "Copying ts-lib skeleton files..."
 
-    cp -r "$SKELETON_TEMPLATE_ROOT/src/." "$project_path/src"
+    cp -R "$SKELETON_TEMPLATE_ROOT/src/." "$project_path/src"
     cp "$SKELETON_TEMPLATE_ROOT/tsconfig.json" "$project_path/tsconfig.json"
     cp "$SKELETON_TEMPLATE_ROOT/tsconfig.esm.json" "$project_path/tsconfig.esm.json"
     cp "$SKELETON_TEMPLATE_ROOT/tsconfig.cjs.json" "$project_path/tsconfig.cjs.json"
@@ -183,7 +183,7 @@ PY
 copy_shared_ts_source() {
     local project_path="$1"
     mkdir -p "$project_path/src/utils"
-    cp -r "$COMMON_TEMPLATE_ROOT/src/." "$project_path/src"
+    cp -R "$COMMON_TEMPLATE_ROOT/src/." "$project_path/src"
 }
 
 refresh_lockfile_for_otel() {
@@ -308,13 +308,13 @@ copy_static_ts_lib_files() {
     cp "$SKELETON_TEMPLATE_ROOT/package-lock.json" "$project_path/package-lock.json"
     cp "$COMMON_TEMPLATE_ROOT/CONTRIBUTING.md" "$project_path/CONTRIBUTING.md"
     mkdir -p "$project_path/.husky"
-    cp -r "$COMMON_TEMPLATE_ROOT/.husky/." "$project_path/.husky"
+    cp -R "$COMMON_TEMPLATE_ROOT/.husky/." "$project_path/.husky"
     chmod +x "$project_path/.husky/pre-commit" "$project_path/.husky/pre-push" 2>/dev/null || true
-    cp -r "$COMMON_TEMPLATE_ROOT/.vscode/." "$project_path/.vscode"
-    cp -r "$COMMON_TEMPLATE_ROOT/.github/." "$project_path/.github"
+    cp -R "$COMMON_TEMPLATE_ROOT/.vscode/." "$project_path/.vscode"
+    cp -R "$COMMON_TEMPLATE_ROOT/.github/." "$project_path/.github"
     copy_shared_github_overlay "$project_path"
     envsubst < "$LICENSES_TEMPLATE_ROOT/${LICENSE_CHOICE}" > "$project_path/LICENSE"
-    cp -r "$SHARED_TEMPLATE_ROOT/.specs" "$project_path/.specs"
+    cp -R "$SHARED_TEMPLATE_ROOT/.specs" "$project_path/.specs"
 
     mkdir -p "$project_path/bin/lib"
     cp "$SHARED_TEMPLATE_ROOT/bin/lib/common.sh" "$project_path/bin/lib/common.sh"

@@ -52,8 +52,8 @@ jobs:
 
           tar -xzf blueprintx.tar.gz --strip-components=1 -C /tmp/bpx-src
 
-          cp -r /tmp/bpx-src/bin      pkg/usr/share/blueprintx/
-          cp -r /tmp/bpx-src/templates pkg/usr/share/blueprintx/
+          cp -R /tmp/bpx-src/bin      pkg/usr/share/blueprintx/
+          cp -R /tmp/bpx-src/templates pkg/usr/share/blueprintx/
           find pkg/usr/share/blueprintx/bin -name '*.sh' -exec chmod 755 {} +
 
           sed -i "s/^BLUEPRINTX_VERSION=\".*\"/BLUEPRINTX_VERSION=\"${VERSION}\"/" \

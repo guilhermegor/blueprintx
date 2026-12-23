@@ -88,6 +88,7 @@ test_static_accepts_real_copies() {
     expect_ts_lib_flagged "cp --recursive of the shared root" clean \
         'cp --recursive "$SHARED_TEMPLATE_ROOT/." "$project_path/"'
     expect_ts_lib_flagged "cp -r of the shared root" clean 'cp -r "$SHARED_TEMPLATE_ROOT/." "$project_path"'
+    expect_ts_lib_flagged "cp -R of the shared root" clean 'cp -R "$SHARED_TEMPLATE_ROOT/." "$project_path"'
     expect_ts_lib_flagged "mid-line cp" clean "[ -n \"\$x\" ] && cp \"\$SHARED_TEMPLATE_ROOT/.gitattributes\" $str_dst"
     expect_ts_lib_flagged "multi-source copy" clean \
         "cp \"\$SHARED_TEMPLATE_ROOT/.gitattributes\" \"\$SHARED_TEMPLATE_ROOT/.editorconfig\" \"\$project_path/\""

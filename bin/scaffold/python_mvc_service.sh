@@ -115,7 +115,7 @@ create_python_files() {
     touch "$project_path"/src/view/__init__.py
     touch "$project_path"/src/utils/__init__.py
     touch "$project_path"/src/config/__init__.py
-    cp -r "$BLUEPRINTX_ROOT/templates/mvc-service-native-db/src/." "$project_path/src"
+    cp -R "$BLUEPRINTX_ROOT/templates/mvc-service-native-db/src/." "$project_path/src"
 
     print_status "success" "Python files created"
 }
@@ -125,7 +125,7 @@ copy_tests() {
 
     print_status "info" "Copying sample tests..."
 
-    cp -r "$BLUEPRINTX_ROOT/templates/mvc-service-native-db/tests/." "$project_path/tests"
+    cp -R "$BLUEPRINTX_ROOT/templates/mvc-service-native-db/tests/." "$project_path/tests"
     rm -f "$project_path/tests/unit/.keep"
 
     print_status "success" "Sample tests copied"
@@ -314,7 +314,7 @@ conditional_copy_email() {
     local project_path="$1"
     if [[ "$INCLUDE_EMAIL" != "true" ]]; then return; fi
     mkdir -p "$project_path/src/utils/email"
-    cp -r "$COMMON_TEMPLATE_ROOT/optional/email/." "$project_path/src/utils/email/"
+    cp -R "$COMMON_TEMPLATE_ROOT/optional/email/." "$project_path/src/utils/email/"
     mv "$project_path/src/utils/email/tests/unit/test_email_handlers.py" \
         "$project_path/tests/unit/test_email_handlers.py"
     rm -rf "$project_path/src/utils/email/tests"
@@ -413,7 +413,7 @@ copy_shared_utils() {
     for util in "${utils[@]}"; do
         if [ -d "$COMMON_TEMPLATE_ROOT/src/utils/${util}" ]; then
             mkdir -p "$project_path/src/utils/${util}"
-            cp -r "$COMMON_TEMPLATE_ROOT/src/utils/${util}/." "$project_path/src/utils/${util}/"
+            cp -R "$COMMON_TEMPLATE_ROOT/src/utils/${util}/." "$project_path/src/utils/${util}/"
         else
             cp "$COMMON_TEMPLATE_ROOT/src/utils/${util}.py" "$project_path/src/utils/${util}.py"
         fi
@@ -436,7 +436,7 @@ copy_shared_utils() {
 copy_typing_chassis() {
     local project_path="$1"
     mkdir -p "$project_path/src/utils/typing" "$project_path/tests/unit"
-    cp -r "$COMMON_TEMPLATE_ROOT/optional/typing/." "$project_path/src/utils/typing"
+    cp -R "$COMMON_TEMPLATE_ROOT/optional/typing/." "$project_path/src/utils/typing"
     while IFS= read -r str_file; do
         sed_inplace "s|chassis\.typing|utils.typing|g" "$str_file"
     done < <(grep -rl "chassis.typing" "$project_path/src/utils/typing")
@@ -457,7 +457,7 @@ conditional_copy_webhooks_yaml() {
     local project_path="$1"
     if [[ "$INCLUDE_WEBHOOK" != "true" ]]; then return; fi
     cp "$COMMON_TEMPLATE_ROOT/optional/webhooks.yaml" "$project_path/src/config/webhooks.yaml"
-    cp -r "$COMMON_TEMPLATE_ROOT/optional/webhook" "$project_path/src/utils/webhook"
+    cp -R "$COMMON_TEMPLATE_ROOT/optional/webhook" "$project_path/src/utils/webhook"
     while IFS= read -r str_file; do
         sed_inplace "s|chassis\.webhook|utils.webhook|g" "$str_file"
     done < <(grep -rl "chassis.webhook" "$project_path/src/utils/webhook")
