@@ -6,11 +6,12 @@ stays soft. The edge-case tests pin the measured decisions: ``-> None``, a missi
 annotation, ``@overload``, ``@property``, dunders, nested functions and generators.
 """
 
+from pathlib import Path
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
+
 
 _GATE = Path(__file__).resolve().parents[2] / "bin" / "check_docstrings.py"
 

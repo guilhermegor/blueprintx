@@ -20,6 +20,7 @@ import re
 import sys
 from typing import Any
 
+
 _SECTION_RE = re.compile(
     r"^(Args|Arguments|Parameters|Returns|Yields|Notes|Examples"
     r"|Attributes|See Also|References|Raises)(:)?$",
