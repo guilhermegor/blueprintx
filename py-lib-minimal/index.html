@@ -2972,6 +2972,9 @@
 <h1 id="lib-minimal-library-starter"><strong>Lib Minimal (library starter)</strong><a class="headerlink" href="#lib-minimal-library-starter" title="Permanent link">&para;</a></h1>
 <p>A lean Python library skeleton with packaging, testing, CI, and editor settings ready to go. No DDD structure, no database wiring — just a clean package layout so you can focus on writing library code from the first commit.</p>
 <p>Shared tooling (Ruff, pre-commit, pytest.ini, GitHub Actions CI, Makefile, <code>bin/</code> helpers, VS Code config) comes from <code>templates/python-common</code> and is copied verbatim at scaffold time.</p>
+<p>The project name is at most 40 characters: a longer package name pushes the generated imports past
+ruff's line length, so the scaffolder refuses it: interactively after the skeleton choice (the name is asked first),
+in <code>--spec</code>, and when the scaffold script is run directly.</p>
 <hr />
 <h2 id="expected-layout-after-scaffold">🗂️ Expected layout (after scaffold)<a class="headerlink" href="#expected-layout-after-scaffold" title="Permanent link">&para;</a></h2>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>project/
