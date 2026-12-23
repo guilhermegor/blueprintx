@@ -2548,9 +2548,13 @@ rest of the suite.
 - **A review is pinned to a commit** (#220). The fixtures use two distinct oids, the PR head and a
   commit it superseded, because the gate's question is "which commit was this review written
   against?"; measured on #219, where the only review was attributed to a commit pushed five
-  minutes before the head. A completion notice is evidence only when it postdates the head
-  commit's `committedDate`, otherwise it describes code the branch has since moved past (raised
-  by review on #339).
+  minutes before the head. A completion notice that states the commit it reviewed
+  (`coveredCommitId`, or the end of "between `<base>` and `<head>`") is evidence only when every
+  stated commit is the head (#1446). It must also postdate the push of the head, otherwise it
+  describes code the branch has since moved past (raised by review on #339). The one exception is
+  a `coveredCommitId` marked `"kind":"reviewed"` in a notice with no rate limit: CodeRabbit edits
+  one comment in place, so its date can be older than the review. The range alone does not skip
+  the date, because a refused review prints it too.
 - **The pagination case is the "expensive shared setup" one** from `tests/CLAUDE.md` (#544): one
   two-page fetch backs five independent claims, so it runs once in a module-scoped fixture. The
   two pages are data in a `side_effect` sequence, not a stub that branches on its cursor
