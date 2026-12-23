@@ -2999,7 +2999,9 @@ root <code>README.md</code> and a vendored copy in another repository run withou
   serves no all-time total. <code>static.pepy.tech</code> stays banned (404 until indexed,
   blueprintx#948) and so does <code>pypi/dm</code> (wrong figure). The order is a review convention, not a gate.</li>
 <li>README images use absolute <code>raw.githubusercontent.com</code> URLs (logo, coverage badge), because
-  <code>readme = "README.md"</code> ships to PyPI where relative paths break. <code>scaffold_render_readme</code> fills
+  <code>readme = "README.md"</code> ships to PyPI where relative paths break. <code>check_logo_sync.sh</code> also accepts
+  a scheme-less repo-relative logo <code>src</code> (<code>assets/logo.jpg</code>), resolved against the repo root; use it
+  when the project has no GitHub remote, where the raw URL never resolves. <code>scaffold_render_readme</code> fills
   them from <code>GITHUB_USERNAME</code> and <code>PROJECT_NAME</code>.</li>
 <li>A footer closes every README, template-owned or rendered: a rule, then <code>&lt;sub&gt;</code> text, no heading (so no
   slug), reading "Generated from the <tier> template via

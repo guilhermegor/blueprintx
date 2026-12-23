@@ -799,6 +799,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-readme-logo-with-a-relative-path-failed-the-logo-gate-fixed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A README logo with a relative path failed the logo gate (fixed)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#no-themelogo-themefavicon-fixed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2826,6 +2837,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-readme-logo-with-a-relative-path-failed-the-logo-gate-fixed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A README logo with a relative path failed the logo gate (fixed)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#no-themelogo-themefavicon-fixed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2923,6 +2945,15 @@ have broken the logo retroactively in every past build.</p>
 <p><strong>Fix:</strong> copied the asset to <code>docs/assets/logo.png</code> and referenced it with a relative path.
 <code>assets/logo.png</code> at the repo root is left in place — <code>README.md</code> still points at it directly,
 and GitHub renders that path relative to the repo root regardless of <code>docs_dir</code>.</p>
+<h2 id="a-readme-logo-with-a-relative-path-failed-the-logo-gate-fixed">A README logo with a relative path failed the logo gate (fixed)<a class="headerlink" href="#a-readme-logo-with-a-relative-path-failed-the-logo-gate-fixed" title="Permanent link">&para;</a></h2>
+<p><strong>Symptom:</strong> <code>check_logo_sync.sh</code> reported <code>README.md image: no logo reference found</code> for a README
+whose logo was <code>&lt;img src="assets/logo.jpg"&gt;</code>.</p>
+<p><strong>Cause:</strong> the gate only read a <code>raw.githubusercontent.com/&lt;owner&gt;/&lt;repo&gt;/main/&lt;path&gt;</code> URL, which
+never resolves for a project with no GitHub remote.</p>
+<p><strong>Fix:</strong> the gate also accepts an <code>&lt;img&gt;</code> whose <code>src</code> has no scheme, resolved against the repo root,
+and still compares the file byte for byte with the <code>docs/index.md</code> image and <code>mkdocs.yml</code>
+<code>theme.logo</code> / <code>favicon</code>. A relative path to a missing or different image, and an absolute URL to
+another host, still fail. Use the relative form when the project has no remote (blueprintx#1420).</p>
 <h2 id="no-themelogo-themefavicon-fixed">No <code>theme.logo</code> / <code>theme.favicon</code> (fixed)<a class="headerlink" href="#no-themelogo-themefavicon-fixed" title="Permanent link">&para;</a></h2>
 <p><strong>Symptom:</strong> the header showed Material's default book glyph instead of the project mark.</p>
 <p><strong>Cause:</strong> <code>mkdocs.yml</code> set <code>theme.name: material</code> and a <code>palette</code>, nothing else. Material only

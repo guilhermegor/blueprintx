@@ -2909,7 +2909,8 @@ the adoption procedure.</p>
 <ul>
 <li>First line: <code>&lt;!-- readme-archetype: NAME --&gt;</code>, then the H1.</li>
 <li>The logo is centered on its own line under the H1, at width 200, from an absolute
-  <code>raw.githubusercontent.com</code> URL (a relative path breaks on PyPI).</li>
+  <code>raw.githubusercontent.com</code> URL (a relative path breaks on PyPI). The logo gate also accepts a
+  repo-relative path such as <code>assets/logo.jpg</code>, the one to use when the project has no GitHub remote.</li>
 <li>The canonical badge row follows, then the slug-marked sections in the order the archetype
   defines, a <code>documentation</code> section where the archetype requires one, and a footer: a rule and
   a <code>&lt;sub&gt;</code> line, with no heading.</li>
