@@ -10,10 +10,10 @@ no docstring; no ``Parameters`` section when there are arguments besides
 ``self``/``cls``; no ``Returns`` section when the return annotation is not ``None``;
 no ``Yields`` section on a generator. A section counts only with its underline and some
 text; a parameter left out of a filled section stays a warning. Private functions are
-included. Exempt: dunders
-other than ``__init__``, ``@overload`` stubs, functions nested inside another
-function, ``@property`` (``Returns`` only), ``-> None``/``NoReturn`` and a missing
-return annotation. ``tests/`` stays soft, since test functions take fixture arguments.
+included. Exempt: dunders other than ``__init__``, ``@overload`` stubs, functions nested
+inside another function, ``@property`` (``Returns`` only), its setter (``Parameters``
+only), ``-> None``/``NoReturn`` and a missing return annotation. ``tests/`` stays soft,
+since test functions take fixture arguments.
 """
 
 import ast
@@ -575,10 +575,12 @@ def _has_section(docstring: str, *, name: str) -> bool:
     Returns
     -------
     bool
-        True when the heading (case-insensitive) is underlined and has a line of text below.
+        True when the heading (case-insensitive) is underlined and followed by text that is
+        not the next heading.
     """
-    str_filled = rf"^[ \t]*{name}[ \t]*\n[ \t]*-{{3,}}[ \t]*\n[ \t]*\S"
-    return re.search(str_filled, docstring, re.IGNORECASE | re.MULTILINE) is not None
+    str_heading = rf"^[ \t]*{name}[ \t]*\n[ \t]*-{{3,}}[ \t]*\n(?:[ \t]*\n)*"
+    str_text = r"(?![^\n]+\n[ \t]*-{3,}[ \t]*$)[ \t]*\S"
+    return re.search(str_heading + str_text, docstring, re.IGNORECASE | re.MULTILINE) is not None
 
 
 def _returns_value(node: ast.AST) -> bool:
@@ -611,15 +613,17 @@ def _required_sections(node: ast.AST) -> list[str]:
     -------
     list[str]
         Any of ``Parameters``, ``Returns`` or ``Yields``, in that order. A generator
-        needs ``Yields`` instead of ``Returns``; a property needs no ``Returns``.
+        needs ``Yields`` instead of ``Returns``; a property needs no ``Returns`` and its
+        setter no ``Parameters``, since the getter documents the value.
     """
     args = node.args
     list_args = [*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg]
     list_real = [a for a in list_args if a is not None and a.arg not in {"self", "cls"}]
-    list_required = ["Parameters"] if list_real else []
+    set_decorators = _decorator_names(node)
+    list_required = ["Parameters"] if list_real and "setter" not in set_decorators else []
     if _is_generator(node):
         return [*list_required, "Yields"]
-    if _returns_value(node) and not _decorator_names(node) & _ATTRIBUTE_DECORATORS:
+    if _returns_value(node) and not set_decorators & _ATTRIBUTE_DECORATORS:
         list_required.append("Returns")
     return list_required
 

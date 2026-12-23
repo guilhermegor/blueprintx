@@ -143,7 +143,7 @@ def branches_cover_base(branches: object) -> bool:
     Returns
     -------
     bool
-        ``True`` only for a list naming the base branch with no ``!`` entry.
+        ``True`` only for a string or list naming the base branch with no ``!`` entry.
     """
     list_branches = [branches] if isinstance(branches, str) else branches
     if not isinstance(list_branches, list) or not all(isinstance(b, str) for b in list_branches):

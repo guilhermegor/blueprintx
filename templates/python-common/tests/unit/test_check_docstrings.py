@@ -98,6 +98,53 @@ def f(n: int) -> None:
     """
 '''
 
+_ADJACENT_HEADING = '''"""M."""
+
+
+def f(n: int) -> int:
+    """Do a thing.
+
+    Parameters
+    ----------
+    Returns
+    -------
+    int
+        The number.
+    """
+    return n
+'''
+
+_BLANK_LINE_BEFORE_TEXT = '''"""M."""
+
+
+def f() -> int:
+    """Do a thing.
+
+    Returns
+    -------
+
+    int
+        The number.
+    """
+    return 1
+'''
+
+_SETTER = '''"""M."""
+
+
+class A:
+    """A."""
+
+    @property
+    def n(self) -> int:
+        """The number."""
+        return 1
+
+    @n.setter
+    def n(self, value: int) -> None:
+        """Set the number."""
+'''
+
 _QUOTED_NONE_RETURN = '''"""M."""
 
 
@@ -366,6 +413,7 @@ def test_missing_docstring_fails_for_init(*, tmp_path: Path) -> None:
     [
         pytest.param(_BARE_HEADING, "Returns section in f()", id="no-underline"),
         pytest.param(_EMPTY_SECTION, "Parameters section in f()", id="no-text"),
+        pytest.param(_ADJACENT_HEADING, "Parameters section in f()", id="next-heading"),
     ],
 )
 def test_an_empty_section_fails(*, tmp_path: Path, str_source: str, str_message: str) -> None:
@@ -409,6 +457,8 @@ def test_complete_docstrings_pass(*, tmp_path: Path) -> None:
         _SELF_ONLY,
         _OVERLOAD,
         _PROPERTY,
+        _SETTER,
+        _BLANK_LINE_BEFORE_TEXT,
         _DUNDER,
         _NESTED,
     ],
@@ -419,6 +469,8 @@ def test_complete_docstrings_pass(*, tmp_path: Path) -> None:
         "self-cls-only",
         "overload",
         "property",
+        "setter",
+        "blank-line-before-text",
         "dunder",
         "nested",
     ],
