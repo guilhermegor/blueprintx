@@ -8,7 +8,9 @@ mismatches are hard errors (exit 1).
 In ``src/`` and ``bin/`` the required sections are hard errors too (blueprintx#1406):
 no docstring; no ``Parameters`` section when there are arguments besides
 ``self``/``cls``; no ``Returns`` section when the return annotation is not ``None``;
-no ``Yields`` section on a generator. Private functions are included. Exempt: dunders
+no ``Yields`` section on a generator. A section counts only with its underline and some
+text; a parameter left out of a filled section stays a warning. Private functions are
+included. Exempt: dunders
 other than ``__init__``, ``@overload`` stubs, functions nested inside another
 function, ``@property`` (``Returns`` only), ``-> None``/``NoReturn`` and a missing
 return annotation. ``tests/`` stays soft, since test functions take fixture arguments.
@@ -561,7 +563,7 @@ def _decorator_names(node: ast.AST) -> set[str]:
 
 
 def _has_section(docstring: str, *, name: str) -> bool:
-    """Return whether the docstring has a NumPy section heading line of that name.
+    """Return whether the docstring has a filled NumPy section of that name.
 
     Parameters
     ----------
@@ -573,9 +575,28 @@ def _has_section(docstring: str, *, name: str) -> bool:
     Returns
     -------
     bool
-        True when a line consisting only of the heading (case-insensitive) exists.
+        True when the heading (case-insensitive) is underlined and has a line of text below.
     """
-    return re.search(rf"^\s*{name}\s*$", docstring, re.IGNORECASE | re.MULTILINE) is not None
+    str_filled = rf"^[ \t]*{name}[ \t]*\n[ \t]*-{{3,}}[ \t]*\n[ \t]*\S"
+    return re.search(str_filled, docstring, re.IGNORECASE | re.MULTILINE) is not None
+
+
+def _returns_value(node: ast.AST) -> bool:
+    """Return whether the return annotation promises a value.
+
+    Parameters
+    ----------
+    node : ast.AST
+        A function-definition node.
+
+    Returns
+    -------
+    bool
+        False without an annotation and for ``None``/``NoReturn``/``Never``, quoted or not.
+    """
+    if node.returns is None:
+        return False
+    return ast.unparse(node.returns).strip("'\"") not in _NO_VALUE_RETURNS
 
 
 def _required_sections(node: ast.AST) -> list[str]:
@@ -598,8 +619,7 @@ def _required_sections(node: ast.AST) -> list[str]:
     list_required = ["Parameters"] if list_real else []
     if _is_generator(node):
         return [*list_required, "Yields"]
-    bool_valued = node.returns is not None and ast.unparse(node.returns) not in _NO_VALUE_RETURNS
-    if bool_valued and not _decorator_names(node) & _ATTRIBUTE_DECORATORS:
+    if _returns_value(node) and not _decorator_names(node) & _ATTRIBUTE_DECORATORS:
         list_required.append("Returns")
     return list_required
 
@@ -628,7 +648,7 @@ def _check_required(node: ast.AST, *, docstring: str | None, filepath: str) -> i
     for str_name in _required_sections(node):
         if not _has_section(docstring, name=str_name):
             print(
-                f"❌ Missing {str_name} section in {node.name}()"
+                f"❌ Missing or empty {str_name} section in {node.name}()"
                 f" at line {node.lineno} ({filepath})"
             )
             errors += 1
@@ -717,14 +737,13 @@ if __name__ == "__main__":
         if hasattr(cls_stream, "reconfigure"):
             cls_stream.reconfigure(encoding="utf-8", errors="replace")
 
-    strict_targets = list(pathlib.Path("src").rglob("*.py")) + list(
-        pathlib.Path("bin").rglob("*.py")
-    )
+    src_targets = list(pathlib.Path("src").rglob("*.py"))
+    if not src_targets:
+        print("❌ no Python files found under src/ — refusing to report success.")
+        sys.exit(1)
+    strict_targets = src_targets + list(pathlib.Path("bin").rglob("*.py"))
     soft_targets = list(pathlib.Path("tests").rglob("*.py"))
     targets = strict_targets + soft_targets
-    if not targets:
-        print("❌ no Python files found under src/, bin/ or tests/ — refusing to report success.")
-        sys.exit(1)
 
     total_errors = sum(check_file(str(p), strict=True) for p in strict_targets)
     total_errors += sum(check_file(str(p)) for p in soft_targets)

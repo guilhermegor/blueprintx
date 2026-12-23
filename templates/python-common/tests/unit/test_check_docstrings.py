@@ -72,6 +72,39 @@ class A:
         self.n = 1
 '''
 
+_BARE_HEADING = '''"""M."""
+
+
+def f() -> int:
+    """Do a thing.
+
+    Returns
+    """
+    return 1
+'''
+
+_EMPTY_SECTION = '''"""M."""
+
+
+def f(n: int) -> None:
+    """Do a thing.
+
+    Parameters
+    ----------
+
+    Notes
+    -----
+    Nothing.
+    """
+'''
+
+_QUOTED_NONE_RETURN = '''"""M."""
+
+
+def f() -> "None":
+    """Do a thing."""
+'''
+
 _COMPLETE = '''"""M."""
 from collections.abc import Iterator
 
@@ -260,46 +293,101 @@ def _run(tmp_path: Path, *, str_dir: str, str_source: str) -> subprocess.Complet
     )
 
 
+def _reports(cls_run: subprocess.CompletedProcess, *, str_message: str) -> bool:
+    """Return whether the run failed for the expected reason, not from a crash.
+
+    Parameters
+    ----------
+    cls_run : subprocess.CompletedProcess
+        The completed gate run.
+    str_message : str
+        Text the gate must print for the finding.
+
+    Returns
+    -------
+    bool
+        True when the exit code is 1 and the message is in stdout.
+    """
+    return cls_run.returncode == 1 and str_message in cls_run.stdout
+
+
 @pytest.mark.parametrize("str_dir", ["src", "bin"])
 def test_missing_parameters_section_fails(*, tmp_path: Path, str_dir: str) -> None:
     """A parameter with no ``Parameters`` section is a hard error in ``src/`` and ``bin/``."""
-    assert _run(tmp_path, str_dir=str_dir, str_source=_ONE_PARAM).returncode == 1
+    cls_run = _run(tmp_path, str_dir=str_dir, str_source=_ONE_PARAM)
+    assert _reports(cls_run, str_message="Parameters section in f()")
 
 
 def test_varargs_count_as_parameters(*, tmp_path: Path) -> None:
     """``*args`` and ``**kwargs`` are arguments, so they need a ``Parameters`` section too."""
-    assert _run(tmp_path, str_dir="src", str_source=_VARARGS).returncode == 1
+    cls_run = _run(tmp_path, str_dir="src", str_source=_VARARGS)
+    assert _reports(cls_run, str_message="Parameters section in f()")
 
 
 def test_missing_returns_section_fails(*, tmp_path: Path) -> None:
     """A non-``None`` return annotation with no ``Returns`` section is a hard error."""
-    assert _run(tmp_path, str_dir="src", str_source=_RETURNS_MISSING).returncode == 1
+    cls_run = _run(tmp_path, str_dir="src", str_source=_RETURNS_MISSING)
+    assert _reports(cls_run, str_message="Returns section in f()")
 
 
 def test_missing_yields_section_fails(*, tmp_path: Path) -> None:
     """A generator with no ``Yields`` section is a hard error."""
-    assert _run(tmp_path, str_dir="src", str_source=_YIELDS_MISSING).returncode == 1
+    cls_run = _run(tmp_path, str_dir="src", str_source=_YIELDS_MISSING)
+    assert _reports(cls_run, str_message="Yields section in g()")
 
 
 def test_missing_yields_section_fails_for_async_generators(*, tmp_path: Path) -> None:
     """An async generator needs ``Yields`` just as a sync one does."""
-    assert _run(tmp_path, str_dir="src", str_source=_ASYNC_YIELDS_MISSING).returncode == 1
+    cls_run = _run(tmp_path, str_dir="src", str_source=_ASYNC_YIELDS_MISSING)
+    assert _reports(cls_run, str_message="Yields section in g()")
 
 
 @pytest.mark.parametrize("str_dir", ["src", "bin"])
 def test_missing_docstring_fails(*, tmp_path: Path, str_dir: str) -> None:
     """A public function with no docstring is a hard error in ``src/`` and ``bin/``."""
-    assert _run(tmp_path, str_dir=str_dir, str_source=_NO_DOCSTRING).returncode == 1
+    cls_run = _run(tmp_path, str_dir=str_dir, str_source=_NO_DOCSTRING)
+    assert _reports(cls_run, str_message="❌ Missing docstring in f()")
 
 
 def test_missing_docstring_fails_for_private_functions(*, tmp_path: Path) -> None:
     """A ``_private`` function is not exempt, unlike under ruff's ``D1xx``."""
-    assert _run(tmp_path, str_dir="src", str_source=_PRIVATE_NO_DOCSTRING).returncode == 1
+    cls_run = _run(tmp_path, str_dir="src", str_source=_PRIVATE_NO_DOCSTRING)
+    assert _reports(cls_run, str_message="❌ Missing docstring in _f()")
 
 
 def test_missing_docstring_fails_for_init(*, tmp_path: Path) -> None:
     """``__init__`` is the one dunder that still needs a docstring."""
-    assert _run(tmp_path, str_dir="src", str_source=_INIT_NO_DOCSTRING).returncode == 1
+    cls_run = _run(tmp_path, str_dir="src", str_source=_INIT_NO_DOCSTRING)
+    assert _reports(cls_run, str_message="❌ Missing docstring in __init__()")
+
+
+@pytest.mark.parametrize(
+    ("str_source", "str_message"),
+    [
+        pytest.param(_BARE_HEADING, "Returns section in f()", id="no-underline"),
+        pytest.param(_EMPTY_SECTION, "Parameters section in f()", id="no-text"),
+    ],
+)
+def test_an_empty_section_fails(*, tmp_path: Path, str_source: str, str_message: str) -> None:
+    """A heading with no underline or no text documents nothing."""
+    cls_run = _run(tmp_path, str_dir="src", str_source=str_source)
+    assert _reports(cls_run, str_message=str_message)
+
+
+def test_a_tree_without_src_fails(*, tmp_path: Path) -> None:
+    """The gate lives in ``bin/``, so files there must not hide a missing ``src/``."""
+    path_module = tmp_path / "bin" / "m.py"
+    path_module.parent.mkdir()
+    path_module.write_text(_COMPLETE, encoding="utf-8")
+    cls_run = subprocess.run(  # noqa: S603
+        [sys.executable, str(_GATE)],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert _reports(cls_run, str_message="refusing to report success")
 
 
 def test_tests_tree_stays_soft(*, tmp_path: Path) -> None:
@@ -314,9 +402,19 @@ def test_complete_docstrings_pass(*, tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     "str_source",
-    [_NONE_RETURN, _NO_ANNOTATION, _SELF_ONLY, _OVERLOAD, _PROPERTY, _DUNDER, _NESTED],
+    [
+        _NONE_RETURN,
+        _QUOTED_NONE_RETURN,
+        _NO_ANNOTATION,
+        _SELF_ONLY,
+        _OVERLOAD,
+        _PROPERTY,
+        _DUNDER,
+        _NESTED,
+    ],
     ids=[
         "none-return",
+        "quoted-none-return",
         "no-annotation",
         "self-cls-only",
         "overload",

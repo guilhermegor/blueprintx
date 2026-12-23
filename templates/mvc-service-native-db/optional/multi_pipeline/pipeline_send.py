@@ -43,7 +43,7 @@ class SendPipeline(metaclass=TypeChecker):
         Optional e-mail handler (the ``EmailHandler`` port), injected by ``main.py``.
     cls_webhook : WebhookNotifier | None
         Optional webhook notifier (the ``WebhookNotifier`` port); when wired, the final
-            phase sends ``str_webhook_message``.
+        phase sends ``str_webhook_message``.
     str_webhook_message : str
         The run-summary message sent through ``cls_webhook``; ignored when it is ``None``.
     """
@@ -78,7 +78,7 @@ class SendPipeline(metaclass=TypeChecker):
             Optional e-mail handler (the ``EmailHandler`` port), injected by ``main.py``.
         cls_webhook : WebhookNotifier | None
             Optional webhook notifier (the ``WebhookNotifier`` port); when wired, the final
-                phase sends ``str_webhook_message``.
+            phase sends ``str_webhook_message``.
         str_webhook_message : str
             The run-summary message sent through ``cls_webhook``; ignored when it is ``None``.
         """
