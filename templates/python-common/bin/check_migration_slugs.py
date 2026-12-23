@@ -110,8 +110,9 @@ def _version_files() -> list:
 
     Returns
     -------
-    list of pathlib.Path
+    list
         Every ``*.py`` file under ``migrations/versions/``, excluding ``__init__.py``.
+        Items: ``pathlib.Path``.
     """
     return sorted(p for p in _PATH_MIGRATIONS.glob("*.py") if p.name != "__init__.py")
 
