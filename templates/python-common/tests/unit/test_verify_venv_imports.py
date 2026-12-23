@@ -85,6 +85,24 @@ def test_check_requirement_real_installed_package_passes() -> None:
     assert MODULE.check_requirement("pytest>=8.0") is None
 
 
+def test_check_requirement_one_importable_top_level_name_passes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A distribution whose ``top_level.txt`` lists one unimportable name still passes."""
+    monkeypatch.setattr(
+        MODULE, "top_level_imports", lambda _name: ["PyISAPI_loader_xyz", "pytest"]
+    )
+    assert MODULE.check_requirement("pywin32") is None
+
+
+def test_check_requirement_no_top_level_name_imports_is_reported(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """SHOULD-FAIL WITNESS: when no listed name imports, the distribution is rejected."""
+    monkeypatch.setattr(MODULE, "top_level_imports", lambda _name: ["nope_xyz_1", "nope_xyz_2"])
+    assert "nope_xyz_2" in MODULE.check_requirement("pywin32")
+
+
 def test_check_requirement_missing_package_is_reported() -> None:
     """SHOULD-FAIL WITNESS: a declared-but-absent package must be named, not waved through.
 
@@ -150,6 +168,22 @@ def test_unevaluable_marker_is_verified_not_skipped(monkeypatch: pytest.MonkeyPa
     """Without ``packaging`` a marked requirement is still checked, never silently dropped."""
     monkeypatch.setitem(sys.modules, "packaging.markers", None)
     assert MODULE.requirement_is_active('foo; python_version < "3.0"') is True
+
+
+def test_check_requirement_empty_exception_message_is_reported(
+    *, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """SHOULD-FAIL WITNESS: an import raising ``RuntimeError()`` (empty text) is a failure."""
+    (tmp_path / "empty_msg_xyz.py").write_text("raise RuntimeError()\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(MODULE, "top_level_imports", lambda _name: ["empty_msg_xyz"])
+    assert "RuntimeError" in MODULE.check_requirement("pywin32")
+
+
+def test_check_requirement_with_no_modules_passes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An installed distribution whose ``top_level.txt`` is blank has nothing to import."""
+    monkeypatch.setattr(MODULE, "top_level_imports", lambda _name: [])
+    assert MODULE.check_requirement("some-metapackage") is None
 
 
 if __name__ == "__main__":

@@ -36,6 +36,15 @@ docs: update README setup steps
   promise `.catch(cb)` parameter, which `strict` mode alone leaves as `any` —
   see `CLAUDE.md`'s "Function length" / "Catch safety" sections for the reasoning
 
+## One expect per unit test
+
+`npm run lint` fails a unit test (`src/**/*.{test,spec}.*`) with more than one `expect` call
+(`jest/max-expects`, `max: 1`) or with none (`jest/expect-expect`). A red test with several
+`expect` calls does not say which behaviour broke, and the ones after the first failure never
+run. Split the test, use `it.each` for cases, or assert one object with `toEqual` /
+`toMatchObject` when the fields are one behaviour. Playwright specs under `tests/e2e/` are not
+capped.
+
 ## Test order and seed-specific failures
 
 Jest runs tests in a **randomised order** (`randomize: true` in `jest.config.cjs`) so a test

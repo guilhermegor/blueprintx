@@ -386,6 +386,7 @@ The `templates/python-common/` directory is the **single source of truth** for s
   | `dt_` | `datetime`/`date` | `arr_` | `np.ndarray` |
   | `path_` | `pathlib.Path` | `bytes_` | `bytes` |
   | `fn_` | `Callable` (standalone vars only — not class methods/attrs) | `re_` | `re.Pattern` |
+  | `set_` | `set`/`frozenset` | | |
 
 ## Hexagonal / DDD layer boundaries (ddd-service skeletons)
 
