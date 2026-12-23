@@ -2292,6 +2292,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#allowing-pull_request_target-on-public-repos-blueprintx1417" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Allowing pull_request_target on public repos (blueprintx#1417)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#arming-auto-merge-from-pr-gateyml-blueprintx1148" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2793,6 +2804,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#allowing-pull_request_target-on-public-repos-blueprintx1417" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Allowing pull_request_target on public repos (blueprintx#1417)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#arming-auto-merge-from-pr-gateyml-blueprintx1148" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2893,6 +2915,37 @@ user-owned Projects v2 board, so that stays in a local hook or behind a PAT secr
   allows a name only after a real PR has emitted it. Add them once they have reported.</li>
 <li>Offline scaffolds drop <code>.github/</code> but keep <code>close_linked_issues.sh</code> and <code>check_pr_policy.sh</code> in <code>bin/</code>, and drop <code>dependabot_auto_merge.sh</code> (tracked in #727).</li>
 </ul>
+<h2 id="allowing-pull_request_target-on-public-repos-blueprintx1417">Allowing <code>pull_request_target</code> on public repos (blueprintx#1417)<a class="headerlink" href="#allowing-pull_request_target-on-public-repos-blueprintx1417" title="Permanent link">&para;</a></h2>
+<p>GitHub blocks <code>pull_request_target</code> on public repositories by default: the run ends in
+<code>startup_failure</code> before any job starts. <code>bin/enable_repo_rules.sh</code> creates a repository
+<a href="https://docs.github.com/en/rest/actions/policies">Actions policy</a> that allows it for exact files,
+those of this list that the project ships with that trigger: <code>branch-has-issue</code>,
+<code>pr-body-template</code>, <code>pr-title-conventional</code>, <code>dependabot-auto-merge</code>, <code>coderabbit-trigger</code> and
+<code>review-threads</code>. The scaffolder runs this right after <code>gh repo create</code>; the Python service tiers,
+which add <code>.github/</code> after the first push, run it then. It also runs when you connect a public
+repository that already exists, once the first push is accepted: the policy lifts GitHub's default
+block there too, for the same files only. Private repos are skipped.</p>
+<p>A listed workflow must never check out or run PR code: it runs with a write token and secrets.
+A new <code>pull_request_target</code> workflow stays blocked until it is added to <code>POLICY_WORKFLOWS</code>.</p>
+<p><strong>Backfill an existing public repo</strong> (needs repo-admin): copy the current
+<code>templates/python-common/bin/enable_repo_rules.sh</code> into the project's <code>bin/</code>, with the two
+libraries it sources, <code>templates/common/bin/lib/common.sh</code> and
+<code>templates/python-common/bin/lib/repo_slug.sh</code>, into <code>bin/lib/</code>, then run</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>bash<span class="w"> </span>bin/enable_repo_rules.sh<span class="w"> </span>actions_policy
+</span></code></pre></div>
+<p>The command exits non-zero when an API call fails, when it is run from a folder that is not its
+repository root, when <code>GITHUB_REPOSITORY</code> names another repository than the checkout's GitHub
+<code>origin</code>, and when a listed workflow declares an event outside the four the policy allows
+(<code>pull_request_target</code>, <code>pull_request_review</code>, <code>pull_request_review_comment</code>, <code>issue_comment</code>):
+the policy would block that trigger. <code>poe enable_repo_rules</code> includes the same step, but there a
+failure only warns. Run it on an up-to-date default branch: it reads the local workflow files.</p>
+<p>An existing policy of the same name is never changed. A wildcard include counts as a difference on purpose. The script names how it differs
+(enforcement, files, exclusions, events) and exits non-zero when the difference blocks a listed
+workflow; delete the policy (Settings, then Actions, then Policies) and rerun.</p>
+<p><code>tests/test_actions_policy_workflows.sh</code> accepts in the shipped listed workflows only a checkout
+of the base commit or the default branch, four known actions, and none of a fixed list of commands
+that bring in a ref (such as <code>git fetch</code>, <code>git checkout</code>, <code>gh pr checkout</code>). It reads the workflow text only: it does not see code inside the scripts those workflows
+call, or inside the actions, and it does not check a project's own edited copies.</p>
 <h2 id="arming-auto-merge-from-pr-gateyml-blueprintx1148">Arming auto-merge from <code>pr-gate.yml</code> (blueprintx#1148)<a class="headerlink" href="#arming-auto-merge-from-pr-gateyml-blueprintx1148" title="Permanent link">&para;</a></h2>
 <p><code>bin/pr_gate.py</code> arms native auto-merge with the <code>enablePullRequestAutoMerge</code> GraphQL mutation. The
 workflow grants <code>contents: write</code> beside <code>pull-requests: write</code>, because the mutation needs both

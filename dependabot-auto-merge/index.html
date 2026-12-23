@@ -2437,6 +2437,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#merging-by-hand-blueprintx1438" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Merging by hand (blueprintx#1438)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#who-counts-as-a-reviewer" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2881,6 +2892,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#merging-by-hand-blueprintx1438" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Merging by hand (blueprintx#1438)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#who-counts-as-a-reviewer" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3018,6 +3040,20 @@ commit, and the author is a field any write-access user can set. So the rule has
 </ol>
 <p>A merge commit from the "Update branch" button fails both layers; <code>@dependabot rebase</code>
 restores the PR.</p>
+<h2 id="merging-by-hand-blueprintx1438">Merging by hand (blueprintx#1438)<a class="headerlink" href="#merging-by-hand-blueprintx1438" title="Permanent link">&para;</a></h2>
+<p>This applies to the BlueprintX repository. Its four CodeQL <code>Analyze (...)</code> checks stay required,
+and CodeQL does not run on a PR that holds only Dependabot commits, so the owner merges
+Dependabot PRs by hand:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>gh<span class="w"> </span>pr<span class="w"> </span>merge<span class="w"> </span>&lt;n&gt;<span class="w"> </span>--disable-auto
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>gh<span class="w"> </span>pr<span class="w"> </span>update-branch<span class="w"> </span>&lt;n&gt;
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="c1"># wait for the checks on the new head, and note its sha</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>gh<span class="w"> </span>pr<span class="w"> </span>merge<span class="w"> </span>&lt;n&gt;<span class="w"> </span>--squash<span class="w"> </span>--match-head-commit<span class="w"> </span>&lt;sha&gt;
+</span></code></pre></div>
+<p>Disable auto-merge first: a PR armed earlier stays armed through your push, and could merge
+before the disarm job runs. When the branch is already up to date with <code>main</code>, <code>update-branch</code>
+does nothing, so there is no new head and no CodeQL run. Then wait until <code>main</code> moves and run it
+again, or push an empty commit to the branch. The update is a human push, so auto-merge does not
+arm again for that PR; this is expected.</p>
 <h2 id="who-counts-as-a-reviewer">Who counts as a reviewer<a class="headerlink" href="#who-counts-as-a-reviewer" title="Permanent link">&para;</a></h2>
 <p>A public repo accepts reviews from any account, so a review counts toward a major only when it
 is on the current head, in state APPROVED or COMMENTED, and comes from one of:</p>
