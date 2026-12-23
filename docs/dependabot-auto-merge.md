@@ -81,7 +81,8 @@ Disable auto-merge first: a PR armed earlier stays armed through your push, and 
 before the disarm job runs. When the branch is already up to date with `main`, `update-branch`
 does nothing, so there is no new head and no CodeQL run. Then wait until `main` moves and run it
 again, or push an empty commit to the branch. The update is a human push, so auto-merge does not
-arm again for that PR; this is expected.
+arm again for that PR; this is expected. It also ends the review exemption: from then on a patch or
+minor PR needs a review too, or `Review threads answered` stays red.
 
 ## Who counts as a reviewer
 
