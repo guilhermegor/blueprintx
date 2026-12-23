@@ -68,12 +68,12 @@ test_origin_head_is_set_after_the_push() {
     fi
 }
 
-test_failed_push_is_reported_incomplete() {
+test_failed_push_stops_the_run() {
     local out
     out="$(run_create fail)"
-    if grep -q '^secret pushed=no' <<<"$out" && grep -q '^status=0' <<<"$out" \
-        && grep -q 'git push -u origin HEAD:main' "$WORK_DIR/fail.out"; then
-        echo "ok: a failed push after the repo exists prints the push command"
+    if grep -q '^secret pushed=no' <<<"$out" && ! grep -q '^status=' <<<"$out" \
+        && grep -q 'push -u origin HEAD:main' "$WORK_DIR/fail.out"; then
+        echo "ok: a failed push after the repo exists stops and prints the push command"
     else
         echo "FAIL (failed push): $(tr '\n' '|' <<<"$out")"
         int_failures=$((int_failures + 1))
@@ -146,7 +146,7 @@ test_secret_is_set_before_the_push
 test_prompt_fails_when_first_push_fails
 test_origin_head_is_set_after_the_push
 test_fallback_sets_secret_before_the_push
-test_failed_push_is_reported_incomplete
+test_failed_push_stops_the_run
 test_no_classic_protection_put() {
     if grep -lE 'branches/.*/protection' "$REPO_ROOT"/bin/scaffold/*.sh "$REPO_ROOT/bin/promote_offline_to_online.sh" | grep -q .; then
         echo "FAIL (classic protection PUT still in a scaffold or the promoter)"
