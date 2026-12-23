@@ -1196,7 +1196,7 @@ _RE_NOTICE_SHA = re.compile(
 
 
 _RE_NOTICE_REVIEWED_SHA = re.compile(
-    r'"coveredCommitId"\s*:\s*"([^"]*)"'
+    r'<!--\s*final_review_risk_coverage:\{[^}]*"coveredCommitId"\s*:\s*"([^"]*)"'
     r"|\bfiles\s+that\s+changed\s+from\s+the\s+base\s+of\s+the\s+PR\s+and\s+between"
     r"\s+[0-9a-f]+\s+and\s+([0-9a-f]+)\b",
     re.IGNORECASE,
@@ -1204,7 +1204,7 @@ _RE_NOTICE_REVIEWED_SHA = re.compile(
 
 
 _RE_NOTICE_REVIEW_DONE = re.compile(
-    r'"coveredCommitId"\s*:\s*"[^"]*"\s*,\s*"kind"\s*:\s*"reviewed"'
+    r'<!--\s*final_review_risk_coverage:\{(?=[^}]*"coveredCommitId")[^}]*"kind"\s*:\s*"reviewed"[^}]*\}\s*-->'
 )
 
 

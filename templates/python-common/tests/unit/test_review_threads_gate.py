@@ -1670,6 +1670,12 @@ _NOTICE_RANGE_ONLY = _NOTICE_CLEAN_SUMMARY.replace("final_review_risk_coverage:"
             False,
             id="rate-limited-old",
         ),
+        pytest.param(
+            _NOTICE_CLEAN_SUMMARY.replace("<!-- final_review", "quoted: final_review"),
+            "2025-12-31T00:00:00Z",
+            False,
+            id="marker-quoted-as-text-old",
+        ),
     ],
 )
 def test_only_a_finished_review_marker_skips_the_date(
