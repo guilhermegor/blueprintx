@@ -99,7 +99,7 @@ jobs:
             templates/python-common/tests/unit/test_review_threads_gate.py::test_pinned_job_minutes_do_not_exceed_any_workflow \
             templates/python-common/tests/unit/test_comment_budget_gate.py::test_the_current_tree_passes_against_the_committed_baseline \
             | tee "$RUNNER_TEMP/repo_only_tests.log"
-          ! grep -q SKIPPED "$RUNNER_TEMP/repo_only_tests.log"
+          if grep SKIPPED "$RUNNER_TEMP/repo_only_tests.log"; then exit 1; fi
 
   docs-gap:
     name: Docs gap — published pages registered in nav and index

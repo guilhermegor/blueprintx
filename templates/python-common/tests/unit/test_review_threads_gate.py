@@ -5075,6 +5075,11 @@ _LIST_WORKFLOWS = (
 _LIST_ROOTS = list(Path(__file__).resolve().parents[4:5])
 
 
+_RE_GATE_RUN = re.compile(
+    r"^[^#\n]*\bpython[\d.]*\s(?:\\\n|[^#;&|\n])*check_review_threads\.py", re.MULTILINE
+)
+
+
 def _read_gate_minutes(str_rel: str) -> int:
     """Return the shortest timeout bounding the gate run in one workflow.
 
@@ -5089,7 +5094,7 @@ def _read_gate_minutes(str_rel: str) -> int:
         )
         for dict_job in dict_jobs.values()
         for dict_step in dict_job.get("steps", [])
-        if re.search(r"\bpython[\d.]*\s[^#;&|]*check_review_threads\.py", dict_step.get("run", ""))
+        if _RE_GATE_RUN.search(dict_step.get("run", ""))
     )
 
 
