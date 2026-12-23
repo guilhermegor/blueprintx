@@ -360,6 +360,59 @@ STUB
     assert_lacks "the PUT body never carries strict true" '"strict_required_status_checks_policy":true' "$(cat "$WORK_DIR/flip.json" 2>/dev/null)"
 }
 
+run_policy() {
+    local str_dir="$WORK_DIR/pol"
+    mkdir -p "$str_dir/proj/bin/lib" "$str_dir/proj/.github/workflows"
+    cp "$SCRIPT" "$str_dir/proj/bin/"
+    cp "$REPO_ROOT/templates/common/bin/lib/common.sh" "$REPO_ROOT/templates/python-common/bin/lib/repo_slug.sh" "$str_dir/proj/bin/lib/"
+    cp "$REPO_ROOT/templates/common/.github/workflows/branch-has-issue.yml" \
+        "$REPO_ROOT/templates/python-common/.github/workflows/review-threads.yml" \
+        "$REPO_ROOT/templates/python-common/.github/workflows/pr-gate-late-rerun.yml" "$str_dir/proj/.github/workflows/"
+    cat >"$str_dir/gh" <<'STUB'
+#!/bin/bash
+[ "$1 $2" = "auth status" ] && exit 0
+case "$*" in
+*"-X POST"*"/actions/policies"*)
+    cat >"$STUB_CAPTURE"
+    [ -z "${STUB_POST_FAIL:-}" ] || { echo "gh: Forbidden (HTTP 403)" >&2; exit 1; } ;;
+*"/actions/policies"*)
+    [ -z "${STUB_EXISTS:-}" ] || echo "allow pull_request_target for base-only workflows" ;;
+"api repos/o/r --jq .private") echo "${STUB_PRIVATE:-false}" ;;
+esac
+exit 0
+STUB
+    chmod +x "$str_dir/gh"
+    rm -f "$str_dir/payload.json"
+    PATH="$str_dir:$PATH" GITHUB_REPOSITORY=o/r STUB_CAPTURE="$str_dir/payload.json" \
+        bash "$str_dir/proj/bin/enable_repo_rules.sh" actions_policy 2>&1
+    echo "rc=$?"
+    cat "$str_dir/payload.json" 2>/dev/null
+}
+
+test_actions_policy_public_lists_only_shipped_target_workflows() {
+    local str_out
+    str_out="$(run_policy)"
+    assert_has "public repo gets the policy with exact files" \
+        '"include":\[".github/workflows/branch-has-issue.yml",".github/workflows/review-threads.yml"\]' "$str_out"
+    assert_has "review events stay allowed" '"pull_request_review_comment","issue_comment"' "$str_out"
+    assert_lacks "a workflow without the trigger is not listed" "late-rerun" "$str_out"
+}
+
+test_actions_policy_skips_private_and_existing() {
+    assert_lacks "private repo writes no policy" "restrict_action_events" "$(STUB_PRIVATE=true run_policy)"
+    assert_lacks "an existing policy is not recreated" "restrict_action_events" "$(STUB_EXISTS=1 run_policy)"
+}
+
+test_actions_policy_failure_warns_with_retry() {
+    local str_out
+    str_out="$(STUB_POST_FAIL=1 run_policy)"
+    assert_has "a failed create warns with the retry command" "bin/enable_repo_rules.sh actions_policy)" "$str_out"
+    assert_has "a failed create does not abort" "rc=0" "$str_out"
+}
+
+test_actions_policy_public_lists_only_shipped_target_workflows
+test_actions_policy_skips_private_and_existing
+test_actions_policy_failure_warns_with_retry
 test_create_sends_strict_false
 test_apply_updates_the_active_twin
 test_verify_picks_the_active_ruleset_not_the_first

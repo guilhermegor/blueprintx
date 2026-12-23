@@ -64,6 +64,20 @@ commit, and the author is a field any write-access user can set. So the rule has
 A merge commit from the "Update branch" button fails both layers; `@dependabot rebase`
 restores the PR.
 
+## Merging by hand (blueprintx#1438)
+
+This applies to the BlueprintX repository. Its four CodeQL `Analyze (...)` checks stay required,
+and CodeQL does not run on a PR that holds only Dependabot commits, so the owner merges
+Dependabot PRs by hand:
+
+```bash
+gh pr update-branch <n>
+# wait for the checks on the new head, and note its sha
+gh pr merge <n> --squash --match-head-commit <sha>
+```
+
+The update is a human push, so auto-merge does not arm for that PR; this is expected.
+
 ## Who counts as a reviewer
 
 A public repo accepts reviews from any account, so a review counts toward a major only when it

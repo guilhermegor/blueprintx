@@ -144,6 +144,7 @@ scaffold_create_github_repo() {
 		--description "$PROJECT_DESCRIPTION" "$str_vis_flag"; then
 		SCAFFOLD_CREATED_REPO="$str_slug"
 		scaffold_enable_delete_branch_on_merge "$str_slug"
+		scaffold_allow_pull_request_target "$str_project_path" "$str_slug"
 		scaffold_set_secret_scan_key
 		git -C "$str_project_path" push -u origin HEAD:main ||
 			scaffold_stop_push_failed "$str_project_path" "$str_slug"

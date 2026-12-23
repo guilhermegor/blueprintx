@@ -36,6 +36,29 @@ user-owned Projects v2 board, so that stays in a local hook or behind a PAT secr
   allows a name only after a real PR has emitted it. Add them once they have reported.
 - Offline scaffolds drop `.github/` but keep `close_linked_issues.sh` and `check_pr_policy.sh` in `bin/`, and drop `dependabot_auto_merge.sh` (tracked in #727).
 
+## Allowing `pull_request_target` on public repos (blueprintx#1417)
+
+GitHub blocks `pull_request_target` on public repositories by default: the run ends in
+`startup_failure` before any job starts. `bin/enable_repo_rules.sh` creates a repository
+[Actions policy](https://docs.github.com/en/rest/actions/policies) that allows it for exact files,
+those of this list that the project ships with that trigger: `branch-has-issue`,
+`pr-body-template`, `pr-title-conventional`, `dependabot-auto-merge`, `coderabbit-trigger` and
+`review-threads`. The scaffolder runs this right after `gh repo create`. Private repos are skipped.
+
+A listed workflow must never check out or run PR code: it runs with a write token and secrets.
+A new `pull_request_target` workflow stays blocked until it is added to `POLICY_WORKFLOWS`.
+
+**Backfill an existing public repo** (needs repo-admin): copy the current
+`templates/python-common/bin/enable_repo_rules.sh` into the project's `bin/`, then run
+
+```bash
+bash bin/enable_repo_rules.sh actions_policy
+```
+
+`poe enable_repo_rules` includes the same step. It creates the policy only when none with its
+name exists, so a changed file list needs the old policy deleted first
+(Settings, then Actions, then Policies).
+
 ## Arming auto-merge from `pr-gate.yml` (blueprintx#1148)
 
 `bin/pr_gate.py` arms native auto-merge with the `enablePullRequestAutoMerge` GraphQL mutation. The
