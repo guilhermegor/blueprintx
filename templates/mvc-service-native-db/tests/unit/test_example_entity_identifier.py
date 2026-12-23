@@ -1,5 +1,6 @@
 """``ExampleEntity`` validates its table name before it reaches SQL text (#646)."""
 
+from contextlib import closing
 import sqlite3
 
 import pytest
@@ -35,5 +36,8 @@ def test_an_unsafe_table_name_is_rejected_before_any_sql(str_table: str) -> None
     str_table : str
         Identifier that must be rejected.
     """
-    with pytest.raises(ValueError, match="str_table must match"):
-        ExampleEntity(cls_connection=sqlite3.connect(":memory:"), str_table=str_table)
+    with (
+        closing(sqlite3.connect(":memory:")) as cls_connection,
+        pytest.raises(ValueError, match="str_table must match"),
+    ):
+        ExampleEntity(cls_connection=cls_connection, str_table=str_table)
