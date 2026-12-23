@@ -753,6 +753,8 @@ main() {
     finalize_github_or_offline "$PROJECT_PATH"
 
     print_status "success" "Hex-service scaffold complete!"
+
+    scaffold_report_hooks "$PROJECT_PATH" "bash bin/venv.sh"
     print_status "info" "Project path: $PROJECT_PATH"
 }
 
