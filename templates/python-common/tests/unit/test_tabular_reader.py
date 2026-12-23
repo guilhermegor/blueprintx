@@ -1,6 +1,7 @@
 """Unit tests for the tabular reading seam (contract + dtype enforcement)."""
 
 import csv
+import importlib.util
 from pathlib import Path
 import time
 
@@ -604,3 +605,109 @@ def test_read_raw_collision_check_on_a_very_wide_header_runs_in_linear_time(
     far below the quadratic one at this width.
     """
     assert _time_collision_check(mocker, int_cols=20_000) < 1.0
+
+
+_PATH_ORACLE = Path(__file__).resolve().parents[2] / "bin" / "pin_contract_oracle.py"
+_SPEC_ORACLE = importlib.util.spec_from_file_location("_pin_contract_oracle", _PATH_ORACLE)
+_MOD_ORACLE = importlib.util.module_from_spec(_SPEC_ORACLE)
+_SPEC_ORACLE.loader.exec_module(_MOD_ORACLE)
+
+_STR_PREAMBLE = '"Notice: unbalanced quote\r\nTitle; with; separators\r\n\r\n  \r\n'
+
+
+def _write_preamble_csv(path_dir: Path) -> Path:
+    """Write a BOM-prefixed CSV whose header sits below four lines of preamble.
+
+    The preamble holds a stray quote, a separator-bearing title, an empty line and a
+    whitespace-only line.
+
+    Parameters
+    ----------
+    path_dir : pathlib.Path
+        Directory in which to create the file.
+
+    Returns
+    -------
+    pathlib.Path
+        Path to the created CSV.
+    """
+    path_csv = path_dir / "preamble.csv"
+    str_body = _STR_PREAMBLE + 'code;note\r\n007;"two\r\nlines"\r\n'
+    path_csv.write_bytes(str_body.encode("utf-8-sig"))
+    return path_csv
+
+
+def _read_preamble_csv(path_csv: Path, *, int_header_row: int) -> pd.DataFrame:
+    """Read a preamble CSV with no typing or contract constraints.
+
+    Parameters
+    ----------
+    path_csv : pathlib.Path
+        The file to read.
+    int_header_row : int
+        Preamble lines to skip.
+
+    Returns
+    -------
+    pd.DataFrame
+        The frame as read.
+    """
+    return read_table(
+        path_csv,
+        str_sheet="",
+        dict_dtypes={},
+        cls_contract=FileContract("x", "x", (), ()),
+        int_header_row=int_header_row,
+    )
+
+
+@pytest.mark.parametrize("int_header_row", [2, 3, 4])
+def test_reader_and_oracle_pick_the_same_header_below_a_preamble(
+    tmp_path: Path, *, int_header_row: int
+) -> None:
+    """Both tools count physical lines and pass over the blank ones that follow.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Temporary directory.
+    int_header_row : int
+        Preamble lines to skip; 2 and 3 stop short of the trailing blank lines.
+    """
+    path_csv = _write_preamble_csv(tmp_path)
+    tuple_oracle = _MOD_ORACLE.read_header(
+        path_csv, str_sep=";", str_encoding="utf-8-sig", int_header_row=int_header_row
+    )
+    df_read = _read_preamble_csv(path_csv, int_header_row=int_header_row)
+    assert (tuple_oracle, tuple(df_read.columns)) == (("code", "note"), ("code", "note"))
+
+
+def test_read_table_keeps_the_data_below_a_preamble_verbatim(tmp_path: Path) -> None:
+    """Skipping the preamble leaves zero padding and quoted newlines in the data alone."""
+    df_read = _read_preamble_csv(_write_preamble_csv(tmp_path), int_header_row=4)
+    assert df_read.to_dict("records") == [{"code": "007", "note": "two\r\nlines"}]
+
+
+def test_find_file_problems_honours_the_header_row(tmp_path: Path) -> None:
+    """The non-raising validator sees the same columns as the strict reader."""
+    cls_report = find_file_problems(
+        FileContract("x", "x", ("code",), ()),
+        path_file=_write_preamble_csv(tmp_path),
+        str_sheet="",
+        int_header_row=4,
+    )
+    assert cls_report.list_fatal == []
+
+
+def test_read_table_rejects_a_negative_header_row(tmp_path: Path) -> None:
+    """A negative index is an error, not a silent zero."""
+    with pytest.raises(ValueError, match="must be >= 0"):
+        _read_preamble_csv(_write_csv(tmp_path), int_header_row=-1)
+
+
+def test_oracle_rejects_a_negative_header_row(tmp_path: Path) -> None:
+    """The oracle refuses what the reader refuses."""
+    with pytest.raises(ValueError, match="must be >= 0"):
+        _MOD_ORACLE.read_header(
+            _write_csv(tmp_path), str_sep=";", str_encoding="utf-8", int_header_row=-1
+        )

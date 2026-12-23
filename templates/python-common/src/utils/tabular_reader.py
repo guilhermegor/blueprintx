@@ -235,7 +235,11 @@ def read_table(  # noqa: PLR0913 — the public reader API; each argument is a r
         CSV only: text encoding (default ``"utf-8-sig"`` so a leading BOM never corrupts the
         first cell). Pass ``"ISO-8859-1"`` for Latin-1 exports. Ignored otherwise.
     int_header_row : int, optional
-        Excel only: zero-based header-row index (default ``0``). Ignored otherwise.
+        Excel and CSV: zero-based header-row index (default ``0``); ignored for JSON. For
+        CSV it is the number of **physical lines** skipped as preamble: blank lines count, and
+        quotes there are plain text, so a quoted newline counts as a line break. Blank lines
+        right after the skipped ones are passed over. ``bin/pin_contract_oracle.py
+        --header-row`` applies the same rule.
     int_csv_quoting : int, optional
         CSV only: the :mod:`csv` quoting constant passed to the reader (default
         ``csv.QUOTE_MINIMAL``, pandas' own default). Pass ``csv.QUOTE_NONE`` for external
@@ -330,7 +334,12 @@ def read_query(
 
 @type_checker
 def find_file_problems(
-    cls_contract: FileContract, *, path_file: Path, str_sheet: str, str_csv_sep: str = ";"
+    cls_contract: FileContract,
+    *,
+    path_file: Path,
+    str_sheet: str,
+    str_csv_sep: str = ";",
+    int_header_row: int = 0,
 ) -> ProblemReport:
     """Validate a file against its contract; return a severity-split report (never raises).
 
@@ -344,6 +353,8 @@ def find_file_problems(
         Worksheet name (used for Excel; ignored for CSV).
     str_csv_sep : str, optional
         CSV delimiter (default ``";"``); ignored for Excel.
+    int_header_row : int, optional
+        Excel/CSV header-row index (default ``0``), see :func:`read_table`.
 
     Returns
     -------
@@ -353,7 +364,13 @@ def find_file_problems(
     """
     if not path_file.exists():
         return ProblemReport(list_fatal=[f"File not found: {path_file}"], list_warnings=[])
-    df_raw = _read_raw(path_file, str_sheet=str_sheet, str_dtype="str", str_csv_sep=str_csv_sep)
+    df_raw = _read_raw(
+        path_file,
+        str_sheet=str_sheet,
+        str_dtype="str",
+        str_csv_sep=str_csv_sep,
+        int_header_row=int_header_row,
+    )
     return find_contract_problems(df_raw, cls_contract=cls_contract)
 
 
@@ -646,7 +663,7 @@ def _read_raw(
     str_encoding : str, optional
         CSV text encoding (default ``"utf-8-sig"``).
     int_header_row : int, optional
-        Excel header-row index (default ``0``). Ignored for CSV/JSON.
+        Excel/CSV header-row index (default ``0``), see :func:`read_table`.
     int_csv_quoting : int, optional
         CSV :mod:`csv` quoting constant (default ``csv.QUOTE_MINIMAL``).
 
@@ -716,7 +733,7 @@ def _read_raw_dispatch(
         CSV text encoding (default ``"utf-8-sig"`` so a leading BOM never corrupts the first
         cell); pass ``"ISO-8859-1"`` for Latin-1 exports.
     int_header_row : int, optional
-        Excel header-row index (default ``0``). Ignored for CSV/JSON.
+        Excel/CSV header-row index (default ``0``), see :func:`read_table`.
     int_csv_quoting : int, optional
         CSV :mod:`csv` quoting constant (default ``csv.QUOTE_MINIMAL``). ``csv.QUOTE_NONE``
         treats a stray ``"`` as literal text — correct for ``;``-delimited regulatory dumps.
@@ -747,7 +764,7 @@ def _read_raw_dispatch(
 
 
 @type_checker
-def _read_csv_raw(
+def _read_csv_raw(  # complexity-ok: one guard, one skip loop, one headerless switch
     path_file: Path,
     *,
     str_dtype: str | None = None,
@@ -755,9 +772,14 @@ def _read_csv_raw(
     list_columns: Sequence[str] | None = None,
     str_encoding: str = "utf-8-sig",
     int_csv_quoting: int = csv.QUOTE_MINIMAL,
+    int_header_row: int = 0,
     **_kwargs: object,
 ) -> pd.DataFrame:
     """Read a CSV, naming the columns positionally when the file carries no header.
+
+    The preamble is skipped line by line before pandas sees the file, so a stray quote in free
+    text cannot swallow the header. ``newline=""`` matches how pandas opens a path itself, so
+    quoted newlines in the data survive.
 
     Parameters
     ----------
@@ -773,6 +795,8 @@ def _read_csv_raw(
         Text encoding.
     int_csv_quoting : int, optional
         ``csv`` quoting constant.
+    int_header_row : int, optional
+        Physical lines of preamble to skip, see :func:`read_table`.
     **_kwargs : object
         Ignored; present so every reader shares one dispatch signature.
 
@@ -780,16 +804,25 @@ def _read_csv_raw(
     -------
     pd.DataFrame
         The raw frame.
+
+    Raises
+    ------
+    ValueError
+        When ``int_header_row`` is negative.
     """
+    if int_header_row < 0:
+        raise ValueError(f"int_header_row must be >= 0, got {int_header_row}")
     dict_header = {"header": None, "names": list(list_columns)} if list_columns is not None else {}
-    return pd.read_csv(  # noqa: TID251 -- the one authorized read seam
-        path_file,
-        dtype=str_dtype,
-        sep=str_csv_sep,
-        encoding=str_encoding,
-        quoting=int_csv_quoting,
-        **dict_header,
-    )
+    with path_file.open(encoding=str_encoding, newline="") as fh:
+        for _ in range(int_header_row):
+            fh.readline()
+        return pd.read_csv(  # noqa: TID251 -- the one authorized read seam
+            fh,
+            dtype=str_dtype,
+            sep=str_csv_sep,
+            quoting=int_csv_quoting,
+            **dict_header,
+        )
 
 
 @type_checker
