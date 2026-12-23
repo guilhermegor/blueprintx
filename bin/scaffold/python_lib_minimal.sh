@@ -42,6 +42,7 @@ validate_inputs() {
     if ! is_valid_project_name "$PROJECT_NAME"; then
         exit_error "Invalid project name '$PROJECT_NAME'. Use a letter or underscore first, then letters, digits, '-' or '_'."
     fi
+    require_name_fits_skeleton lib-minimal "$PROJECT_NAME"
     print_status "success" "Input validation passed"
 }
 

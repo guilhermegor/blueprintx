@@ -84,13 +84,22 @@ jobs:
         with:
           python-version: "3.12"
 
-      - run: pip install --quiet pyyaml==6.0.3
+      - run: pip install --quiet pyyaml==6.0.3 pytest==9.2.0
 
       - name: Check the prompt and docs/faq.md against both rosters
         run: bash bin/ci/check_review_bot_prompt_sync.sh
 
       - name: Should-fail regression tests
         run: bash tests/test_check_review_bot_prompt_sync.sh
+
+      - name: Template tests that a generated project skips (blueprintx#1441)
+        run: |
+          set -o pipefail
+          python -m pytest -rs \
+            templates/python-common/tests/unit/test_review_threads_gate.py::test_pinned_job_minutes_do_not_exceed_any_workflow \
+            templates/python-common/tests/unit/test_comment_budget_gate.py::test_the_current_tree_passes_against_the_committed_baseline \
+            | tee "$RUNNER_TEMP/repo_only_tests.log"
+          if grep SKIPPED "$RUNNER_TEMP/repo_only_tests.log"; then exit 1; fi
 
   docs-gap:
     name: Docs gap — published pages registered in nav and index
