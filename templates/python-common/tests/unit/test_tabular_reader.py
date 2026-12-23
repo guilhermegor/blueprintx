@@ -812,8 +812,10 @@ def test_find_file_problems_reports_an_impossible_excel_header_row(
 
 def test_find_file_problems_still_raises_for_a_missing_worksheet(tmp_path: Path) -> None:
     """Only header-row failures are converted; other ``ValueError`` causes propagate."""
-    with pytest.raises(ValueError, match="not found"):
+    # one-assert-ok: the raised error and its cause chain are one behaviour
+    with pytest.raises(ValueError, match="not found") as cls_caught:
         _report_for(_write_xlsx(tmp_path), int_header_row=0, str_sheet="absent")
+    assert cls_caught.value.__cause__ is not cls_caught.value
 
 
 def test_read_table_counts_preamble_lines_with_list_columns(tmp_path: Path) -> None:
@@ -831,12 +833,33 @@ def test_read_table_counts_preamble_lines_with_list_columns(tmp_path: Path) -> N
     assert df_read.to_dict("records") == [{"code": "ABC", "amount": "10"}]
 
 
+def test_read_table_rejects_a_preamble_longer_than_a_headerless_file(tmp_path: Path) -> None:
+    """With ``list_columns``, skipping past the end is an error, not an empty frame."""
+    path_csv = tmp_path / "short.csv"
+    path_csv.write_text("Notice\nABC;10\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="past the end"):
+        read_table(
+            path_csv,
+            str_sheet="",
+            dict_dtypes={},
+            cls_contract=FileContract("x", "x", (), ()),
+            list_columns=["code", "amount"],
+            int_header_row=3,
+        )
+
+
 @pytest.mark.parametrize(
-    ("str_sep", "str_line"),
-    [(";", "\t\t"), (";", "\xa0"), (";", "\x0c"), ("\t", "\t"), ("\t", "  ")],
+    ("str_sep", "str_line", "bool_blank"),
+    [
+        (";", "\t\t", True),
+        (";", "\xa0", False),
+        (";", "\x0c", False),
+        ("\t", "\t", False),
+        ("\t", "  ", True),
+    ],
 )
 def test_reader_and_oracle_agree_on_what_a_blank_line_is(
-    tmp_path: Path, *, str_sep: str, str_line: str
+    tmp_path: Path, *, str_sep: str, str_line: str, bool_blank: bool
 ) -> None:
     """Whether a whitespace-only line is passed over or is the header matches in both tools.
 
@@ -848,6 +871,8 @@ def test_reader_and_oracle_agree_on_what_a_blank_line_is(
         CSV delimiter.
     str_line : str
         The line sitting above ``code<sep>amount``.
+    bool_blank : bool
+        Whether both tools must pass over that line.
     """
     path_csv = tmp_path / "blank.csv"
     path_csv.write_text(f"{str_line}\ncode{str_sep}amount\n", encoding="utf-8")
@@ -859,4 +884,5 @@ def test_reader_and_oracle_agree_on_what_a_blank_line_is(
         cls_contract=FileContract("x", "x", (), ()),
         str_csv_sep=str_sep,
     )
-    assert (tuple_oracle == ("code", "amount")) == (list(df_read.columns) == ["code", "amount"])
+    tuple_hits = (tuple_oracle == ("code", "amount"), list(df_read.columns) == ["code", "amount"])
+    assert tuple_hits == (bool_blank, bool_blank)

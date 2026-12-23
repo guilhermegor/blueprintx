@@ -821,7 +821,7 @@ def _read_raw_dispatch(
 
 
 @type_checker
-def _read_csv_raw(  # complexity-ok: one guard, one skip loop, one headerless switch
+def _read_csv_raw(  # complexity-ok: two guards, one skip loop, one headerless switch
     path_file: Path,
     *,
     str_dtype: str | None = None,
@@ -865,14 +865,15 @@ def _read_csv_raw(  # complexity-ok: one guard, one skip loop, one headerless sw
     Raises
     ------
     ValueError
-        When ``int_header_row`` is negative.
+        When ``int_header_row`` is negative or exceeds the file's line count.
     """
     if int_header_row < 0:
         raise _HeaderRowError(f"int_header_row must be >= 0, got {int_header_row}")
     dict_header = {"header": None, "names": list(list_columns)} if list_columns is not None else {}
     with path_file.open(encoding=str_encoding, newline="") as fh:
         for _ in range(int_header_row):
-            fh.readline()
+            if not fh.readline():
+                raise _HeaderRowError(f"int_header_row={int_header_row} is past the end of file")
         return pd.read_csv(  # noqa: TID251 -- the one authorized read seam
             fh,
             dtype=str_dtype,
@@ -971,11 +972,12 @@ def _read_excel_raw(
             path_file, sheet_name=sheet_excel, dtype=str_dtype, header=int_header_row
         )
     except ValueError as cls_error:
-        raise _as_header_row_error(cls_error) from cls_error
+        _raise_if_header_row_error(cls_error)
+        raise
 
 
 @type_checker
-def _as_header_row_error(cls_error: ValueError) -> ValueError:
+def _raise_if_header_row_error(cls_error: ValueError) -> None:
     """Retype pandas' header-row complaint so the non-raising validator can tell it apart.
 
     Parameters
@@ -983,15 +985,13 @@ def _as_header_row_error(cls_error: ValueError) -> ValueError:
     cls_error : ValueError
         What :func:`pandas.read_excel` raised.
 
-    Returns
-    -------
-    ValueError
-        A header-row error for a rejected index, otherwise ``cls_error`` itself.
+    Raises
+    ------
+    _HeaderRowError
+        When pandas rejected the header-row index.
     """
-    bool_header = str(cls_error).startswith(
-        ("Passed header", "Passing negative integer to header")
-    )
-    return _HeaderRowError(str(cls_error)) if bool_header else cls_error
+    if str(cls_error).startswith(("Passed header", "Passing negative integer to header")):
+        raise _HeaderRowError(str(cls_error)) from cls_error
 
 
 class _RawReader(Protocol):
