@@ -5083,10 +5083,13 @@ def _read_gate_minutes(str_rel: str) -> int:
     str_text = (_LIST_ROOTS[0] / str_rel).read_text("utf-8")
     dict_jobs = pytest.importorskip("yaml").safe_load(str_text)["jobs"]
     return min(
-        min(job["timeout-minutes"], step.get("timeout-minutes", job["timeout-minutes"]))
-        for job in dict_jobs.values()
-        for step in job.get("steps", [])
-        if re.search(r"python3? \S*check_review_threads\.py", step.get("run", ""))
+        min(
+            dict_job["timeout-minutes"],
+            dict_step.get("timeout-minutes", dict_job["timeout-minutes"]),
+        )
+        for dict_job in dict_jobs.values()
+        for dict_step in dict_job.get("steps", [])
+        if re.search(r"\bpython[\d.]*\s[^#;&|]*check_review_threads\.py", dict_step.get("run", ""))
     )
 
 
