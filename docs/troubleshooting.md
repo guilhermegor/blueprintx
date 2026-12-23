@@ -28,6 +28,19 @@ have broken the logo retroactively in every past build.
 `assets/logo.png` at the repo root is left in place — `README.md` still points at it directly,
 and GitHub renders that path relative to the repo root regardless of `docs_dir`.
 
+## A README logo with a relative path failed the logo gate (fixed)
+
+**Symptom:** `check_logo_sync.sh` reported `README.md image: no logo reference found` for a README
+whose logo was `<img src="assets/logo.jpg">`.
+
+**Cause:** the gate only read a `raw.githubusercontent.com/<owner>/<repo>/main/<path>` URL, which
+never resolves for a project with no GitHub remote.
+
+**Fix:** the gate also accepts an `<img>` whose `src` has no scheme, resolved against the repo root,
+and still compares the file byte for byte with the `docs/index.md` image and `mkdocs.yml`
+`theme.logo` / `favicon`. A relative path to a missing or different image, and an absolute URL to
+another host, still fail. Use the relative form when the project has no remote (blueprintx#1420).
+
 ## No `theme.logo` / `theme.favicon` (fixed)
 
 **Symptom:** the header showed Material's default book glyph instead of the project mark.
