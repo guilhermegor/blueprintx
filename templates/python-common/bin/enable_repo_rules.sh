@@ -280,9 +280,9 @@ POLICY_WORKFLOWS=(branch-has-issue pr-body-template pr-title-conventional
 POLICY_EVENTS=(pull_request_target pull_request_review pull_request_review_comment issue_comment)
 
 workflow_events() {
-	awk -v q="'" '{ sub(/\r$/, "") }
+	awk -v q="'" '{ sub(/\r$/, ""); sub(/[[:space:]]#.*/, "") }
 		$0 ~ "^[\"" q "]?on[\"" q "]?:" { f = 1; n = 0; if ($0 !~ /^on:[[:space:]]*$/) print "unreadable-on-line"; next }
-		f && /^[^ ]/ && substr($0, 1, 1) != "#" { f = 0 }
+		f && /^[^ #]/ && !/^- / { f = 0 }
 		!f || NF == 0 || substr($1, 1, 1) == "#" { next }
 		{ match($0, /^ */) }
 		!n { n = RLENGTH }
@@ -301,10 +301,10 @@ check_policy_events() {
 	local str_file str_event int_rc=0
 	while read -r str_file; do
 		while read -r str_event; do
-			[[ " ${POLICY_EVENTS[*]} " != *" $str_event "* ]] || continue
+			[[ " ${POLICY_EVENTS[*]} " != *" ${str_event:-none read} "* ]] || continue
 			print_status "error" "$str_file declares '$str_event', which the Actions policy would block; no policy written"
 			int_rc=1
-		done < <(workflow_events "$SCRIPT_DIR/../$str_file")
+		done <<<"$(workflow_events "$SCRIPT_DIR/../$str_file")"
 	done <<<"$1"
 	return "$int_rc"
 }

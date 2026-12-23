@@ -453,7 +453,7 @@ test_actions_policy_compares_the_whole_policy() {
 
 test_actions_policy_refuses_an_unlisted_event() {
     local str_out str_on
-    for str_on in '  workflow_dispatch:\n  pull_request_target:' '    "schedule":\n    pull_request_target:' '  - push\n  - pull_request_target'; do
+    for str_on in '  workflow_dispatch:\n  pull_request_target:' '    "schedule":\n    pull_request_target:' '  - push\n  - pull_request_target' '- push\n- pull_request_target'; do
         str_out="$(STUB_ON="$str_on" run_policy)"
         assert_has "an unlisted event is refused by file" "branch-has-issue.yml declares '[a-z_]*'" "$str_out"
         assert_has "an unlisted event exits 1" "rc=1" "$str_out"
