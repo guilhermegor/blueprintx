@@ -513,6 +513,13 @@ repos:
         pass_filenames: false
         files: ^(templates/python-common/bin/check_(template_residue|unreachable_modules)\.py|templates/lib-minimal/main\.py|tests/test_check_template_residue\.sh|bin/lib/common\.sh)$
 
+      - id: scaffold-git-hooks-tests
+        name: scaffold installs git hooks (blueprintx#1373)
+        entry: bash tests/test_scaffold_git_hooks.sh
+        language: system
+        pass_filenames: false
+        files: ^(templates/ts-(common|lib)/(package\.json|\.husky/.*)|tests/test_scaffold_git_hooks\.sh)$
+
       - id: test-git-env
         name: tests clear inherited GIT_* env before spawning git (blueprintx#901)
         entry: bash bin/ci/check_test_git_env.sh

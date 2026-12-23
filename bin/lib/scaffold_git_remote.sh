@@ -276,3 +276,9 @@ scaffold_commit_artifacts() {
 	scaffold_git_commit "$str_project_path" "$str_message" --no-verify ||
 		exit_error "Could not commit '$str_message' in '$str_project_path'; see the git error above. A GitHub repo may already exist; finish with git add, commit and push by hand."
 }
+
+scaffold_report_hooks() {
+	local str_project_path="$1" str_command="$2"
+	[ -d "$str_project_path/.git" ] || return 0
+	print_status "warning" "Git hooks are NOT installed yet — run '$str_command' in $str_project_path to enable the commit gates"
+}
