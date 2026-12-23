@@ -3053,7 +3053,8 @@ Dependabot PRs by hand:</p>
 before the disarm job runs. When the branch is already up to date with <code>main</code>, <code>update-branch</code>
 does nothing, so there is no new head and no CodeQL run. Then wait until <code>main</code> moves and run it
 again, or push an empty commit to the branch. The update is a human push, so auto-merge does not
-arm again for that PR; this is expected.</p>
+arm again for that PR; this is expected. It also ends the review exemption: from then on a patch or
+minor PR needs a review too, or <code>Review threads answered</code> stays red.</p>
 <h2 id="who-counts-as-a-reviewer">Who counts as a reviewer<a class="headerlink" href="#who-counts-as-a-reviewer" title="Permanent link">&para;</a></h2>
 <p>A public repo accepts reviews from any account, so a review counts toward a major only when it
 is on the current head, in state APPROVED or COMMENTED, and comes from one of:</p>

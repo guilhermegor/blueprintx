@@ -3240,6 +3240,10 @@ context is not <code>active</code> (disabled in the UI): the context would never
 would deadlock.</p>
 <h2 id="dependabot-prs-and-review-threads-answered">Dependabot PRs and <code>Review threads answered</code><a class="headerlink" href="#dependabot-prs-and-review-threads-answered" title="Permanent link">&para;</a></h2>
 <p>A pure Dependabot patch/minor PR passes this check without a review; a major still needs one. The rules are in <a href="../dependabot-auto-merge/">Dependabot auto-merge</a> (blueprintx#800).</p>
+<p>In this repository every Dependabot-only PR, major or not, also waits for the four CodeQL
+<code>Analyze (...)</code> checks, which do not run on Dependabot-only commits. The owner updates the branch,
+which starts CodeQL and ends the review exemption, and then merges by hand. The steps are on the
+same page (blueprintx#1438).</p>
 
 
 

@@ -3115,6 +3115,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#dependabot-prs-are-merged-by-hand-in-this-repository-blueprintx1438" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Dependabot PRs are merged by hand in this repository (blueprintx#1438)
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4014,6 +4025,17 @@
     <span class="md-ellipsis">
       
         pull_request_target allowed by an Actions policy for exact files (blueprintx#1417)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#dependabot-prs-are-merged-by-hand-in-this-repository-blueprintx1438" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Dependabot PRs are merged by hand in this repository (blueprintx#1438)
       
     </span>
   </a>
@@ -6964,6 +6986,19 @@ never check out or run PR code: that code would run with the write token and sec
 <code>tests/test_actions_policy_workflows.sh</code> (over the real templates: the allowed events cover
 every listed file, every skeleton that ships one ships the script, and no workflow text checks
 out PR code; it does not see code inside called scripts or actions).</p>
+</blockquote>
+<h2 id="dependabot-prs-are-merged-by-hand-in-this-repository-blueprintx1438">Dependabot PRs are merged by hand in this repository (blueprintx#1438)<a class="headerlink" href="#dependabot-prs-are-merged-by-hand-in-this-repository-blueprintx1438" title="Permanent link">&para;</a></h2>
+<blockquote>
+<p><strong>Decision</strong> (owner, 2026-12-23). The four CodeQL <code>Analyze (...)</code> checks stay required, and the
+owner merges Dependabot PRs by hand after updating the branch. The steps are in
+<a href="../dependabot-auto-merge/">Dependabot auto-merge</a>.</p>
+<p><strong>Why.</strong> CodeQL default setup does not run on a PR that holds only Dependabot commits (0 of 165
+runs since 2026-11-27), so the PR stays blocked with nothing red. Updating the branch starts
+CodeQL, but it is a human push, which voids auto-merge and the review exemption.</p>
+<p><strong>Why not drop the four checks.</strong> A PR could merge before a slow analysis finishes, and the
+code-scanning rule may still block a head with no analysis (#967).</p>
+<p><strong>Why not treat a merge of <code>main</code> as neutral in the disarm rule.</strong> It adds code to a security
+rule, and somebody still has to update the branch.</p>
 </blockquote>
 
 
