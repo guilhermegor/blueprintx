@@ -76,19 +76,24 @@
   docs: docs/quality-rules.md#one-assert-per-test
   python:
     tool: custom
-    rule: bin/check_one_assert_per_test.py
-    status: not-implemented
-    note: "ruff's PT (flake8-pytest-style) does not cover assertion count; complexity-1 in tests/ catches a BRANCHING test but not a test with several sequential asserts on one straight-line path. Tracked in blueprintx#431."
+    rule: bin/check_one_assert.py
+    file: templates/python-common/bin/check_one_assert.py
+    patterns:
+      - "--max-per-test"
+    note: "Caps a unit test (tests/unit/) at one assertion site and fails a test with none, counted via ast (blueprintx#544). ruff's PT does not cover assertion count, and complexity-1 catches a branching test but not sequential asserts."
   typescript:
     tool: eslint-plugin-jest
     rule: jest/max-expects
-    status: not-implemented
-    note: "Plugin is already a devDependency for jest/no-export (blueprintx#442); the rule itself is not yet wired into eslint.config.js. Tracked in blueprintx#431."
+    file: templates/ts-lib/eslint.config.mjs
+    patterns:
+      - "'jest/max-expects': ['error', { max: 1 }]"
+      - "'jest/expect-expect': 'error'"
+    note: "Scoped to src/**/*.{test,spec}.* (unit tests); Playwright specs under tests/e2e/ stay out, as tests/integration/ does in Python. react-spa-webpack carries the same two lines in eslint.config.js."
   bash:
     tool: bats
     rule: "(none)"
-    status: not-implemented
-    note: "bats has no assertion-count check; bash-cli tests/cli.bats is unchecked for this rule. Tracked with the Python and TypeScript entries in blueprintx#431."
+    overridden_by: deliberate-exclusion
+    note: "Excluded on purpose: in bats, checking status and output of one command is a single behaviour, and splitting it only repeats the run (owner decision, blueprintx#1374)."
 
 - id: default-arg-spacing
   intent: "Space around a default-argument '=' only when the parameter carries a type annotation."

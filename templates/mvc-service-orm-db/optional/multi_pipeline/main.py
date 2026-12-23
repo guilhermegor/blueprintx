@@ -1,13 +1,13 @@
 """Controller entry-point — resolves the intent and runs the chosen pipeline (ORM).
 
-Script-style and intentionally thin (multi-intent mode): it picks the raw intent (an explicit
-``poe run <intent>`` CLI argument beats the inherited ``PIPELINE_INTENT`` env value), resolves
+Script-style and intentionally thin (multi-intent mode): it picks the raw intent (the
+``poe run <intent>`` CLI argument, or the default when there is none), resolves
 it to a canonical intent, builds the matching orchestrator via ``controller.pipeline_dispatch``,
 and calls ``run``. It defines no functions — business logic lives in the model, phase sequencing
 in each ``controller/pipeline_<intent>.py``, and the shared phases in
 ``controller/pipeline_common.py``. Run it with ``poe run <intent>`` (e.g. ``poe run reconcile``),
-plain ``poe run`` (falls back to ``PIPELINE_INTENT`` in ``.env``), or
-``PIPELINE_INTENT=reconcile python src/controller/main.py``.
+plain ``poe run`` (runs the default intent), or
+``python src/controller/main.py reconcile``.
 """
 
 import os
@@ -36,9 +36,7 @@ warnings.simplefilter(action="ignore", category=FutureWarning)
 
 CLS_EMAIL_HANDLER = None
 
-STR_INTENT = resolve_intent(
-    raw_intent(sys.argv, str_env_value=os.getenv("PIPELINE_INTENT", "send"))
-)
+STR_INTENT = resolve_intent(raw_intent(sys.argv))
 
 build_pipeline(
     STR_INTENT,

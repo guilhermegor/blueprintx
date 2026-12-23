@@ -34,7 +34,18 @@ if TYPE_CHECKING:
     _F = TypeVar("_F")
 
     def type_checker(fn: _F) -> _F:
-        """Type-only stub — see src/utils/CLAUDE.md."""
+        """Type-only stub — see src/utils/CLAUDE.md.
+
+        Parameters
+        ----------
+        fn : _F
+            The callable the runtime decorator would wrap.
+
+        Returns
+        -------
+        _F
+            ``fn`` unchanged; the runtime decorator is imported in the ``else`` branch.
+        """
 
     class TypeChecker(type):
         """Type-only stub — see src/utils/CLAUDE.md."""
@@ -66,6 +77,17 @@ class OutlookGateway(metaclass=TypeChecker):
         path_signatures_dir: Path | None = None,
         logger: Logger | None = None,
     ) -> None:
+        """Store the sender, the signatures directory and the logger.
+
+        Parameters
+        ----------
+        str_sender : str
+            The sending account (used as send-on-behalf-of).
+        path_signatures_dir : pathlib.Path | None
+            Directory holding ``<sender>.html`` / ``default.html``, or ``None`` for no signature.
+        logger : logging.Logger | None
+            Run logger for the audit lines, or ``None`` to skip them.
+        """
         self.str_sender = str_sender
         self.path_signatures_dir = path_signatures_dir
         self.logger = logger

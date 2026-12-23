@@ -13,8 +13,7 @@ describe('LogEmitter defaults', () => {
   it.each(LEVELS)('CONSOLE_EMITTER.%s delegates to console.%s', (level) => {
     const spy = jest.spyOn(console, level).mockImplementation(() => {});
     CONSOLE_EMITTER[level]('message', { key: 'value' });
-    expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy).toHaveBeenCalledWith('message', { key: 'value' });
+    expect(spy.mock.calls).toEqual([['message', { key: 'value' }]]);
     spy.mockRestore();
   });
 
