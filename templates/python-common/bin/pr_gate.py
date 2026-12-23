@@ -104,8 +104,9 @@ def classify_risk(list_paths: list) -> str:
 
     Parameters
     ----------
-    list_paths : list of str
+    list_paths : list
         Every path changed by the PR.
+        Items: ``str``.
 
     Returns
     -------
@@ -159,8 +160,9 @@ def is_lockfile_only(list_paths: list) -> bool:
 
     Parameters
     ----------
-    list_paths : list of str
+    list_paths : list
         Every path changed by the PR.
+        Items: ``str``.
 
     Returns
     -------
@@ -181,8 +183,9 @@ def is_auto_mergeable(
         The PR's risk class from :func:`classify_risk`.
     str_size : str
         The PR's size bucket from :func:`classify_size`.
-    list_labels : list of str
+    list_labels : list
         Labels currently on the PR.
+        Items: ``str``.
     bool_lockfile_only : bool, optional
         From :func:`is_lockfile_only`; waives the XL veto only for a generated lockfile.
 
@@ -207,8 +210,9 @@ def gate_state(dict_axes: dict) -> str:
 
     Parameters
     ----------
-    dict_axes : dict of {str: str}
+    dict_axes : dict
         Axis name -> ``"success"`` / ``"failure"`` / ``"failing"`` / ``"pending"``.
+        Maps ``str`` to ``str``.
 
     Returns
     -------
@@ -232,8 +236,9 @@ def axes_are_terminal(dict_axes: dict) -> bool:
 
     Parameters
     ----------
-    dict_axes : dict of {str: str}
+    dict_axes : dict
         Axis name -> state; ``"failing"`` (red while a sibling run still runs) is not terminal.
+        Maps ``str`` to ``str``.
 
     Returns
     -------
@@ -258,12 +263,14 @@ def render_comment(
         Risk class.
     str_size : str
         Size bucket.
-    dict_axes : dict of {str: str}
+    dict_axes : dict
         Axis name -> state.
+        Maps ``str`` to ``str``.
     bool_eligible : bool
         Whether the PR is eligible for auto-merge.
-    dict_failing : dict of {str: list}
+    dict_failing : dict
         Axis name -> the NAMES of its failing checks.
+        Maps ``str`` to ``list``.
 
     Returns
     -------
@@ -430,8 +437,9 @@ def list_pr_files(str_repo: str, *, int_pr: int) -> list | None:
 
     Returns
     -------
-    list of dict or None
+    list or None
         Every file entry, or ``None`` on a failed or possibly-truncated read.
+        Items: ``dict``.
     """
     list_files: list = []
     for int_page in range(1, PR_FILES_CAP // PAGE_SIZE + 1):
@@ -453,13 +461,15 @@ def changed_paths(list_files: list) -> list:
 
     Parameters
     ----------
-    list_files : list of dict
+    list_files : list
         Entries from :func:`list_pr_files`.
+        Items: ``dict``.
 
     Returns
     -------
-    list of str
+    list
         ``filename`` plus ``previous_filename`` where GitHub reports one.
+        Items: ``str``.
     """
     return [
         str_path
@@ -479,8 +489,9 @@ def _revision(dict_pr: dict) -> tuple:
 
     Returns
     -------
-    tuple of str
+    tuple
         Head and base commit SHAs.
+        Items: ``str``.
     """
     return (dict_pr.get("head") or {}).get("sha"), (dict_pr.get("base") or {}).get("sha")
 
@@ -529,15 +540,18 @@ def collect_axes(list_check_runs: list, *, dict_axis_rules: dict) -> tuple:
 
     Parameters
     ----------
-    list_check_runs : list of dict
+    list_check_runs : list
         The ``check_runs`` array for the PR's head SHA.
-    dict_axis_rules : dict of {str: tuple}
+        Items: ``dict``.
+    dict_axis_rules : dict
         Axis name -> name substrings identifying the checks that carry its conclusion.
+        Maps ``str`` to ``tuple``.
 
     Returns
     -------
-    tuple of (dict, dict)
+    tuple
         ``(axis -> state, axis -> [failing check names])``.
+        Items: ``(dict, dict)``.
     """
     dict_axes, dict_failing = {}, {}
     for str_axis, tuple_matches in dict_axis_rules.items():
@@ -671,10 +685,12 @@ def sync_gate_labels(
         ``owner/name``.
     int_pr : int
         The pull request number.
-    list_current : list of str
+    list_current : list
         Labels currently on the PR.
-    list_desired : list of str
+        Items: ``str``.
+    list_desired : list
         The labels this run computed.
+        Items: ``str``.
     """
     _api(
         "POST",
@@ -699,8 +715,9 @@ def reconcile_auto_merge(dict_pr: dict, *, bool_eligible: bool, list_labels: lis
         The pull request payload read after polling (its ``auto_merge`` and head).
     bool_eligible : bool
         From :func:`is_auto_mergeable`.
-    list_labels : list of str
+    list_labels : list
         Labels currently on the PR.
+        Items: ``str``.
 
     Returns
     -------

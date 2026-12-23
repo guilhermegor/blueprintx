@@ -50,7 +50,7 @@ def _git_env() -> dict[str, str]:
 
     Returns
     -------
-    dict of str to str
+    dict[str, str]
             A copy of ``os.environ`` that cannot redirect git at another repository.
     """
     return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
@@ -173,12 +173,12 @@ def build_plan(
         Root of a BlueprintX checkout.
     str_commit : str
         The commit stamped at scaffold time (the merge base).
-    dict_sources : dict of str to str
+    dict_sources : dict[str, str]
         Project-relative path to checkout-relative template source.
 
     Returns
     -------
-    dict of str to tuple of (str, bytes or None)
+    dict[str, tuple[str, bytes or None]]
             Project-relative path to ``(action, new content)``, sorted, without ``same``. A
             source the copy list names but the checkout lacks is an ``error``, so it blocks the
             stamp instead of being skipped.
@@ -225,7 +225,7 @@ def _print_plan(dict_plan: dict[str, tuple[str, bytes | None]]) -> None:
 
     Parameters
     ----------
-    dict_plan : dict of str to tuple of (str, bytes or None)
+    dict_plan : dict[str, tuple[str, bytes or None]]
         The result of :func:`build_plan`.
 
     Returns
@@ -251,9 +251,10 @@ def _write_plan(
         The project root.
     path_blueprintx : pathlib.Path
         Root of a BlueprintX checkout.
-    dict_plan : dict of str to tuple of (str, bytes or None)
+    dict_plan : dict
         The plan to write.
-    dict_sources : dict of str to str
+        Maps ``str`` to ``(str, bytes or None)``.
+    dict_sources : dict[str, str]
         Project-relative path to checkout-relative template source.
 
     Returns
@@ -293,8 +294,9 @@ def _blocked(path_root: pathlib.Path, *, dict_plan: dict, bool_resume: bool) -> 
     ----------
     path_root : pathlib.Path
         The project root.
-    dict_plan : dict of str to tuple of (str, bytes or None)
+    dict_plan : dict
         The plan.
+        Maps ``str`` to ``(str, bytes or None)``.
     bool_resume : bool
         Whether this run continues an earlier one on the same branch.
 
@@ -397,9 +399,10 @@ def _apply(
         The project root.
     path_blueprintx : pathlib.Path
         Root of a BlueprintX checkout.
-    dict_plan : dict of str to tuple of (str, bytes or None)
+    dict_plan : dict
         The result of :func:`build_plan`.
-    dict_sources : dict of str to str
+        Maps ``str`` to ``(str, bytes or None)``.
+    dict_sources : dict[str, str]
         Project-relative path to checkout-relative template source.
 
     Returns
@@ -445,8 +448,9 @@ def _parse_args(list_argv: list) -> tuple[pathlib.Path, pathlib.Path | None, boo
 
     Parameters
     ----------
-    list_argv : list of str
+    list_argv : list
         Raw CLI arguments (``sys.argv[1:]``).
+        Items: ``str``.
 
     Returns
     -------
@@ -473,8 +477,9 @@ def main(list_argv: list) -> int:
 
     Parameters
     ----------
-    list_argv : list of str
+    list_argv : list
         CLI arguments (``sys.argv[1:]``).
+        Items: ``str``.
 
     Returns
     -------
