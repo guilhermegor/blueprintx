@@ -577,7 +577,10 @@ main() {
 		report_stranded_prs "${GITHUB_REPOSITORY:-$(resolve_repo enable_repo_rules || true)}"
 		return 0
 	fi
-	[ "${1:-}" != "actions_policy" ] || { run_actions_policy; return; }
+	if [ "${1:-}" = "actions_policy" ]; then
+		run_actions_policy
+		return
+	fi
 	if [ $# -gt 0 ]; then
 		print_status "error" "Unknown argument '$1' (expected: verify, check_ruleset, confirm_ruleset, stranded, actions_policy, dry_run, or none)"
 		return 2
