@@ -231,9 +231,10 @@ def portuguese_words(str_text: str) -> list:
 
     Returns
     -------
-    list of str
+    list
         The matched words in order of appearance, de-duplicated; empty when the text reads as
         English, quotes its Portuguese, or carries the escape marker.
+        Items: ``str``.
     """
     list_hits = []
     for str_word in RE_WORD.findall(redact(str_text).lower()):
@@ -264,7 +265,7 @@ def marker_comments(str_source: str, *, str_marker: str) -> list:
 
     Returns
     -------
-    list of tuple
+    list
         One ``(int_line, str_text)`` pair per block, the line being where the block starts.
     """
     list_out = []
@@ -299,7 +300,7 @@ def python_comments(str_source: str) -> list:
 
     Returns
     -------
-    list of tuple
+    list
         One ``(int_line, str_text)`` pair per comment and per docstring, 1-indexed. A file that
         does not parse yields nothing — a syntax error is ruff's finding to report, not this
         gate's.
@@ -456,8 +457,9 @@ def file_problems(path_file: pathlib.Path) -> list:
 
     Returns
     -------
-    list of str
+    list
         One ``path:line: words -- text`` message per offending comment.
+        Items: ``str``.
     """
     bool_python = path_file.suffix == ".py"
     str_marker = DICT_MARKERS.get(path_file.suffix, "")
@@ -494,10 +496,11 @@ def tracked_files() -> list:
 
     Returns
     -------
-    list of pathlib.Path
+    list
         Tracked paths, relative to ``PATH_ROOT``. Empty when `git` is unavailable or
         ``PATH_ROOT`` is not inside a work tree — the caller's zero-discovery guard turns that
         into a failure rather than a silent pass.
+        Items: ``pathlib.Path``.
     """
     try:
         cls_result = subprocess.run(  # noqa: S603
@@ -519,8 +522,9 @@ def audit_paths() -> list:
 
     Returns
     -------
-    list of pathlib.Path
+    list
         Every TRACKED file carrying a supported extension, minus the skipped directories, sorted.
+        Items: ``pathlib.Path``.
     """
     set_supported = set(DICT_MARKERS) | {".py"}
     list_paths = [
@@ -543,13 +547,15 @@ def split_root_option(list_argv: list) -> tuple:
 
     Parameters
     ----------
-    list_argv : list of str
+    list_argv : list
         Raw argv, minus the program name.
+        Items: ``str``.
 
     Returns
     -------
-    tuple of (pathlib.Path or None, list of str)
+    tuple
         The requested root (``None`` when absent) and the remaining filenames.
+        Items: ``(pathlib.Path or None, list of str)``.
 
     Raises
     ------
@@ -581,9 +587,10 @@ def main(list_argv: list) -> int:
 
     Parameters
     ----------
-    list_argv : list of str
+    list_argv : list
         Optional leading ``--root <dir>``, then filenames as pre-commit passes them. No
         filenames means audit the whole repository under the root.
+        Items: ``str``.
 
     Returns
     -------

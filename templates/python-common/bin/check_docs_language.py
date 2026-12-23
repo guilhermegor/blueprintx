@@ -166,9 +166,10 @@ def page_set(path_root: pathlib.Path, *, dict_mkdocs: dict) -> list:
 
     Returns
     -------
-    list of pathlib.Path
+    list
         ``README.md`` and ``CONTRIBUTING.md`` (when present) and every page MkDocs publishes under
         ``docs_dir``, sorted.
+        Items: ``pathlib.Path``.
     """
     path_docs = path_root / str(dict_mkdocs.get("docs_dir") or STR_DEFAULT_DOCS_DIR)
     list_pages = [
@@ -217,8 +218,9 @@ def _mask_lines(str_text: str) -> list:
 
     Returns
     -------
-    list of str
+    list
         One entry per source line, plus a trailing empty line that closes the last paragraph.
+        Items: ``str``.
     """
     list_out: list = []
     str_open = ""
@@ -251,13 +253,15 @@ def _blank_multiline(list_lines: list) -> list:
 
     Parameters
     ----------
-    list_lines : list of str
+    list_lines : list
         The lines ``_mask_lines`` returned, with fenced code already blanked.
+        Items: ``str``.
 
     Returns
     -------
-    list of str
+    list
         The same number of lines, with each blanked span reduced to empty lines.
+        Items: ``str``.
     """
     str_blanked = RE_MULTILINE_BLANK.sub(
         lambda re_hit: (
@@ -278,7 +282,7 @@ def prose_paragraphs(str_text: str) -> list:
 
     Returns
     -------
-    list of tuple
+    list
         ``(int_line, str_paragraph)`` pairs with fences, inline code, links, URLs, HTML tags
         and table rows already blanked. A paragraph carrying ``STR_ESCAPE`` is dropped.
     """
@@ -374,10 +378,11 @@ def page_problems(path_page: pathlib.Path, *, path_root: pathlib.Path, str_decla
 
     Returns
     -------
-    tuple of (list of str, bool, int)
+    tuple
         ``path:line`` messages naming the locale the paragraph reads as and an excerpt, whether
         the page was skipped as untranslated, then how many paragraphs were scored, a
         paragraph counting only when it holds a word, so punctuation residue is not prose.
+        Items: ``(list of str, bool, int)``.
     """
     list_out: list = []
     str_text = path_page.read_text(encoding="utf-8")
@@ -411,8 +416,9 @@ def _load_config(path_root: pathlib.Path) -> tuple:
 
     Returns
     -------
-    tuple of (dict, str)
+    tuple
         The parsed config, then an error message that is empty when the config is usable.
+        Items: ``(dict, str)``.
     """
     path_mkdocs = path_root / "mkdocs.yml"
     if not path_mkdocs.is_file():
@@ -441,9 +447,10 @@ def _resolve(path_root: pathlib.Path, *, bool_check_locale: bool = True) -> tupl
 
     Returns
     -------
-    tuple of (str, list, str)
+    tuple
         The declared locale, the pages to read, and an error message that is empty when the
         gate can run.
+        Items: ``(str, list, str)``.
     """
     dict_mkdocs, str_error = _load_config(path_root)
     str_declared = declared_locale(dict_mkdocs)
@@ -462,9 +469,10 @@ def main(list_argv: list) -> int:
 
     Parameters
     ----------
-    list_argv : list of str
+    list_argv : list
         Optional leading ``--root <dir>``; defaults to the project the script ships in.
         ``--list-pages`` prints the page set, one path per line, instead of checking it.
+        Items: ``str``.
 
     Returns
     -------
@@ -503,7 +511,7 @@ def _report(list_results: list, *, str_declared: str) -> int:
 
     Parameters
     ----------
-    list_results : list of tuple
+    list_results : list
         One ``(problems, skipped, scored)`` triple per page, from ``page_problems``.
     str_declared : str
         The locale the pages were checked against.
