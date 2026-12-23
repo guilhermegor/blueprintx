@@ -76,6 +76,7 @@
     "typescript-eslint": "^8.59.2"
   },
   "overrides": {
+    "sockjs": { "websocket-driver": "^0.8.0" },
     "tinypool": "^2.1.2",
     "serialize-javascript": "^7.0.5",
     "uuid": "^11.1.1",
