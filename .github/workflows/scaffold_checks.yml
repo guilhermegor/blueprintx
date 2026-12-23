@@ -569,6 +569,9 @@ jobs:
       - name: Run the per-tier ruff overlay suite (blueprintx#1242)
         run: bash tests/test_ruff_overlays.sh
 
+      - name: Long package name keeps a scaffold ruff-clean (blueprintx#1418)
+        run: bash tests/test_lib_minimal_long_package_name.sh
+
   specs-structure:
     name: .specs/ structure guard
     runs-on: ubuntu-latest
