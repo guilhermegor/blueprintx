@@ -282,7 +282,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Every shared test is reachable from every scaffold
+      - name: Every shared and tier test is reachable from every scaffold
         run: python3 bin/ci/check_test_copy_lists.py
 
   lint-actions:

@@ -158,5 +158,59 @@ else
 	fail "required-util" "a commented-out dates entry was not caught"
 fi
 
+for str_scaffold in python_api_service.sh python_ddd_service.sh; do
+	str_mut="$WORK_DIR/mut_tier_tests"
+	rm -rf "$str_mut"
+	mkdir -p "$str_mut"
+	cp "$REPO_ROOT"/bin/scaffold/python_*.sh "$str_mut/"
+	sed -i '/scaffold_copy_tier_tests/d' "$str_mut/$str_scaffold"
+	int_rc=0
+	str_gate="$(python3 "$REPO_ROOT/bin/ci/check_test_copy_lists.py" "$str_mut" 2>&1)" || int_rc=$?
+	if ((int_rc != 0)) && grep -q "$str_scaffold: never copies templates/.*/tests/ — test_db_schema_atomic_update.py" <<<"$str_gate"; then
+		pass "tier-tests: dropping the tier test copy from $str_scaffold is caught"
+	else
+		fail "tier-tests" "dropping the tier test copy from $str_scaffold was not caught"
+	fi
+done
+
+for str_scaffold in python_api_service.sh python_ddd_service.sh python_ddd_service_orm.sh \
+	python_mvc_service.sh python_mvc_service_orm.sh; do
+	str_mut="$WORK_DIR/mut_tier_tests_main"
+	rm -rf "$str_mut"
+	mkdir -p "$str_mut"
+	cp "$REPO_ROOT"/bin/scaffold/python_*.sh "$str_mut/"
+	sed -i -E '/^main\(\)/,/^}/{/^[[:space:]]*(scaffold_copy_tier_tests|copy_tests) /d;}' "$str_mut/$str_scaffold"
+	int_rc=0
+	str_gate="$(python3 "$REPO_ROOT/bin/ci/check_test_copy_lists.py" "$str_mut" 2>&1)" || int_rc=$?
+	if ((int_rc != 0)) && grep -q "$str_scaffold: never copies templates/.*/tests/" <<<"$str_gate"; then
+		pass "tier-tests: dropping the copy from main() only in $str_scaffold is caught"
+	else
+		fail "tier-tests" "dropping the copy from main() only in $str_scaffold was not caught"
+	fi
+done
+
+while IFS='|' read -r str_label str_sed str_file str_scaffold; do
+	str_mut="$WORK_DIR/mut_copy"
+	rm -rf "$str_mut"
+	mkdir -p "$str_mut"
+	cp -r "$REPO_ROOT/bin" "$str_mut/"
+	ln -s "$REPO_ROOT/templates" "$str_mut/templates"
+	sed -i "$str_sed" "$str_mut/bin/$str_file"
+	int_rc=0
+	str_gate="$(python3 "$str_mut/bin/ci/check_test_copy_lists.py" 2>&1)" || int_rc=$?
+	if cmp -s "$REPO_ROOT/bin/$str_file" "$str_mut/bin/$str_file"; then
+		fail "tier-tests" "$str_label: the mutation changed nothing"
+	elif ((int_rc != 0)) && grep -q "$str_scaffold: never copies templates/.*/tests/" <<<"$str_gate"; then
+		pass "tier-tests: $str_label is caught"
+	else
+		fail "tier-tests" "$str_label was not caught"
+	fi
+done <<'CASES'
+helper cp removed|/cp -r "$str_tests_dir/d|lib/scaffold_python_templates.sh|python_api_service.sh
+helper copies elsewhere|/cp -r "$str_tests_dir/s#/tests"$#/assets"#|lib/scaffold_python_templates.sh|python_api_service.sh
+helper called on a subdirectory|/scaffold_copy_tier_tests/s#"$PROJECT_PATH"#"$PROJECT_PATH/assets"#|scaffold/python_api_service.sh|python_api_service.sh
+MVC copies elsewhere|/mvc-service-native-db.tests/s#/tests"$#/assets"#|scaffold/python_mvc_service.sh|python_mvc_service.sh
+CASES
+
 ((int_failures == 0)) || { echo "$int_failures failure(s)"; exit 1; }
 echo "all list-copies checks passed"
