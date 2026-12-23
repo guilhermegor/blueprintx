@@ -53,7 +53,28 @@ class EmailHandler(Protocol, metaclass=ProtocolTypeCheckerMeta):
         list_attachments: list[str],
         bool_auto_send: bool = True,
     ) -> bool:
-        """Send one e-mail; return whether it was dispatched."""
+        """Send one e-mail; return whether it was dispatched.
+
+        Parameters
+        ----------
+        str_subject : str
+            The subject line.
+        list_to : list of str
+            Primary recipient addresses.
+        list_cc : list of str
+            Carbon-copy addresses.
+        str_body : str
+            The message body.
+        list_attachments : list of str
+            Paths of the files to attach.
+        bool_auto_send : bool
+            If ``True`` send immediately; otherwise leave the message for review.
+
+        Returns
+        -------
+        bool
+            ``True`` when the e-mail was dispatched.
+        """
         ...
 
 
@@ -68,7 +89,15 @@ class WebhookNotifier(Protocol, metaclass=ProtocolTypeCheckerMeta):
     """
 
     def send(self, *, str_message: str, str_title: str = "ROUTINE_CONCLUSION") -> None:
-        """Send one notification."""
+        """Send one notification.
+
+        Parameters
+        ----------
+        str_message : str
+            The notification body.
+        str_title : str
+            The notification title.
+        """
         ...
 
 
@@ -117,6 +146,27 @@ class PipelineOrchestrator(metaclass=TypeChecker):
         cls_webhook: WebhookNotifier | None = None,
         str_webhook_message: str = "",
     ) -> None:
+        """Keep the collaborators and run context for the phases.
+
+        Parameters
+        ----------
+        logger : logging.Logger | None
+            The run logger (``None`` prints).
+        fn_build_connection : Callable[[], DbConnection]
+            Zero-arg callable opening a DB-API connection (closed after the read).
+        fn_output_path : Callable[[str], pathlib.Path]
+            Resolver from an ``outputs.yaml`` key to an output path.
+        path_json : pathlib.Path
+            Path to write the JSON run summary.
+        dict_context : dict
+            Run-context values (app/operator/host/environment/paths) logged at the start.
+        cls_email_handler : EmailHandler | None
+            Optional e-mail handler, injected only when the e-mail opt-in is chosen.
+        cls_webhook : WebhookNotifier | None
+            Optional webhook notifier, injected only when the webhook opt-in is chosen.
+        str_webhook_message : str
+            The run-summary message sent through ``cls_webhook``.
+        """
         self.logger = logger
         self.fn_build_connection = fn_build_connection
         self.fn_output_path = fn_output_path

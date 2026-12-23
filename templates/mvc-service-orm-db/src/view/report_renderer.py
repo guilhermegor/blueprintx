@@ -26,6 +26,15 @@ class RenderToExcel(metaclass=TypeChecker):
     """
 
     def __init__(self, *, path_out: Path, str_sheet_name: str = "report") -> None:
+        """Keep the destination path and the worksheet name.
+
+        Parameters
+        ----------
+        path_out : pathlib.Path
+            Destination ``.xlsx`` path. Parent directories are created on render.
+        str_sheet_name : str
+            Worksheet name.
+        """
         self.path_out = path_out
         self.str_sheet_name = str_sheet_name
 

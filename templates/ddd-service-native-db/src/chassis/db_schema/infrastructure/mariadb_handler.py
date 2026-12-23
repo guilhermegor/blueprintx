@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 from typing import cast
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 
 try:
@@ -45,6 +45,22 @@ class MariaDBDatabaseHandler(DatabaseHandler):
     """
 
     def __init__(self, *, dsn: str, table: str = "records", id_field: str = "id") -> None:
+        """Validate the identifiers, parse the DSN and create the backing table.
+
+        Parameters
+        ----------
+        dsn : str
+            Connection string for mysql-connector.
+        table : str
+            Table name used for storage (default ``"records"``).
+        id_field : str
+            Identifier field name (default ``"id"``).
+
+        Raises
+        ------
+        ImportError
+            If ``mysql-connector-python`` is not installed.
+        """
         if mysql_connector is None:
             raise ImportError(
                 "mysql-connector-python is required for MariaDBDatabaseHandler; "
@@ -184,6 +200,12 @@ class MariaDBDatabaseHandler(DatabaseHandler):
         -------
         Path
             Path to the created backup file.
+
+        Raises
+        ------
+        RuntimeError
+            If neither ``mariadb-dump`` nor the ``mysqldump`` fallback is found in ``PATH``, or
+            the dump tool exits with a non-zero status.
         """
         path_target = Path(target_path)
         path_target.parent.mkdir(parents=True, exist_ok=True)
@@ -229,7 +251,13 @@ class MariaDBDatabaseHandler(DatabaseHandler):
         """Release resources (no-op; connections are per-call)."""
 
     def _connect(self) -> DbManagedConnection:
-        """Create a mysql-connector connection using the parsed DSN."""
+        """Create a mysql-connector connection using the parsed DSN.
+
+        Returns
+        -------
+        DbManagedConnection
+            An open connection; the caller closes it.
+        """
         return cast(DbManagedConnection, mysql_connector.connect(**self.connection_kwargs))
 
     def _ensure_table(self) -> None:
@@ -248,11 +276,25 @@ class MariaDBDatabaseHandler(DatabaseHandler):
 
     @staticmethod
     def _parse_dsn(dsn: str) -> DsnParts:
-        """Parse a MariaDB DSN into keyword arguments for mysql-connector."""
+        """Parse a MariaDB DSN into keyword arguments for mysql-connector.
+
+        Parameters
+        ----------
+        dsn : str
+            The connection string, e.g. ``mysql://user:pw@host:3306/db``.
+
+        Returns
+        -------
+        DsnParts
+            ``user``, ``password``, ``host``, ``port`` and ``database``, each falling back
+            to its ``DB_*`` variable.
+        """
         cls_parsed = urlparse(dsn)
         return {
-            "user": cls_parsed.username or os.getenv("DB_USER"),
-            "password": cls_parsed.password or os.getenv("DB_PASSWORD"),
+            "user": unquote(cls_parsed.username) if cls_parsed.username else os.getenv("DB_USER"),
+            "password": unquote(cls_parsed.password)
+            if cls_parsed.password
+            else os.getenv("DB_PASSWORD"),
             "host": cls_parsed.hostname or os.getenv("DB_HOST", "localhost"),
             "port": cls_parsed.port or int(os.getenv("DB_PORT", "3306")),
             "database": cls_parsed.path.lstrip("/") or os.getenv("DB_NAME"),

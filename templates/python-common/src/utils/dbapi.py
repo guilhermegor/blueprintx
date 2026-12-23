@@ -29,7 +29,13 @@ class DbResultCursor(Protocol):
         ...
 
     def fetchall(self) -> Sequence[Row]:
-        """Return every remaining row."""
+        """Return every remaining row.
+
+        Returns
+        -------
+        Sequence of Row
+            The rows not yet fetched, in result order.
+        """
         ...
 
 
@@ -43,11 +49,30 @@ class DbCursor(DbResultCursor, Protocol):
         ...
 
     def execute(self, operation: str, parameters: QueryParams = ..., /) -> object:  # noqa: PLR0917 -- PEP 249 cursor.execute
-        """Run one statement."""
+        """Run one statement.
+
+        Parameters
+        ----------
+        operation : str
+            The SQL text to run.
+        parameters : QueryParams
+            Values bound to the statement's placeholders.
+
+        Returns
+        -------
+        object
+            Driver-defined; the template ignores it.
+        """
         ...
 
     def fetchone(self) -> Row | None:
-        """Return the next row, or ``None`` when exhausted."""
+        """Return the next row, or ``None`` when exhausted.
+
+        Returns
+        -------
+        Row or None
+            The next row, or ``None`` once the result is exhausted.
+        """
         ...
 
     def __iter__(self) -> Iterator[Row]:
@@ -55,7 +80,13 @@ class DbCursor(DbResultCursor, Protocol):
         ...
 
     def close(self) -> object:
-        """Release the cursor."""
+        """Release the cursor.
+
+        Returns
+        -------
+        object
+            Driver-defined; the template ignores it.
+        """
         ...
 
 
@@ -64,15 +95,33 @@ class DbConnection(Protocol):
     """The connection surface the template calls."""
 
     def cursor(self) -> DbCursor:
-        """Open a cursor."""
+        """Open a cursor.
+
+        Returns
+        -------
+        DbCursor
+            A new cursor on this connection.
+        """
         ...
 
     def commit(self) -> object:
-        """Commit the open transaction."""
+        """Commit the open transaction.
+
+        Returns
+        -------
+        object
+            Driver-defined; the template ignores it.
+        """
         ...
 
     def close(self) -> object:
-        """Release the connection."""
+        """Release the connection.
+
+        Returns
+        -------
+        object
+            Driver-defined; the template ignores it.
+        """
         ...
 
 
@@ -100,7 +149,13 @@ class DbManagedConnection(DbConnection, Protocol):
     """A connection usable as a context manager (``with conn:``)."""
 
     def cursor(self) -> DbManagedCursor:
-        """Open a context-manager cursor."""
+        """Open a context-manager cursor.
+
+        Returns
+        -------
+        DbManagedCursor
+            A new cursor on this connection, usable in a ``with`` block.
+        """
         ...
 
     def __enter__(self) -> Self:

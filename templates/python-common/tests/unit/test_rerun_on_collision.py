@@ -2,6 +2,7 @@
 
 import functools
 import importlib.util
+import io
 from pathlib import Path
 import sys
 from unittest import mock
@@ -179,20 +180,20 @@ def test_update_failures_are_logged_and_the_run_still_exits_0(
     monkeypatch.delenv("BASE_BRANCH", raising=False)
     monkeypatch.delenv("RERUN_EXCLUDE_FILES", raising=False)
     list_prs = [{"number": int_pr, "draft": False, "user": {"type": "User"}} for int_pr in (1, 2)]
-    exc_err = urllib.error.HTTPError("u", 422, "m", None, None)
-    dict_pull = {"head": {"sha": "old"}}
-    list_side = [
-        {"files": [{"filename": "a.py"}]},
-        list_prs,
-        [{"filename": "a.py"}],
-        [{"filename": "a.py"}],
-    ]
-    mock_call = mock.Mock(
-        side_effect=[*list_side, dict_pull, exc_err, dict_pull, ConnectionResetError()]
-    )
-    monkeypatch.setattr(cls_module, "_call", mock_call)
-    monkeypatch.setattr(cls_module, "_roster_commands", lambda: ["x"])
-    assert (cls_module.main(), mock_call.call_count) == (0, 8)
+    with urllib.error.HTTPError("u", 422, "m", None, io.BytesIO()) as exc_err:
+        dict_pull = {"head": {"sha": "old"}}
+        list_side = [
+            {"files": [{"filename": "a.py"}]},
+            list_prs,
+            [{"filename": "a.py"}],
+            [{"filename": "a.py"}],
+        ]
+        mock_call = mock.Mock(
+            side_effect=[*list_side, dict_pull, exc_err, dict_pull, ConnectionResetError()]
+        )
+        monkeypatch.setattr(cls_module, "_call", mock_call)
+        monkeypatch.setattr(cls_module, "_roster_commands", lambda: ["x"])
+        assert (cls_module.main(), mock_call.call_count) == (0, 8)
 
 
 def test_empty_exclude_variable_uses_the_default(monkeypatch: pytest.MonkeyPatch) -> None:

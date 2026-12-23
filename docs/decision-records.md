@@ -1109,9 +1109,11 @@ is shaped as it is; a generated project gets the behavior, not the history.
   at least one `posts: threads` member is required. Zero threads is judged against a submitted
   review, never against silence (#208). A missing file fails the gate; opt out with `adopted: false` in the roster, which
   counts only when the base branch declares it too (#952). See also the records at the top of this page.
-- **`.shellcheckrc`.** `severity=warning` is the level at which the scripts are clean while still
-  catching real bugs (unquoted expansions, undefined variables, bad test syntax). SC1091 is
-  disabled because `lib/common.sh` is resolved at run time, not lint time.
+- **`.shellcheckrc`.** `bin/lint_shell.sh` passes `--severity=warning`, the level at which the
+  scripts are clean while still catching real bugs (unquoted expansions, undefined variables, bad
+  test syntax). The level is not in the file because ShellCheck has no `severity` directive: 0.12
+  reports the unknown key as SC1107 and fails the gate (blueprintx#1395). SC1091 is disabled
+  because `lib/common.sh` is resolved at run time, not lint time.
 - **`.sqlfluff`.** The top-level dialect is a fallback for a `.sql` file outside the per-engine
   layout. Mixing engines needs no change here or in `bin/lint_sql.sh`: queries live in
   `src/config/queries/<engine>/<table>__<purpose>.sql` and sqlfluff resolves config per
@@ -2007,7 +2009,7 @@ is shaped as it is.
 - **`venv.sh`, `run.sh`.** `run.sh` resolves the entrypoint, ensures a venv, prefers Poetry and
   falls back to stdlib venv plus pip requirements; the pinned interpreter is selected first so
   both branches use it. Tokens after the entrypoint are the user's argv: `poe run backfill`
-  forwards `backfill`, and dropping it makes `main.py` fall back to `PIPELINE_INTENT` (#317).
+  forwards `backfill`, and dropping it makes `main.py` run the default intent (#317).
   The Playwright install in `venv.sh` is best-effort and never aborts `init`: it warns and points
   at `poe fix_playwright`, since the environment is usable without browsers and `playwright
   install` fails on hosts without a compatible toolchain (`Error: spawn UNKNOWN` under Git Bash

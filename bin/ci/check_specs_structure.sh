@@ -93,8 +93,8 @@ if [ -d "$SPECS_DIR/features" ]; then
 			errors=$((errors + 1))
 			continue
 		fi
-		if ! printf '%s' "$name" | grep -qE '^[a-z0-9]+(-[a-z0-9]+)*$' ||
-			! printf '%s' "$name" | grep -q '[a-z]'; then
+		if ! grep -qE '^[a-z0-9]+(-[a-z0-9]+)*$' <<<"$name" ||
+			! grep -q '[a-z]' <<<"$name"; then
 			echo "ERROR: .specs/features/$name is not kebab-case — .specs/CLAUDE.md" \
 				"requires lowercase words joined by single hyphens (e.g. 'specs-directory'," \
 				"not '447' or 'Specs_Directory')" >&2
@@ -119,7 +119,7 @@ if [ -d "$SPECS_DIR/features" ]; then
 				continue
 			fi
 			member_name="$(basename "$member")"
-			if ! printf '%s' "$member_name" | grep -qE '^pr(-[0-9]+-[a-z0-9]+(-[a-z0-9]+)*)?\.md$'; then
+			if ! grep -qE '^pr(-[0-9]+-[a-z0-9]+(-[a-z0-9]+)*)?\.md$' <<<"$member_name"; then
 				echo "ERROR: .specs/features/$name/$member_name is not pr.md or" \
 					"pr-<N>-<kebab-slug>.md" >&2
 				errors=$((errors + 1))
@@ -141,7 +141,7 @@ if [ -d "$SPECS_DIR/backlog" ]; then
 			errors=$((errors + 1))
 			continue
 		fi
-		if ! printf '%s' "$name" | grep -qE '^[a-z0-9]+(-[a-z0-9]+)*_[0-9]{8}_[0-9]{6}\.md$'; then
+		if ! grep -qE '^[a-z0-9]+(-[a-z0-9]+)*_[0-9]{8}_[0-9]{6}\.md$' <<<"$name"; then
 			echo "ERROR: .specs/backlog/$name does not match" \
 				"<kebab-topic>_YYYYMMDD_HHMMSS.md — .specs/CLAUDE.md" >&2
 			errors=$((errors + 1))

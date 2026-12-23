@@ -170,6 +170,15 @@ export default [
   },
 
   {
+    files: ['src/**/*.{test,spec}.ts'],
+    plugins: { jest },
+    rules: {
+      'jest/expect-expect': 'error',
+      'jest/max-expects': ['error', { max: 1 }],
+    },
+  },
+
+  {
     files: ['src/**/*.ts'],
     languageOptions: {
       parser: tseslint.parser,
