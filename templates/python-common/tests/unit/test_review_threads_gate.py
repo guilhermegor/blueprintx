@@ -1574,6 +1574,80 @@ def test_a_notice_sha_must_prefix_match_the_head(*, str_sha: str, bool_accepted:
     assert (str_problem is None) is bool_accepted
 
 
+_REVIEWED = "ac93abfa91451bcbc45a32a53307fec1526721d8"
+_NOTICE_CLEAN_SUMMARY = f"""
+<!-- recent_review_status_start -->
+
+No actionable comments were generated in the recent review.
+
+<!-- recent_review_status_end -->
+<!-- final_review_risk_coverage:{{"sourceCommitId":"{_REVIEWED}","coveredCommitId":"{_REVIEWED}","kind":"reviewed"}} -->
+
+- [ ] <!-- {{"radioGroupId": "utg-output-choice-group-8002573574"}} --> Create a new PR
+[link](https://app.coderabbit.ai/organizations/b856f410/settings)
+
+Reviewing files that changed from the base of the PR and between f235dbcd85366e9f862331c554b30dcf48f304bb and {_REVIEWED}.
+"""  # noqa: E501
+
+
+@pytest.mark.parametrize(
+    ("str_body", "str_head", "bool_accepted"),
+    [
+        pytest.param(_NOTICE_CLEAN_SUMMARY, _REVIEWED, True, id="states-the-head"),
+        pytest.param(_NOTICE_CLEAN_SUMMARY, _HEAD, False, id="states-an-older-head"),
+        pytest.param(
+            _NOTICE_CLEAN_SUMMARY.replace(
+                f'"coveredCommitId":"{_REVIEWED}"', f'"coveredCommitId":"{_SUPERSEDED}"'
+            ),
+            _REVIEWED,
+            False,
+            id="covered-commit-disagrees",
+        ),
+        pytest.param(
+            _NOTICE_CLEAN_SUMMARY.replace(f"and {_REVIEWED}.", f"and {_SUPERSEDED}."),
+            _REVIEWED,
+            False,
+            id="range-end-disagrees",
+        ),
+        pytest.param(
+            _NOTICE_CLEAN_SUMMARY.replace("No actionable comments were", "3 comments were"),
+            _REVIEWED,
+            False,
+            id="no-completion-phrase",
+        ),
+    ],
+)
+@pytest.mark.parametrize("str_created", ["2025-12-31T00:00:00Z", "2026-01-02T00:00:00Z"])
+def test_a_notice_is_judged_by_the_commit_it_states(
+    *, str_body: str, str_head: str, bool_accepted: bool, str_created: str
+) -> None:
+    """The real CodeRabbit summary of #1439 counts for the commit it states, whatever its date.
+
+    CodeRabbit edits one comment in place, so its creation date can predate the reviewed push
+    (blueprintx#1446).
+
+    Parameters
+    ----------
+    str_body : str
+        The notice.
+    str_head : str
+        Commit oid of the PR head.
+    bool_accepted : bool
+        Whether the notice may satisfy the gate.
+    str_created : str
+        When the notice was first posted; the head was pushed at ``_HEAD_DATE``.
+    """
+    assert (
+        _load_gate().reviewer_declared_completion(
+            [_notice("coderabbitai", str_body=str_body, str_created=str_created)],
+            set_roster=_ROSTER_NORMALISED,
+            str_push_time=_HEAD_DATE,
+            str_head_oid=str_head,
+        )
+        is bool_accepted
+    )
+
+
 def test_an_all_letter_word_is_not_read_as_a_sha() -> None:
     """``acceded`` is seven hex letters and English; only a token with a digit is a sha."""
     assert (

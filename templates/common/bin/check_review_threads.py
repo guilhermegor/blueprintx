@@ -1004,6 +1004,27 @@ def review_carried_forward(
 _INT_NOTICE_DISPLAY_CHARS = 200
 
 
+def _newest_roster_body(list_notices: list[dict], *, set_roster: set[str]) -> str:
+    """Return the roster's most recent notice as posted, HTML comments included.
+
+    Parameters
+    ----------
+    list_notices : list of dict
+        The PR's issue comments, oldest first.
+    set_roster : set of str
+        Already-normalised logins that can submit a review.
+
+    Returns
+    -------
+    str
+        The raw comment body, or ``""`` when the roster has said nothing.
+    """
+    for dict_comment in reversed(list_notices):
+        if normalise_login((dict_comment.get("author") or {}).get("login") or "") in set_roster:
+            return dict_comment.get("body") or ""
+    return ""
+
+
 def newest_roster_notice(list_notices: list[dict], *, set_roster: set[str]) -> str:
     """Return the roster's most recent notice, flattened and COMPLETE.
 
@@ -1031,14 +1052,8 @@ def newest_roster_notice(list_notices: list[dict], *, set_roster: set[str]) -> s
     carried a completion phrase past the budget, so the gate would claim no review completed
     on a PR whose reviewer had written "Review finished".
     """
-    for dict_comment in reversed(list_notices):
-        if (
-            normalise_login((dict_comment.get("author") or {}).get("login") or "")
-            not in set_roster
-        ):
-            continue
-        return " ".join(_RE_MARKUP.sub(" ", dict_comment.get("body") or "").split())
-    return ""
+    str_body = _newest_roster_body(list_notices, set_roster=set_roster)
+    return " ".join(_RE_MARKUP.sub(" ", str_body).split())
 
 
 def summarise_reviewer_notice(list_notices: list[dict], *, set_roster: set[str]) -> str:
@@ -1180,6 +1195,39 @@ _RE_NOTICE_SHA = re.compile(
 )
 
 
+_RE_NOTICE_REVIEWED_SHA = re.compile(
+    r'"coveredCommitId"\s*:\s*"([^"]*)"'
+    r"|\bfiles\s+that\s+changed\s+from\s+the\s+base\s+of\s+the\s+PR\s+and\s+between"
+    r"\s+[0-9a-f]+\s+and\s+([0-9a-f]+)\b",
+    re.IGNORECASE,
+)
+
+
+def _notice_states_head(str_body: str, *, str_head_oid: str) -> bool | None:
+    """Return whether the commit the notice says it reviewed is the head.
+
+    Parameters
+    ----------
+    str_body : str
+        Raw body of the reviewer's notice, HTML comments included.
+    str_head_oid : str
+        Commit oid of the PR head.
+
+    Returns
+    -------
+    bool or None
+        ``True`` when every stated commit is the head, ``False`` when any is not, ``None`` when
+            the notice states none.
+    """
+    list_shas = [
+        m.group(1) if m.group(1) is not None else m.group(2)
+        for m in _RE_NOTICE_REVIEWED_SHA.finditer(str_body)
+    ]
+    if not list_shas:
+        return None
+    return all(str_sha.casefold() == str_head_oid.casefold() for str_sha in list_shas)
+
+
 def _notice_names_other_head(str_notice: str, *, str_head_oid: str) -> bool:
     """Return whether the notice carries a 7-40 hex sha that is not a prefix of the head.
 
@@ -1223,21 +1271,28 @@ def reviewer_declared_completion(
             a push time: a push of older commits carries an older date than the notice that
             described the previous head. Empty means unknown, and unknown fails closed.
     str_head_oid : str, optional
-        The head commit SHA. A notice that carries a 7-40 hex sha must prefix-match it, or it
-            is refused; a notice without one is judged by time alone.
+        The head commit SHA. A notice that states the commit it reviewed is judged by that
+            alone, whatever its date, because CodeRabbit edits one comment in place. Otherwise a
+            7-40 hex sha in it must prefix-match the head, and a notice without one is judged by
+            time alone.
 
     Returns
     -------
     bool
-        ``True`` when a roster-authored comment carries a completion phrase AND postdates the
-            push of the head. ⚠️ Evidence that a review HAPPENED and never that a thread was
-            answered — see the COMPLETION block above.
+        ``True`` when a roster-authored comment carries a completion phrase AND states the
+            head as reviewed or postdates its push. ⚠️ Evidence that a review HAPPENED and never
+            that a thread was answered — see the COMPLETION block above.
     """
     if not str_push_time:
         return False
     str_raw = newest_roster_notice(list_notices, set_roster=set_roster)
     if not any(str_phrase in str_raw.casefold() for str_phrase in _TUPLE_COMPLETION_PHRASES):
         return False
+    bool_states_head = _notice_states_head(
+        _newest_roster_body(list_notices, set_roster=set_roster), str_head_oid=str_head_oid
+    )
+    if bool_states_head is not None:
+        return bool_states_head
     if _notice_names_other_head(str_raw, str_head_oid=str_head_oid):
         return False
     str_when = newest_roster_notice_date(list_notices, set_roster=set_roster)
@@ -1529,7 +1584,12 @@ def _push_note(
             f"\nThe push time of {str_head_oid[:7]} could not be read, "
             "so the notice is not trusted."
         )
-    if _notice_names_other_head(str_newest, str_head_oid=str_head_oid):
+    bool_states_head = _notice_states_head(
+        _newest_roster_body(list_notices, set_roster=set_roster), str_head_oid=str_head_oid
+    )
+    if bool_states_head is False or _notice_names_other_head(
+        str_newest, str_head_oid=str_head_oid
+    ):
         return f"\nThe notice names a commit other than {str_head_oid[:7]}."
     return f"\nThe notice predates the push of {str_head_oid[:7]}."
 
