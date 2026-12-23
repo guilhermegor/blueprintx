@@ -161,6 +161,10 @@ class ContractError(Exception, metaclass=TypeChecker):
         super().__init__("; ".join(list_problems))
 
 
+class _HeaderRowError(ValueError, metaclass=TypeChecker):
+    """Raised when ``int_header_row`` cannot point at a header in the file."""
+
+
 @dataclass(frozen=True)
 class ProblemReport(metaclass=TypeChecker):
     """Severity-split findings from a ``find_*_problems`` validator (blueprintx#162).
@@ -239,7 +243,8 @@ def read_table(  # noqa: PLR0913 — the public reader API; each argument is a r
         CSV it is the number of **physical lines** skipped as preamble: blank lines count, and
         quotes there are plain text, so a quoted newline counts as a line break. Blank lines
         right after the skipped ones are passed over. ``bin/pin_contract_oracle.py
-        --header-row`` applies the same rule.
+        --header-row`` applies the same rule. With ``list_columns`` there is no header line, so
+        it is the number of preamble lines before the first data row.
     int_csv_quoting : int, optional
         CSV only: the :mod:`csv` quoting constant passed to the reader (default
         ``csv.QUOTE_MINIMAL``, pandas' own default). Pass ``csv.QUOTE_NONE`` for external
@@ -360,17 +365,69 @@ def find_file_problems(
     -------
     ProblemReport
         ``list_fatal`` and ``list_warnings``, both empty when the file is sound. A missing
-        file is a **finding, not an exception** — see the note below.
+        file is a **finding, not an exception** — see the note below. So are colliding column
+        names, an ``int_header_row`` that is negative or past the end of the file, and a CSV
+        that does not parse from that row.
     """
     if not path_file.exists():
         return ProblemReport(list_fatal=[f"File not found: {path_file}"], list_warnings=[])
-    df_raw = _read_raw(
-        path_file,
+    return _find_read_problems(
+        cls_contract,
+        path_file=path_file,
         str_sheet=str_sheet,
-        str_dtype="str",
         str_csv_sep=str_csv_sep,
         int_header_row=int_header_row,
     )
+
+
+@type_checker
+def _find_read_problems(
+    cls_contract: FileContract,
+    *,
+    path_file: Path,
+    str_sheet: str,
+    str_csv_sep: str,
+    int_header_row: int,
+) -> ProblemReport:
+    """Read an existing file and report its contract problems, or why it could not be read.
+
+    Parameters
+    ----------
+    cls_contract : FileContract
+        The contract to validate against.
+    path_file : pathlib.Path
+        The file to read.
+    str_sheet : str
+        Worksheet name (Excel only).
+    str_csv_sep : str
+        CSV delimiter.
+    int_header_row : int
+        Excel/CSV header-row index.
+
+    Returns
+    -------
+    ProblemReport
+        The contract findings, or one fatal entry for a header-row, parse or column-collision
+        failure. Any other exception propagates.
+    """
+    try:
+        df_raw = _read_raw(
+            path_file,
+            str_sheet=str_sheet,
+            str_dtype="str",
+            str_csv_sep=str_csv_sep,
+            int_header_row=int_header_row,
+        )
+    except (
+        ContractError,
+        _HeaderRowError,
+        pd.errors.EmptyDataError,
+        pd.errors.ParserError,
+    ) as cls_error:
+        str_problem = (
+            f"Cannot read '{cls_contract.str_name}' (int_header_row={int_header_row}): {cls_error}"
+        )
+        return ProblemReport(list_fatal=[str_problem], list_warnings=[])
     return find_contract_problems(df_raw, cls_contract=cls_contract)
 
 
@@ -811,7 +868,7 @@ def _read_csv_raw(  # complexity-ok: one guard, one skip loop, one headerless sw
         When ``int_header_row`` is negative.
     """
     if int_header_row < 0:
-        raise ValueError(f"int_header_row must be >= 0, got {int_header_row}")
+        raise _HeaderRowError(f"int_header_row must be >= 0, got {int_header_row}")
     dict_header = {"header": None, "names": list(list_columns)} if list_columns is not None else {}
     with path_file.open(encoding=str_encoding, newline="") as fh:
         for _ in range(int_header_row):
@@ -902,9 +959,39 @@ def _read_excel_raw(
     -------
     pd.DataFrame
         The raw frame.
+
+    Raises
+    ------
+    ValueError
+        When the worksheet is absent, or ``int_header_row`` is negative or past its last row.
     """
     sheet_excel: str | int = 0 if str_sheet == "" else str_sheet
-    return pd.read_excel(path_file, sheet_name=sheet_excel, dtype=str_dtype, header=int_header_row)  # noqa: TID251 -- the one authorized read seam
+    try:
+        return pd.read_excel(  # noqa: TID251 -- the one authorized read seam
+            path_file, sheet_name=sheet_excel, dtype=str_dtype, header=int_header_row
+        )
+    except ValueError as cls_error:
+        raise _as_header_row_error(cls_error) from cls_error
+
+
+@type_checker
+def _as_header_row_error(cls_error: ValueError) -> ValueError:
+    """Retype pandas' header-row complaint so the non-raising validator can tell it apart.
+
+    Parameters
+    ----------
+    cls_error : ValueError
+        What :func:`pandas.read_excel` raised.
+
+    Returns
+    -------
+    ValueError
+        A header-row error for a rejected index, otherwise ``cls_error`` itself.
+    """
+    bool_header = str(cls_error).startswith(
+        ("Passed header", "Passing negative integer to header")
+    )
+    return _HeaderRowError(str(cls_error)) if bool_header else cls_error
 
 
 class _RawReader(Protocol):

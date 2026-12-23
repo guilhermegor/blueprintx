@@ -711,3 +711,152 @@ def test_oracle_rejects_a_negative_header_row(tmp_path: Path) -> None:
         _MOD_ORACLE.read_header(
             _write_csv(tmp_path), str_sep=";", str_encoding="utf-8", int_header_row=-1
         )
+
+
+def _report_for(path_file: Path, *, int_header_row: int, str_sheet: str = "") -> ProblemReport:
+    """Validate a file against a contract requiring ``code``.
+
+    Parameters
+    ----------
+    path_file : pathlib.Path
+        The file to validate.
+    int_header_row : int
+        Preamble lines to skip.
+    str_sheet : str, optional
+        Worksheet name (Excel only).
+
+    Returns
+    -------
+    ProblemReport
+        The findings.
+    """
+    return find_file_problems(
+        FileContract("x", "x", ("code",), ()),
+        path_file=path_file,
+        str_sheet=str_sheet,
+        int_header_row=int_header_row,
+    )
+
+
+@pytest.mark.parametrize("int_header_row", [-1, 99])
+def test_find_file_problems_reports_an_impossible_csv_header_row(
+    tmp_path: Path, *, int_header_row: int
+) -> None:
+    """A negative or past-the-end index is a fatal finding, not an exception.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Temporary directory.
+    int_header_row : int
+        The impossible index.
+    """
+    cls_report = _report_for(_write_csv(tmp_path), int_header_row=int_header_row)
+    assert f"int_header_row={int_header_row}" in cls_report.list_fatal[0]
+
+
+def test_find_file_problems_reports_a_header_row_inside_the_preamble(tmp_path: Path) -> None:
+    """A preamble that grew leaves free text as header, which pandas then cannot parse."""
+    path_csv = tmp_path / "grown.csv"
+    path_csv.write_text("Notice\nTitle\nGenerated\ncode;amount\nABC;10\n", encoding="utf-8")
+    cls_report = _report_for(path_csv, int_header_row=1)
+    assert "int_header_row=1" in cls_report.list_fatal[0]
+
+
+def test_find_file_problems_reports_colliding_column_names(tmp_path: Path) -> None:
+    """Names that collide once trimmed are a fatal finding, not an exception."""
+    path_csv = tmp_path / "collide.csv"
+    path_csv.write_text("code;code \nA;B\n", encoding="utf-8")
+    cls_report = _report_for(path_csv, int_header_row=0)
+    assert "collide after trimming" in cls_report.list_fatal[0]
+
+
+def _write_xlsx(path_dir: Path) -> Path:
+    """Write a two-row workbook and return its path.
+
+    Parameters
+    ----------
+    path_dir : pathlib.Path
+        Directory in which to create the file.
+
+    Returns
+    -------
+    pathlib.Path
+        Path to the created workbook.
+    """
+    openpyxl = pytest.importorskip("openpyxl")
+    cls_book = openpyxl.Workbook()
+    cls_book.active.append(["code", "amount"])
+    cls_book.active.append(["ABC", 10])
+    path_xlsx = path_dir / "data.xlsx"
+    cls_book.save(path_xlsx)
+    return path_xlsx
+
+
+@pytest.mark.parametrize("int_header_row", [-1, 9])
+def test_find_file_problems_reports_an_impossible_excel_header_row(
+    tmp_path: Path, *, int_header_row: int
+) -> None:
+    """Excel rejects the index with a plain ``ValueError``; it is reported all the same.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Temporary directory.
+    int_header_row : int
+        The impossible index.
+    """
+    cls_report = _report_for(_write_xlsx(tmp_path), int_header_row=int_header_row)
+    assert f"int_header_row={int_header_row}" in cls_report.list_fatal[0]
+
+
+def test_find_file_problems_still_raises_for_a_missing_worksheet(tmp_path: Path) -> None:
+    """Only header-row failures are converted; other ``ValueError`` causes propagate."""
+    with pytest.raises(ValueError, match="not found"):
+        _report_for(_write_xlsx(tmp_path), int_header_row=0, str_sheet="absent")
+
+
+def test_read_table_counts_preamble_lines_with_list_columns(tmp_path: Path) -> None:
+    """With ``list_columns`` the first line after the preamble is data."""
+    path_csv = tmp_path / "headerless.csv"
+    path_csv.write_text("Notice\n\nABC;10\n", encoding="utf-8")
+    df_read = read_table(
+        path_csv,
+        str_sheet="",
+        dict_dtypes={},
+        cls_contract=FileContract("x", "x", (), ()),
+        list_columns=["code", "amount"],
+        int_header_row=1,
+    )
+    assert df_read.to_dict("records") == [{"code": "ABC", "amount": "10"}]
+
+
+@pytest.mark.parametrize(
+    ("str_sep", "str_line"),
+    [(";", "\t\t"), (";", "\xa0"), (";", "\x0c"), ("\t", "\t"), ("\t", "  ")],
+)
+def test_reader_and_oracle_agree_on_what_a_blank_line_is(
+    tmp_path: Path, *, str_sep: str, str_line: str
+) -> None:
+    """Whether a whitespace-only line is passed over or is the header matches in both tools.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Temporary directory.
+    str_sep : str
+        CSV delimiter.
+    str_line : str
+        The line sitting above ``code<sep>amount``.
+    """
+    path_csv = tmp_path / "blank.csv"
+    path_csv.write_text(f"{str_line}\ncode{str_sep}amount\n", encoding="utf-8")
+    tuple_oracle = _MOD_ORACLE.read_header(path_csv, str_sep=str_sep, str_encoding="utf-8")
+    df_read = read_table(
+        path_csv,
+        str_sheet="",
+        dict_dtypes={},
+        cls_contract=FileContract("x", "x", (), ()),
+        str_csv_sep=str_sep,
+    )
+    assert (tuple_oracle == ("code", "amount")) == (list(df_read.columns) == ["code", "amount"])

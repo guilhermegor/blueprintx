@@ -19,7 +19,8 @@ Usage
         [--header-row N] [--write tests/fixtures/<source_key>__header.csv]
 
 ``--header-row`` skips a free-text preamble by the same rule as ``int_header_row`` in
-``utils.tabular_reader.read_table``: N physical lines, blank ones included.
+``utils.tabular_reader.read_table``: N physical lines, blank ones included. A line after them is
+blank when it holds only spaces and tabs other than the delimiter, as for pandas.
 """
 
 import argparse
@@ -59,7 +60,7 @@ def read_header(
         for _ in range(int_header_row):
             fh.readline()
         for str_line in fh:
-            if str_line.strip():
+            if str_line.strip(" \t\r\n".replace(str_sep, "")):
                 return tuple(cell.strip() for cell in str_line.rstrip("\n").split(str_sep))
     raise ValueError(f"no non-empty header line in {path_file}")
 
