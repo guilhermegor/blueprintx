@@ -44,7 +44,9 @@ GitHub blocks `pull_request_target` on public repositories by default: the run e
 those of this list that the project ships with that trigger: `branch-has-issue`,
 `pr-body-template`, `pr-title-conventional`, `dependabot-auto-merge`, `coderabbit-trigger` and
 `review-threads`. The scaffolder runs this right after `gh repo create`; the Python service tiers,
-which add `.github/` after the first push, run it then. Private repos are skipped.
+which add `.github/` after the first push, run it then. It also runs when you connect a public
+repository that already exists, once the first push is accepted: the policy lifts GitHub's default
+block there too, for the same files only. Private repos are skipped.
 
 A listed workflow must never check out or run PR code: it runs with a write token and secrets.
 A new `pull_request_target` workflow stays blocked until it is added to `POLICY_WORKFLOWS`.
@@ -65,7 +67,7 @@ repository root, when `GITHUB_REPOSITORY` names another repository than the chec
 the policy would block that trigger. `poe enable_repo_rules` includes the same step, but there a
 failure only warns. Run it on an up-to-date default branch: it reads the local workflow files.
 
-An existing policy of the same name is never changed. The script names how it differs
+An existing policy of the same name is never changed. A wildcard include counts as a difference on purpose. The script names how it differs
 (enforcement, files, exclusions, events) and exits non-zero when the difference blocks a listed
 workflow; delete the policy (Settings, then Actions, then Policies) and rerun.
 
