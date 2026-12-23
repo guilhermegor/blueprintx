@@ -644,7 +644,7 @@ def _is_provable_without_patch(dict_file: dict) -> bool:
     reports ``changes == 0`` for a binary too, so only the blob proves its content. A
     ``renamed`` entry needs any non-empty ``sha``, which pins the content at the reviewed head;
     the file modes on both sides are hashed separately by :func:`fetch_patch_fingerprint`,
-    so a rename plus an exec-bit flip changes the digest. Any other patchless entry raises.
+    so a rename plus an exec-bit flip changes the digest. The caller raises on any other one.
 
     Parameters
     ----------
@@ -1669,7 +1669,7 @@ def check_missing_review(  # noqa: PLR0913
     list_notices : list of dict, optional
         The PR's issue comments, oldest first. Consulted only when nothing reviewed HEAD.
     tuple_markers : tuple of str, optional
-        Roster ``comment-marker`` strings; see :func:`ladder_marker_declared`.
+        Casefolded roster ``comment-marker`` strings; see :func:`ladder_marker_declared`.
     set_posters : frozenset of str, optional
         Roster ``posters:`` logins allowed to post a marker; see :func:`load_marker_posters`.
     str_push_time : str, optional
@@ -1759,7 +1759,7 @@ def find_missing_review_problem(  # noqa: PLR0913
     str_head_date : str, optional
         ``committedDate`` of the head commit, ISO-8601.
     tuple_markers : tuple[str, ...], optional
-        Roster ``comment-marker`` strings.
+        Casefolded roster ``comment-marker`` strings.
     fn_fingerprint : Callable[[str], str] | None, optional
         Maps a commit oid to its patch fingerprint.
     set_posters : frozenset[str], optional
@@ -2050,7 +2050,7 @@ def _is_marker_comment(dict_notice: dict, *, tuple_markers: tuple[str, ...]) -> 
     dict_notice : dict
         A comment or review node with a ``body``.
     tuple_markers : tuple[str, ...]
-        Roster ``comment-marker`` strings.
+        Casefolded roster ``comment-marker`` strings.
 
     Returns
     -------
@@ -2273,7 +2273,8 @@ def _is_human_answer(dict_notice: dict, *, set_roster: set[str], int_min_chars: 
     Returns
     -------
     bool
-        ``True`` when long enough or shaped like an answer.
+        ``True`` when a known human outside the roster wrote it and it is long enough or
+        shaped like an answer.
     """
     str_body = (dict_notice.get("body") or "").strip()
     return _is_human_outside_roster(dict_notice, set_roster=set_roster) and (
@@ -2330,7 +2331,7 @@ def _marker_notices_as_reviews(
     list_notices : list[dict]
         The PR's issue comments (GraphQL nodes), oldest first.
     tuple_markers : tuple[str, ...]
-        Roster ``comment-marker`` strings.
+        Casefolded roster ``comment-marker`` strings.
     set_roster : set[str]
         Normalised-or-raw logins that count as reviewers.
 
@@ -2364,7 +2365,7 @@ def _count_authority(dict_review: dict, *, tuple_markers: tuple[str, ...]) -> st
     dict_review : dict
         Review node, or a comment in review shape.
     tuple_markers : tuple[str, ...]
-        Roster ``comment-marker`` strings.
+        Casefolded roster ``comment-marker`` strings.
 
     Returns
     -------
@@ -2576,8 +2577,9 @@ def find_review_body_problems(
     int_min_chars : int, optional
         Minimum length for a reply to count, the same bar a thread reply meets.
     tuple_markers : tuple of str, optional
-        Roster ``comment-marker`` strings. A trusted comment opening with one is read as a
-            review (its findings need an answer) and never counts as an answer itself.
+        Casefolded roster ``comment-marker`` strings. A trusted comment opening with
+            one is read as a review (its findings need an answer) and never counts as an
+            answer itself.
 
     Returns
     -------
@@ -2779,6 +2781,11 @@ def _declares_opt_out(str_text: str) -> bool:
     -------
     bool
         ``True`` only for a mapping with ``adopted`` set to ``false``.
+
+    Raises
+    ------
+    yaml.YAMLError
+        When the text is not valid YAML.
     """
     dict_yaml = yaml.safe_load(str_text) or {}
     return isinstance(dict_yaml, dict) and dict_yaml.get("adopted") is False
