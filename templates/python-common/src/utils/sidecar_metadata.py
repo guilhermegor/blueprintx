@@ -22,7 +22,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from utils.http_downloader import DownloadFn, download_file
+from utils.http_downloader import (
+    DownloadFn,
+    download_file,
+)
 
 
 if TYPE_CHECKING:

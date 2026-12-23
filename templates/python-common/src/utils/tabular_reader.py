@@ -43,7 +43,10 @@ from typing import TYPE_CHECKING, ClassVar, Protocol
 
 import pandas as pd
 
-from utils.br_identifiers import is_valid_cnpj, unmask_cnpj
+from utils.br_identifiers import (
+    is_valid_cnpj,
+    unmask_cnpj,
+)
 from utils.dbapi import DbConnection
 from utils.dtypes import apply_dtypes
 from utils.text import safe_str
@@ -72,9 +75,15 @@ if TYPE_CHECKING:
         """Type-only stub — see src/utils/CLAUDE.md."""
 else:
     try:
-        from utils.typing import TypeChecker, type_checker
+        from utils.typing import (
+            TypeChecker,
+            type_checker,
+        )
     except ModuleNotFoundError:
-        from chassis.typing import TypeChecker, type_checker
+        from chassis.typing import (
+            TypeChecker,
+            type_checker,
+        )
 
 
 @dataclass(frozen=True)

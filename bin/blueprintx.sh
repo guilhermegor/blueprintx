@@ -299,6 +299,11 @@ prompt_project_name() {
     echo "$PROJECT_NAME"
 }
 
+require_name_fits_skeleton() {
+    [ "$SKELETON_CHOICE" != "lib-minimal" ] || [ "${#PROJECT_NAME}" -le 40 ] \
+        || exit_error "Project name '$PROJECT_NAME' is ${#PROJECT_NAME} characters; lib-minimal supports at most 40 (a longer package name fails the generated project's ruff line length)."
+}
+
 prompt_project_description() {
     printf "${CYAN}Project description${NC} (optional, press Enter to skip): " >&2
     read -r PROJECT_DESCRIPTION
@@ -598,6 +603,7 @@ validate_spec_answers() {
     skeleton_language=$(grep '^language=' "$TEMPLATES_ROOT/$SKELETON_CHOICE/skeleton.meta" | cut -d= -f2-)
     [ "$LANG_CHOICE" = "$skeleton_language" ] \
         || exit_error "--spec: skeleton '$SKELETON_CHOICE' is a '$skeleton_language' skeleton, not '$LANG_CHOICE'."
+    require_name_fits_skeleton
     [ -f "$TEMPLATES_ROOT/licenses/$LICENSE_CHOICE" ] \
         || exit_error "--spec: unknown license '$LICENSE_CHOICE' (no templates/licenses/$LICENSE_CHOICE)."
     if [ -z "$DOCS_LOCALE" ]; then
@@ -755,6 +761,7 @@ run_create_flow() {
 
     LANG_CHOICE=$(prompt_language)
     SKELETON_CHOICE=$(prompt_skeleton "$LANG_CHOICE")
+    require_name_fits_skeleton
     LICENSE_CHOICE=$(prompt_license)
     DOCS_LOCALE=$(prompt_docs_locale)
 
