@@ -56,6 +56,9 @@ check_tree_is_ruff_clean() {
 
 test_zero_dependency_is_ruff_clean() {
     check "zero-dependency $1: scaffold succeeds" scaffold_lib "$1" y
+    check "zero-dependency $1: the stdlib-only variant was built" grep -qF \
+        "from $1._internal.utils.typing.type_checker_meta import (" \
+        "$WORK_DIR/y/$1/src/$1/_internal/utils/typing/__init__.py"
     check_tree_is_ruff_clean "zero-dependency $1" "$WORK_DIR/y/$1"
 }
 
@@ -82,6 +85,7 @@ refused() {
 
 test_name_length_limit() {
     local str_max="$1" str_over="${1}x"
+    check "direct scaffold refuses 41 characters" refused scaffold_lib "$str_over"
     check "--spec accepts 40 characters" spec_dry_run "$str_max" lib-minimal
     check "--spec refuses 41 characters" refused spec_dry_run "$str_over" lib-minimal
     check "--spec leaves other skeletons alone" spec_dry_run "$str_over" ddd-service-native-db

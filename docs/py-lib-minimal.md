@@ -5,7 +5,8 @@ A lean Python library skeleton with packaging, testing, CI, and editor settings 
 Shared tooling (Ruff, pre-commit, pytest.ini, GitHub Actions CI, Makefile, `bin/` helpers, VS Code config) comes from `templates/python-common` and is copied verbatim at scaffold time.
 
 The project name is at most 40 characters: a longer package name pushes the generated imports past
-ruff's line length, so the scaffolder refuses it at the prompt and in `--spec`.
+ruff's line length, so the scaffolder refuses it: interactively after the skeleton choice (the name is asked first),
+in `--spec`, and when the scaffold script is run directly.
 
 ---
 

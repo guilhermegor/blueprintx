@@ -336,6 +336,12 @@ is_valid_project_name() {
     [[ "$str_name" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]]
 }
 
+require_name_fits_skeleton() {
+    local str_skeleton="$1" str_name="$2"
+    [ "$str_skeleton" != "lib-minimal" ] || [ "${#str_name}" -le 40 ] \
+        || exit_error "Project name '$str_name' is ${#str_name} characters; lib-minimal supports at most 40 (a longer package name fails the generated project's ruff line length)."
+}
+
 copy_repo_rules_provisioner() {
     local project_path="$1"
     local required_checks_src="$2"
