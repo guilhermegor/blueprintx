@@ -41,7 +41,28 @@ class EmailHandler(Protocol, metaclass=ProtocolTypeCheckerMeta):
         list_attachments: list[str],
         bool_auto_send: bool = True,
     ) -> bool:
-        """Send one e-mail; return whether it was dispatched."""
+        """Send one e-mail; return whether it was dispatched.
+
+        Parameters
+        ----------
+        str_subject : str
+            Subject line.
+        list_to : list[str]
+            Recipient addresses.
+        list_cc : list[str]
+            Copied addresses.
+        str_body : str
+            Message body.
+        list_attachments : list[str]
+            Paths of the files to attach.
+        bool_auto_send : bool, optional
+            Send at once rather than leave it for review.
+
+        Returns
+        -------
+        bool
+            Whether the message was dispatched.
+        """
         ...
 
 
@@ -55,7 +76,15 @@ class WebhookNotifier(Protocol, metaclass=ProtocolTypeCheckerMeta):
     """
 
     def send(self, *, str_message: str, str_title: str = "ROUTINE_CONCLUSION") -> None:
-        """Send one notification."""
+        """Send one notification.
+
+        Parameters
+        ----------
+        str_message : str
+            Notification body.
+        str_title : str, optional
+            Notification title.
+        """
         ...
 
 
@@ -69,7 +98,13 @@ class Pipeline(Protocol, metaclass=ProtocolTypeCheckerMeta):
     """
 
     def run(self) -> dict[str, object]:
-        """Execute the pipeline and return its run summary."""
+        """Execute the pipeline and return its run summary.
+
+        Returns
+        -------
+        dict[str, object]
+            The run summary.
+        """
         ...
 
 

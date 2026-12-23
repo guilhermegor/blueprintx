@@ -65,6 +65,29 @@ class ReconcilePipeline(metaclass=TypeChecker):
         cls_webhook: WebhookNotifier | None = None,
         str_webhook_message: str = "",
     ) -> None:
+        """Store the collaborators and settings.
+
+        Parameters
+        ----------
+        cls_logger : logging.Logger | None
+            The run logger (``None`` prints).
+        fn_build_connection : Callable[[], DbConnection]
+            Zero-arg callable opening a DB-API connection. Unused by this illustrative read; a
+            production reconcile uses it to read the persisted values store (see the module note).
+        fn_output_path : Callable[[str], pathlib.Path]
+            Resolver from an ``outputs.yaml`` key to an output path.
+        path_json : pathlib.Path
+            Path of the prior run's JSON summary, read here as the reconciliation baseline.
+        dict_context : dict
+            Run-context values logged so every log file is self-describing.
+        cls_email_handler : EmailHandler | None
+            Optional e-mail handler (the ``EmailHandler`` port), injected by ``main.py``.
+        cls_webhook : WebhookNotifier | None
+            Optional webhook notifier (the ``WebhookNotifier`` port); when wired, the final phase
+            sends ``str_webhook_message``.
+        str_webhook_message : str
+            The run-summary message sent through ``cls_webhook``; ignored when it is ``None``.
+        """
         self.cls_logger = cls_logger
         self.fn_build_connection = fn_build_connection
         self.fn_output_path = fn_output_path
