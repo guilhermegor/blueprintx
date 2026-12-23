@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 STR_VERSION="0.12.0"
 STR_SHA256="28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754"
 

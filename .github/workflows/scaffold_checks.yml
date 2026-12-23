@@ -25,7 +25,7 @@ jobs:
           persist-credentials: false
 
       - name: Install ShellCheck (pinned + checksum-verified)
-        run: bash bin/ci/install_shellcheck.sh
+        run: bash bin/install_shellcheck.sh
 
       - name: Install shfmt
         run: command -v shfmt >/dev/null || { sudo apt-get update && sudo apt-get install -y --no-install-recommends shfmt; }
@@ -305,7 +305,7 @@ jobs:
           sudo tar -xzf /tmp/actionlint.tar.gz -C /usr/local/bin actionlint
 
       - name: Install ShellCheck (pinned + checksum-verified)
-        run: bash bin/ci/install_shellcheck.sh
+        run: bash bin/install_shellcheck.sh
 
       - name: Lint workflows
         env:

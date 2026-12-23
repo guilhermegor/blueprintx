@@ -2044,6 +2044,10 @@ grouped by what they guard.
   second targeted pass includes SC2030 and SC2031 (a variable set in a `( ... )` subshell is
   lost to the parent), rated `info` and so filtered out; that is how the `push_done` bug
   survived. The rest of the `info` tier (SC2059, SC2016, SC1091, about 78 findings) is noise.
+  **ShellCheck is pinned** for this and `check_actions.sh`, so it changes through a commit here and
+  not with the runner image: CI installs it with `bin/install_shellcheck.sh` (version and
+  SHA-256), and the two root pre-commit hooks take the same version from `shellcheck-py`. The
+  install script fails if the two versions differ.
 - **`check_specs_structure.sh` (#447, #583, #696).** One implementation for this repository
   and every generated project (the file is copied to the project's `bin/`); the root is two
   levels up from `bin/ci/` here and one up from `bin/` in a project, and survives
