@@ -394,6 +394,13 @@ repos:
         pass_filenames: false
         files: ^(bin/lib/(scaffold_git_remote|common)\.sh|tests/test_scaffold_git_remote\.sh)$
 
+      - id: scaffold-push-failure-tests
+        name: scaffold failed-first-push should-fail tests (blueprintx#1415)
+        entry: bash tests/test_scaffold_push_failure.sh
+        language: system
+        pass_filenames: false
+        files: ^(bin/lib/(scaffold_git_remote|common)\.sh|bin/blueprintx\.sh|bin/scaffold/(python_lib_minimal|etcher_chromeos)\.sh|tests/test_scaffold_push_failure\.sh)$
+
       - id: enable-repo-rules-tests
         name: enable_repo_rules missing-ruleset and stranded-PR tests (blueprintx#944)
         entry: bash tests/test_enable_repo_rules.sh
