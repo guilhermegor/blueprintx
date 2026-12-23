@@ -173,20 +173,34 @@ for str_scaffold in python_api_service.sh python_ddd_service.sh; do
 	fi
 done
 
-for str_scaffold in python_api_service.sh python_ddd_service.sh; do
+for str_scaffold in python_api_service.sh python_ddd_service.sh python_ddd_service_orm.sh \
+	python_mvc_service.sh python_mvc_service_orm.sh; do
 	str_mut="$WORK_DIR/mut_tier_tests_main"
 	rm -rf "$str_mut"
 	mkdir -p "$str_mut"
 	cp "$REPO_ROOT"/bin/scaffold/python_*.sh "$str_mut/"
-	sed -i '/^main()/,/^}/{/scaffold_copy_tier_tests/d;}' "$str_mut/$str_scaffold"
+	sed -i -E '/^main\(\)/,/^}/{/^[[:space:]]*(scaffold_copy_tier_tests|copy_tests) /d;}' "$str_mut/$str_scaffold"
 	int_rc=0
 	str_gate="$(python3 "$REPO_ROOT/bin/ci/check_test_copy_lists.py" "$str_mut" 2>&1)" || int_rc=$?
-	if ((int_rc != 0)) && grep -q "$str_scaffold: never copies templates/.*/tests/ — test_db_schema_atomic_update.py" <<<"$str_gate"; then
-		pass "tier-tests: dropping from main() only, the tier test copy from $str_scaffold is caught"
+	if ((int_rc != 0)) && grep -q "$str_scaffold: never copies templates/.*/tests/" <<<"$str_gate"; then
+		pass "tier-tests: dropping the copy from main() only in $str_scaffold is caught"
 	else
-		fail "tier-tests" "dropping the tier test copy from $str_scaffold was not caught"
+		fail "tier-tests" "dropping the copy from main() only in $str_scaffold was not caught"
 	fi
 done
+
+str_mut="$WORK_DIR/mut_helper"
+mkdir -p "$str_mut"
+cp -r "$REPO_ROOT/bin" "$str_mut/"
+ln -s "$REPO_ROOT/templates" "$str_mut/templates"
+sed -i '/cp -r "$str_tests_dir/d' "$str_mut/bin/lib/scaffold_python_templates.sh"
+int_rc=0
+str_gate="$(python3 "$str_mut/bin/ci/check_test_copy_lists.py" 2>&1)" || int_rc=$?
+if ((int_rc != 0)) && grep -q "python_api_service.sh: never copies templates/.*/tests/" <<<"$str_gate"; then
+	pass "tier-tests: dropping the cp inside scaffold_copy_tier_tests is caught"
+else
+	fail "tier-tests" "dropping the cp inside scaffold_copy_tier_tests was not caught"
+fi
 
 ((int_failures == 0)) || { echo "$int_failures failure(s)"; exit 1; }
 echo "all list-copies checks passed"
