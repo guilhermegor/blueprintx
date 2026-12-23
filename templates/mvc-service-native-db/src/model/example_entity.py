@@ -43,6 +43,20 @@ class ExampleEntity(metaclass=TypeChecker):
     """
 
     def __init__(self, cls_connection: DbConnection, *, str_table: str = "example") -> None:
+        """Validate the table name and keep the connection.
+
+        Parameters
+        ----------
+        cls_connection : DbConnection
+            An open DB-API 2.0 connection.
+        str_table : str
+            Table name to operate on.
+
+        Raises
+        ------
+        ValueError
+            When ``str_table`` is not ``[A-Za-z_][A-Za-z0-9_]*``.
+        """
         if not RE_SQL_IDENTIFIER.fullmatch(str_table):
             raise ValueError(f"str_table must match [A-Za-z_][A-Za-z0-9_]* (got {str_table!r})")
         self.cls_connection = cls_connection

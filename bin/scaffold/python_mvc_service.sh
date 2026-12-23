@@ -301,12 +301,12 @@ prompt_email() {
 prompt_pipeline_intent() {
     if [[ "${MULTI_PIPELINE_OPTIN:-}" == "true" ]]; then
         INCLUDE_MULTI_PIPELINE=true
-        print_status "config" "Pipeline mode: multi-intent (PIPELINE_INTENT dispatch) [env override]"
+        print_status "config" "Pipeline mode: multi-intent (poe run <intent> dispatch) [env override]"
         return
     fi
     prompt_yes_no INCLUDE_MULTI_PIPELINE "$(prompt_main "Does this process have multiple run intents (e.g. send/reconcile/notify)? [y/N]: ")"
     if [ "$INCLUDE_MULTI_PIPELINE" = "true" ]; then
-        print_status "config" "Pipeline mode: multi-intent (PIPELINE_INTENT dispatch)"
+        print_status "config" "Pipeline mode: multi-intent (poe run <intent> dispatch)"
     fi
 }
 
@@ -363,12 +363,7 @@ conditional_apply_multi_pipeline() {
     rm -f "$project_path/tests/unit/test_pipeline_phases.py"
     rm -f "$controller_dir/_pipeline.py"
     sed_inplace 's|<!-- pipeline-mode: single -->|<!-- pipeline-mode: multi -->|' "$controller_dir/AGENTS.md"
-    local intent_env
-    intent_env=$'\nPIPELINE_INTENT=send\n'
-    printf '%s' "$intent_env" >> "$project_path/.env"
-    printf '%s' "$intent_env" >> "$project_path/.env.example"
-    cat "$COMMON_TEMPLATE_ROOT/optional/pipeline-intent.config.md" >> "$project_path/docs/configuration.md"
-    print_status "success" "Multi-intent pipeline dispatch wired (send/reconcile; PIPELINE_INTENT)"
+    print_status "success" "Multi-intent pipeline dispatch wired (send/reconcile; poe run <intent>)"
 }
 
 conditional_prune_optin_deps() {
