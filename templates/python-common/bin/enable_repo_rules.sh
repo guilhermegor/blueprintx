@@ -282,7 +282,7 @@ POLICY_EVENTS=(pull_request_target pull_request_review pull_request_review_comme
 workflow_events() {
 	awk -v q="'" '{ sub(/\r$/, ""); sub(/[[:space:]]#.*/, "") }
 		$0 ~ "^[\"" q "]?on[\"" q "]?:" { f = 1; n = 0; if ($0 !~ /^on:[[:space:]]*$/) print "unreadable-on-line"; next }
-		f && /^[^ #]/ && !/^- / { f = 0 }
+		f && /^[^ ]/ && substr($0, 1, 1) != "#" && !/^- / { f = 0 }
 		!f || NF == 0 || substr($1, 1, 1) == "#" { next }
 		{ match($0, /^ */) }
 		!n { n = RLENGTH }
@@ -328,9 +328,24 @@ policy_field() {
 	sed -n "s/^$1 //p" <<<"$2"
 }
 
+declared_events() {
+	local str_file
+	while read -r str_file; do
+		workflow_events "$SCRIPT_DIR/../$str_file"
+	done <<<"$1" | sort -u
+}
+
+exclusion_hits() {
+	local str_file
+	while read -r str_file; do
+		[[ "$str_file" != $1 ]] || return 0
+	done <<<"$2"
+	return 1
+}
+
 compare_actions_policy() {
 	local str_repo="$1" str_id="$2" str_wanted="$3" str_retry="$4"
-	local str_live str_include str_events str_value str_diff="" int_rc=0
+	local str_live str_include str_events str_value str_pattern str_other="" str_diff="" int_rc=0
 	if ! str_live="$(gh api "repos/$str_repo/actions/policies/$str_id" --jq \
 		'"enforcement \(.enforcement)",
 		(.conditions.workflow_path.include[]? | "include \(.)"),
@@ -346,9 +361,18 @@ compare_actions_policy() {
 	[ "$str_value" = "active" ] || { str_diff+=" enforcement is '$str_value';" && int_rc=1; }
 	str_value="$(lines_missing_from "$str_wanted" "$str_include")"
 	[ -z "$str_value" ] || { str_diff+=" missing files: $str_value;" && int_rc=1; }
-	str_value="$(policy_field exclude "$str_live" | paste -sd' ' -)"
-	[ -z "$str_value" ] || { str_diff+=" excluded files: $str_value;" && int_rc=1; }
-	str_value="$(lines_missing_from "$(printf '%s\n' "${POLICY_EVENTS[@]}")" "$str_events")"
+	str_value=""
+	while read -r str_pattern; do
+		[ -n "$str_pattern" ] || continue
+		if exclusion_hits "$str_pattern" "$str_wanted"; then
+			str_value+=" $str_pattern"
+		else
+			str_other+=" $str_pattern"
+		fi
+	done <<<"$(policy_field exclude "$str_live")"
+	[ -z "$str_value" ] || { str_diff+=" excluded files:$str_value;" && int_rc=1; }
+	[ -z "$str_other" ] || str_diff+=" unrelated exclusions:$str_other;"
+	str_value="$(lines_missing_from "$(declared_events "$str_wanted")" "$str_events")"
 	[ -z "$str_value" ] || { str_diff+=" missing events: $str_value;" && int_rc=1; }
 	str_value="$(lines_missing_from "$str_include" "$str_wanted")"
 	[ -z "$str_value" ] || str_diff+=" not shipped here: $str_value;"
@@ -363,12 +387,17 @@ compare_actions_policy() {
 }
 
 ensure_actions_policy() {
-	local str_repo="$1" str_root str_prefix str_paths str_private str_list str_id str_err str_retry
+	local str_repo="$1" str_root str_prefix str_paths str_private str_list str_id str_err str_retry str_origin
 	str_root="$(cd "$SCRIPT_DIR/.." && pwd -P)"
 	str_retry="(cd '$str_root' && bash bin/enable_repo_rules.sh actions_policy)"
 	str_prefix="$(git -C "$str_root" rev-parse --show-prefix 2>/dev/null || true)"
 	if [ -n "$str_prefix" ]; then
 		print_status "warning" "$str_root is not the root of its repository, so its workflows are not the ones GitHub runs; no Actions policy written"
+		return 1
+	fi
+	str_origin="$(cd "$str_root" && repo_from_remote)"
+	if [ -n "$str_origin" ] && [ "$(tr '[:upper:]' '[:lower:]' <<<"$str_origin")" != "$(tr '[:upper:]' '[:lower:]' <<<"$str_repo")" ]; then
+		print_status "error" "The target is $str_repo but origin of $str_root is $str_origin; no Actions policy written. Unset GITHUB_REPOSITORY or run it in a checkout of $str_repo"
 		return 1
 	fi
 	str_paths="$(policy_workflow_paths)"
@@ -396,7 +425,7 @@ ensure_actions_policy() {
 		return
 	fi
 	if str_err="$(build_policy_json "$str_paths" | gh api -X POST "repos/$str_repo/actions/policies" --input - 2>&1 >/dev/null)"; then
-		print_status "success" "Actions policy created: pull_request_target allowed for the listed workflows"
+		print_status "success" "Actions policy created on $str_repo: pull_request_target allowed for the listed workflows"
 		return 0
 	fi
 	print_status "warning" "Could not create the Actions policy on $str_repo, so pull_request_target workflows fail at startup: ${str_err:-no output from gh}. Retry: $str_retry"

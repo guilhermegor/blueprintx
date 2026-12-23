@@ -398,6 +398,8 @@ STUB
     chmod +x "$str_dir/gh"
     [ -z "${STUB_NO_WORKFLOWS:-}" ] || rm "$str_dir"/proj/.github/workflows/*
     [ -z "${STUB_NESTED:-}" ] || git init -q "$str_dir"
+    [ -z "${STUB_ORIGIN:-}" ] || { git init -q "$str_dir/proj" && git -C "$str_dir/proj" remote add origin "$STUB_ORIGIN"; }
+    [ -z "${STUB_ONE_WORKFLOW:-}" ] || rm "$str_dir/proj/.github/workflows/review-threads.yml"
     [ -z "${STUB_ON:-}" ] || printf "on:\n${STUB_ON}\n" >"$str_dir/proj/.github/workflows/branch-has-issue.yml"
     [ -z "${STUB_ON_LINE:-}" ] || echo "$STUB_ON_LINE" >"$str_dir/proj/.github/workflows/branch-has-issue.yml"
     PATH="$str_dir:$PATH" GITHUB_REPOSITORY=o/r STUB_CAPTURE="$str_dir/payload.json" \
@@ -444,11 +446,35 @@ test_actions_policy_compares_the_whole_policy() {
     assert_has "an exclusion is named" "excluded files: .github/workflows/review-threads.yml" "$str_out"
     assert_has "an exclusion exits 1" "rc=1" "$str_out"
     str_out="$(STUB_EXISTS="$str_live" STUB_EVENTS=issue_comment run_policy)"
-    assert_has "missing events are named" "missing events: pull_request_target" "$str_out"
+    assert_has "missing events are named" "missing events: .*pull_request_target" "$str_out"
     assert_has "missing events exit 1" "rc=1" "$str_out"
     str_out="$(STUB_EXISTS="$str_live .github/workflows/old.yml" run_policy)"
     assert_has "an extra file is named" "not shipped here: .github/workflows/old.yml" "$str_out"
     assert_has "an extra file blocks nothing" "rc=0" "$str_out"
+}
+
+test_actions_policy_ignores_what_blocks_nothing() {
+    local str_out str_live=".github/workflows/branch-has-issue.yml .github/workflows/review-threads.yml"
+    str_out="$(STUB_EXISTS="$str_live" STUB_EXCLUDE=.github/workflows/old.yml run_policy)"
+    assert_has "an unrelated exclusion is named" "unrelated exclusions: .github/workflows/old.yml" "$str_out"
+    assert_has "an unrelated exclusion exits 0" "rc=0" "$str_out"
+    str_out="$(STUB_EXISTS="$str_live" STUB_EXCLUDE='.github/workflows/review-*' run_policy)"
+    assert_has "a wildcard exclusion of a listed file exits 1" "rc=1" "$str_out"
+    str_out="$(STUB_ONE_WORKFLOW=1 STUB_EXISTS=.github/workflows/branch-has-issue.yml STUB_EVENTS=pull_request_target run_policy)"
+    assert_has "only declared events are required" "already present\|differs" "$str_out"
+    assert_lacks "an undeclared event is not missing" "missing events" "$str_out"
+    assert_has "an undeclared event exits 0" "rc=0" "$str_out"
+}
+
+test_actions_policy_refuses_another_target() {
+    local str_out
+    str_out="$(STUB_ORIGIN=git@github.com:o/other.git run_policy)"
+    assert_has "another origin is refused with both names" "target is o/r but origin of .* is o/other" "$str_out"
+    assert_has "another origin exits 1" "rc=1" "$str_out"
+    assert_lacks "another origin writes nothing" "restrict_action_events" "$str_out"
+    str_out="$(STUB_ORIGIN=https://github.com/O/R.git run_policy)"
+    assert_has "the same origin in another case is written" "restrict_action_events" "$str_out"
+    assert_has "the success message names the repository" "created on o/r" "$str_out"
 }
 
 test_actions_policy_refuses_an_unlisted_event() {
@@ -488,6 +514,8 @@ test_actions_policy_refuses_a_nested_copy() {
 test_actions_policy_public_lists_only_shipped_target_workflows
 test_actions_policy_skips_say_why
 test_actions_policy_compares_the_whole_policy
+test_actions_policy_ignores_what_blocks_nothing
+test_actions_policy_refuses_another_target
 test_actions_policy_refuses_an_unlisted_event
 test_actions_policy_failures_exit_non_zero
 test_actions_policy_refuses_a_nested_copy

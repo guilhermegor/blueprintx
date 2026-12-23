@@ -59,7 +59,8 @@ bash bin/enable_repo_rules.sh actions_policy
 ```
 
 The command exits non-zero when an API call fails, when it is run from a folder that is not its
-repository root, and when a listed workflow declares an event outside the four the policy allows
+repository root, when `GITHUB_REPOSITORY` names another repository than the checkout's GitHub
+`origin`, and when a listed workflow declares an event outside the four the policy allows
 (`pull_request_target`, `pull_request_review`, `pull_request_review_comment`, `issue_comment`):
 the policy would block that trigger. `poe enable_repo_rules` includes the same step.
 
