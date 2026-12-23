@@ -237,7 +237,7 @@ repos:
         entry: python3 bin/ci/check_test_copy_lists.py
         language: system
         pass_filenames: false
-        files: ^(bin/scaffold/python_.*\.sh|bin/lib/scaffold_python_templates\.sh|templates/python-common/tests/unit/.*\.py|templates/[a-z-]+/tests/.*\.py)$
+        files: ^(bin/scaffold/python_.*\.sh|bin/lib/scaffold_python_templates\.sh|templates/python-common/tests/unit/.*\.py|templates/[a-z-]+/(tests/.*\.py|skeleton\.meta))$
 
       - id: project-name-identities
         name: dist name vs import package (blueprintx#113)
