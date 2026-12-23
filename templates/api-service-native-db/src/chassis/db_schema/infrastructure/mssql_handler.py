@@ -39,6 +39,22 @@ class MSSQLDatabaseHandler(DatabaseHandler):
     def __init__(
         self, *, connection_string: str, table: str = "records", id_field: str = "id"
     ) -> None:
+        """Validate the identifiers, keep the ODBC string and create the table.
+
+        Parameters
+        ----------
+        connection_string : str
+            ODBC connection string for ``pyodbc.connect``.
+        table : str
+            Table name used for storage (default ``"records"``).
+        id_field : str
+            Identifier field name (default ``"id"``).
+
+        Raises
+        ------
+        ImportError
+            If ``pyodbc`` is not installed.
+        """
         if pyodbc is None:
             raise ImportError(
                 "pyodbc is required for MSSQLDatabaseHandler; install it to use this backend."
@@ -182,7 +198,13 @@ class MSSQLDatabaseHandler(DatabaseHandler):
         """Release resources (no-op, connections are per-call)."""
 
     def _connect(self) -> DbManagedConnection:
-        """Create a pyodbc connection using the configured connection string."""
+        """Create a pyodbc connection using the configured connection string.
+
+        Returns
+        -------
+        DbManagedConnection
+            An open connection; the caller closes it.
+        """
         return cast(DbManagedConnection, pyodbc.connect(self.connection_string))
 
     def _ensure_table(self) -> None:

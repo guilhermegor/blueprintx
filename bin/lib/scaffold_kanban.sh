@@ -208,7 +208,8 @@ scaffold_kanban_create() {
 	str_url="${str_url%/next}/${str_number}"
 	scaffold_kanban_finish "$str_slug" "$str_owner" "$str_number" "$str_vis"
 	print_status "success" "Created '${str_title}' (${str_vis}), linked to ${str_slug}"
-	print_status "info" "No public API for views or built-in workflows — enable auto-add and item-closed -> Done at: ${str_url}/workflows"
+	print_status "info" "No public API for views or built-in workflows — set these at: ${str_url}/workflows"
+	print_status "info" "Auto-add to project ON (filter 'is:issue is:open'); Item closed -> Done ON; Pull request merged -> Done ON; Pull request linked to issue -> In review ON; Item added to project OFF"
 }
 
 scaffold_kanban_setup() {

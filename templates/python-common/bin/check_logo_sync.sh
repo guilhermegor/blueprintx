@@ -8,8 +8,10 @@ source "$SCRIPT_DIR/lib/common.sh"
 ROOT="${1:-.}"
 
 readme_logo() {
-	grep -oE 'raw\.githubusercontent\.com/[^"]*/main/[^"]+' "$ROOT/README.md" 2>/dev/null |
-		head -n 1 | sed -E 's#^.*/main/##' || true
+	tr '\n' ' ' 2>/dev/null <"$ROOT/README.md" | grep -oE '<img[^>]*src="[^"]+"' |
+		sed -E 's#.*src="([^"]+)"#\1#' |
+		sed -E -e 's#^https://raw\.githubusercontent\.com/[^/]+/[^/]+/(refs/heads/)?main/(.+)$#\2#' \
+			-e '/^[A-Za-z][A-Za-z0-9+.-]*:|^\/\//d' -e 's#^\./##' | head -n 1 || true
 }
 
 index_logo() {

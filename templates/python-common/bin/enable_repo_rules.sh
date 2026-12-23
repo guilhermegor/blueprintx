@@ -155,7 +155,7 @@ report_blocking_checks() {
 		print_status "warning" "Could not READ rulesets from $str_repo (so the blocking set is UNKNOWN, not empty): $(cat "$RULESET_READ_ERR" 2>/dev/null)"
 		return 2
 	fi
-	read -r str_id str_enforcement <<<"$(printf '%s\n' "$str_id" | grep -m1 ' active$' || printf '%s\n' "$str_id" | head -1)"
+	read -r str_id str_enforcement <<<"$(grep -m1 ' active$' <<<"$str_id" || head -1 <<<"$str_id")"
 	if [ -z "$str_id" ]; then
 		print_status "info" "Ruleset '$RULESET_NAME' is NOT present on $str_repo — this ruleset blocks nothing (classic protection and other rulesets are reported separately)"
 		return 3
@@ -388,7 +388,7 @@ main() {
 		return 2
 	fi
 	if [ -n "$REVIEW_APP_INTEGRATION_ID" ] && [ $# -eq 0 ] &&
-		printf '%s\n' "${REQUIRED_CHECKS[@]+"${REQUIRED_CHECKS[@]}"}" | grep -qFx "$REVIEW_CHECK_NAME"; then
+		grep -qFx "$REVIEW_CHECK_NAME" < <(printf '%s\n' "${REQUIRED_CHECKS[@]+"${REQUIRED_CHECKS[@]}"}"); then
 		print_status "warning" "'$REVIEW_CHECK_NAME' is pinned to App $REVIEW_APP_INTEGRATION_ID: fork and Dependabot PRs get no secrets on pull_request and cannot publish that check until someone comments on the PR (issue_comment runs have them); keep REVIEW_APP_CLIENT_ID / REVIEW_APP_PRIVATE_KEY set (blueprintx#1318)"
 	fi
 	if [ "${1:-}" = "dry_run" ]; then

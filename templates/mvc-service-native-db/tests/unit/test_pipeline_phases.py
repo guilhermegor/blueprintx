@@ -7,6 +7,7 @@ against a throwaway SQLite file, so the read phase proves a row really comes bac
 model instead of asserting that a mock was called.
 """
 
+from collections.abc import Iterator
 import contextlib
 import json
 from pathlib import Path
@@ -24,7 +25,7 @@ STR_SEED_TITLE = "Hello from MVC native-db service!"
 
 
 @pytest.fixture
-def cls_connection(tmp_path: Path) -> sqlite3.Connection:
+def cls_connection(tmp_path: Path) -> Iterator[sqlite3.Connection]:
     """Provide a connection to a throwaway SQLite database file.
 
     Parameters
@@ -32,12 +33,14 @@ def cls_connection(tmp_path: Path) -> sqlite3.Connection:
     tmp_path : pathlib.Path
         Pytest-provided temporary directory.
 
-    Returns
-    -------
+    Yields
+    ------
     sqlite3.Connection
-        Connection for ``tmp_path / "pipeline.db"``.
+        Connection for ``tmp_path / "pipeline.db"``, closed after the test.
     """
-    return sqlite3.connect(tmp_path / "pipeline.db")
+    cls_built = sqlite3.connect(tmp_path / "pipeline.db")
+    yield cls_built
+    cls_built.close()
 
 
 def _build_orchestrator(

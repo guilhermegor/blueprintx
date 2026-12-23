@@ -80,7 +80,7 @@ jobs:
 
       - name: Deploy Docs with mike
         run: |
-          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Prerelease '$VERSION' — skipping versioned-docs deploy."
             exit 0
           fi

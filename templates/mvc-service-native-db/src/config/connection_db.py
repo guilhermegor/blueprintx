@@ -54,7 +54,13 @@ def _compose_dsn(str_backend: str) -> str:
 
 @type_checker
 def _connect_sqlite() -> object:
-    """Open a stdlib ``sqlite3`` connection, creating the parent directory."""
+    """Open a stdlib ``sqlite3`` connection, creating the parent directory.
+
+    Returns
+    -------
+    object
+        An open ``sqlite3.Connection``.
+    """
     path_db = Path(os.getenv("DB_PATH", "./data/app.db"))
     path_db.parent.mkdir(parents=True, exist_ok=True)
     return sqlite3.connect(str(path_db))
@@ -62,7 +68,13 @@ def _connect_sqlite() -> object:
 
 @type_checker
 def _connect_postgresql() -> object:
-    """Open a PostgreSQL connection via ``psycopg``."""
+    """Open a PostgreSQL connection via ``psycopg``.
+
+    Returns
+    -------
+    object
+        An open ``psycopg`` connection.
+    """
     import psycopg  # noqa: PLC0415 -- optional dependency, imported lazily
 
     str_dsn = os.getenv("DB_DSN")
@@ -79,7 +91,13 @@ def _connect_postgresql() -> object:
 
 @type_checker
 def _connect_mysql() -> object:
-    """Open a MySQL/MariaDB connection via ``mysql.connector``."""
+    """Open a MySQL/MariaDB connection via ``mysql.connector``.
+
+    Returns
+    -------
+    object
+        An open ``mysql.connector`` connection.
+    """
     import mysql.connector  # noqa: PLC0415 -- optional dependency, imported lazily
 
     str_dsn = os.getenv("DB_DSN")
@@ -132,6 +150,11 @@ def _connect_mssql() -> object:  # complexity-ok: DSN assembly per auth mode
     ``DB_ENCRYPT`` / ``DB_TRUST_SERVER_CERTIFICATE`` are appended when set (normalised to
     ``yes``/``no``) — needed for ODBC Driver 18 (which defaults ``Encrypt=yes``) against a
     server with a self-signed certificate.
+
+    Returns
+    -------
+    object
+        An open ``pyodbc`` connection.
     """
     import pyodbc  # noqa: PLC0415 -- optional dependency, imported lazily
 
@@ -164,7 +187,13 @@ def _connect_mssql() -> object:  # complexity-ok: DSN assembly per auth mode
 
 @type_checker
 def _connect_oracle() -> object:
-    """Open an Oracle connection via ``oracledb``."""
+    """Open an Oracle connection via ``oracledb``.
+
+    Returns
+    -------
+    object
+        An open ``oracledb`` connection.
+    """
     import oracledb  # noqa: PLC0415 -- optional dependency, imported lazily
 
     str_dsn = os.getenv("DB_DSN") or _compose_dsn("oracle")

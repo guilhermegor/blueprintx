@@ -48,6 +48,13 @@ class ExampleEntity(metaclass=TypeChecker):
     """
 
     def __init__(self, cls_engine: Engine) -> None:
+        """Keep the engine and build the session factory bound to it.
+
+        Parameters
+        ----------
+        cls_engine : sqlalchemy.Engine
+            Engine bound to the target database.
+        """
         self.cls_engine = cls_engine
         self._session_factory = sessionmaker(bind=cls_engine, expire_on_commit=False)
 
