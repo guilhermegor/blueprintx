@@ -189,18 +189,28 @@ for str_scaffold in python_api_service.sh python_ddd_service.sh python_ddd_servi
 	fi
 done
 
-str_mut="$WORK_DIR/mut_helper"
-mkdir -p "$str_mut"
-cp -r "$REPO_ROOT/bin" "$str_mut/"
-ln -s "$REPO_ROOT/templates" "$str_mut/templates"
-sed -i '/cp -r "$str_tests_dir/d' "$str_mut/bin/lib/scaffold_python_templates.sh"
-int_rc=0
-str_gate="$(python3 "$str_mut/bin/ci/check_test_copy_lists.py" 2>&1)" || int_rc=$?
-if ((int_rc != 0)) && grep -q "python_api_service.sh: never copies templates/.*/tests/" <<<"$str_gate"; then
-	pass "tier-tests: dropping the cp inside scaffold_copy_tier_tests is caught"
-else
-	fail "tier-tests" "dropping the cp inside scaffold_copy_tier_tests was not caught"
-fi
+# Each case: label | sed program | file under bin/ | scaffold that must be reported.
+while IFS='|' read -r str_label str_sed str_file str_scaffold; do
+	str_mut="$WORK_DIR/mut_copy"
+	rm -rf "$str_mut"
+	mkdir -p "$str_mut"
+	cp -r "$REPO_ROOT/bin" "$str_mut/"
+	ln -s "$REPO_ROOT/templates" "$str_mut/templates"
+	sed -i "$str_sed" "$str_mut/bin/$str_file"
+	int_rc=0
+	str_gate="$(python3 "$str_mut/bin/ci/check_test_copy_lists.py" 2>&1)" || int_rc=$?
+	if cmp -s "$REPO_ROOT/bin/$str_file" "$str_mut/bin/$str_file"; then
+		fail "tier-tests" "$str_label: the mutation changed nothing"
+	elif ((int_rc != 0)) && grep -q "$str_scaffold: never copies templates/.*/tests/" <<<"$str_gate"; then
+		pass "tier-tests: $str_label is caught"
+	else
+		fail "tier-tests" "$str_label was not caught"
+	fi
+done <<'CASES'
+helper cp removed|/cp -r "$str_tests_dir/d|lib/scaffold_python_templates.sh|python_api_service.sh
+helper copies elsewhere|/cp -r "$str_tests_dir/s#/tests"$#/assets"#|lib/scaffold_python_templates.sh|python_api_service.sh
+MVC copies elsewhere|/mvc-service-native-db.tests/s#/tests"$#/assets"#|scaffold/python_mvc_service.sh|python_mvc_service.sh
+CASES
 
 ((int_failures == 0)) || { echo "$int_failures failure(s)"; exit 1; }
 echo "all list-copies checks passed"

@@ -15,6 +15,6 @@ def test_adding_a_note_while_iterating_list_does_not_raise() -> None:
     cls_repo = InMemoryNoteRepository()
     cls_repo.add(Note(title="first"))
     iter_notes = iter(cls_repo.list())
-    next(iter_notes)
+    cls_first = next(iter_notes)
     cls_repo.add(Note(title="second"))
-    assert list(iter_notes) == []
+    assert [cls_first.title, *iter_notes] == ["first"]
