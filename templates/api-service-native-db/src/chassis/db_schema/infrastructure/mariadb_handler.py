@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 from typing import cast
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 
 try:
@@ -291,8 +291,10 @@ class MariaDBDatabaseHandler(DatabaseHandler):
         """
         cls_parsed = urlparse(dsn)
         return {
-            "user": cls_parsed.username or os.getenv("DB_USER"),
-            "password": cls_parsed.password or os.getenv("DB_PASSWORD"),
+            "user": unquote(cls_parsed.username) if cls_parsed.username else os.getenv("DB_USER"),
+            "password": unquote(cls_parsed.password)
+            if cls_parsed.password
+            else os.getenv("DB_PASSWORD"),
             "host": cls_parsed.hostname or os.getenv("DB_HOST", "localhost"),
             "port": cls_parsed.port or int(os.getenv("DB_PORT", "3306")),
             "database": cls_parsed.path.lstrip("/") or os.getenv("DB_NAME"),

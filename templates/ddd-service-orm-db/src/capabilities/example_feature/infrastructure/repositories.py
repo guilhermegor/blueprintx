@@ -47,11 +47,15 @@ class InMemoryNoteRepository(metaclass=TypeChecker):
         return self._dict_items.get(str_note_id)
 
     def list(self) -> Iterable[Note]:
-        """Return all stored notes.
+        """Return a SNAPSHOT of all stored notes.
+
+        ⚠️ A live ``dict_values`` view is iterated by the caller AFTER this returns, so a
+        concurrent ``add`` raises ``RuntimeError: dictionary changed size during
+        iteration``. Returning a tuple copy makes iteration safe against later adds.
 
         Returns
         -------
         Iterable of Note
-            A view of the stored notes.
+            A tuple copy of the stored notes, safe to iterate while others are added.
         """
-        return self._dict_items.values()
+        return tuple(self._dict_items.values())
