@@ -169,6 +169,11 @@ query($owner:String!, $repo:String!, $number:Int!, $rc:String, $tc:String, $cc:S
 def _roster_exists_on_default_branch(path_root: pathlib.Path) -> bool:
     """Return whether the roster file is present on the repository's default branch.
 
+    Parameters
+    ----------
+    path_root : pathlib.Path
+        Directory of the git checkout to ask.
+
     Returns
     -------
     bool
@@ -232,7 +237,7 @@ def load_roster(path_root: pathlib.Path) -> dict[str, str]:
 
     Returns
     -------
-    dict of str to str
+    dict[str, str]
         Normalised login mapped to its ``posts:`` classification. Every member counts as a
             reviewer rather than as an answer for the THREAD half; only the ``threads`` members
             can satisfy the MISSING-REVIEW half — see :func:`reviewer_logins`. Empty when the
@@ -279,7 +284,7 @@ def reviewer_logins(dict_roster: dict[str, str]) -> set[str]:
 
     Parameters
     ----------
-    dict_roster : dict of str to str
+    dict_roster : dict[str, str]
         Roster as returned by :func:`load_roster`.
 
     Returns
@@ -314,7 +319,18 @@ class RateLimitedError(RuntimeError):
 
 
 def _errors_say_rate_limited(str_stdout: str) -> bool:
-    """Return whether a GraphQL body has an ``errors`` entry typed ``RATE_LIMITED``."""
+    """Return whether a GraphQL body has an ``errors`` entry typed ``RATE_LIMITED``.
+
+    Parameters
+    ----------
+    str_stdout : str
+        Raw stdout of ``gh api graphql``; need not be valid JSON.
+
+    Returns
+    -------
+    bool
+        ``False`` as well when the body is not a JSON object.
+    """
     try:
         list_errors = json.loads(str_stdout).get("errors") or []
     except (ValueError, AttributeError):
@@ -336,6 +352,21 @@ def _fetch_page(
 ) -> dict:
     """Run one page of the query.
 
+    Parameters
+    ----------
+    str_owner : str
+        Repository owner.
+    str_repo : str
+        Repository name.
+    int_number : int
+        Pull request number.
+    str_review_cursor : str | None
+        Cursor to resume reviews from; ``None`` starts at the top.
+    str_thread_cursor : str | None
+        Cursor to resume review threads from; ``None`` starts at the top.
+    str_comment_cursor : str | None, optional
+        Cursor to resume issue comments from; ``None`` starts at the top.
+
     Returns
     -------
     dict
@@ -345,6 +376,8 @@ def _fetch_page(
     ------
     RuntimeError
         If the API call fails, so an unreachable API is never mistaken for a clean PR.
+    RateLimitedError
+        If the failure is the GraphQL rate limit.
     """
     list_cmd = [
         "gh",
@@ -386,7 +419,18 @@ _TUPLE_PAGED = ("reviews", "reviewThreads", "comments")
 
 
 def _revision(dict_pr: dict) -> tuple[str | None, str | None]:
-    """Return the ``(headRefOid, baseRefOid)`` pair one page was read at."""
+    """Return the ``(headRefOid, baseRefOid)`` pair one page was read at.
+
+    Parameters
+    ----------
+    dict_pr : dict
+        The ``pullRequest`` node of one page.
+
+    Returns
+    -------
+    tuple[str | None, str | None]
+        Head and base oid; an entry is ``None`` when the node lacks it.
+    """
     return dict_pr.get("headRefOid"), dict_pr.get("baseRefOid")
 
 
@@ -394,7 +438,18 @@ _TUPLE_CURSOR_KWARGS = ("str_review_cursor", "str_thread_cursor", "str_comment_c
 
 
 def _next_cursor(dict_side: dict | None) -> str | None:
-    """Return the cursor to resume a connection from, or ``None`` when it has no next page."""
+    """Return the cursor to resume a connection from, or ``None`` when it has no next page.
+
+    Parameters
+    ----------
+    dict_side : dict | None
+        One connection of the query (``nodes`` plus ``pageInfo``), if present.
+
+    Returns
+    -------
+    str | None
+        The ``endCursor`` to pass to the next page request.
+    """
     if not dict_side or not dict_side["pageInfo"]["hasNextPage"]:
         return None
     return dict_side["pageInfo"]["endCursor"]
@@ -407,6 +462,18 @@ def _borrows_bot_login(dict_node: dict, *, set_declared: set[str]) -> bool:
     would otherwise compare equal to it. Roster members are Apps by contract, so only a
     ``__typename`` of ``Bot`` proves one and a missing one fails closed. Authors outside the
     roster are never touched, so human reviews still reach every other check.
+
+    Parameters
+    ----------
+    dict_node : dict
+        Any GraphQL node with an ``author``: a review, comment or PR.
+    set_declared : set[str]
+        Roster logins to protect from impersonation.
+
+    Returns
+    -------
+    bool
+        ``True`` for a roster login held by anything but a ``Bot``.
     """
     dict_author = dict_node.get("author") or {}
     set_roster = {normalise_login(s) for s in set_declared}
@@ -417,7 +484,15 @@ def _borrows_bot_login(dict_node: dict, *, set_declared: set[str]) -> bool:
 
 
 def _drop_borrowed(dict_pr: dict, *, set_declared: set[str]) -> None:
-    """Remove the reviews and issue comments whose author borrows a roster login."""
+    """Remove the reviews and issue comments whose author borrows a roster login.
+
+    Parameters
+    ----------
+    dict_pr : dict
+        The ``pullRequest`` node; its ``reviews`` and ``comments`` are edited in place.
+    set_declared : set[str]
+        Roster logins to protect from impersonation.
+    """
     for str_key in ("reviews", "comments"):
         dict_side = dict_pr.get(str_key)
         if dict_side:
@@ -570,6 +645,16 @@ def _is_provable_without_patch(dict_file: dict) -> bool:
     ``renamed`` entry needs any non-empty ``sha``, which pins the content at the reviewed head;
     the file modes on both sides are hashed separately by :func:`fetch_patch_fingerprint`,
     so a rename plus an exec-bit flip changes the digest. Any other patchless entry raises.
+
+    Parameters
+    ----------
+    dict_file : dict
+        One entry of the compare ``files`` array that carries no ``patch``.
+
+    Returns
+    -------
+    bool
+        ``True`` when the entry's content is pinned despite the missing patch.
     """
     str_status = dict_file.get("status")
     str_sha = dict_file.get("sha")
@@ -734,7 +819,7 @@ def _tree_modes(str_owner: str, *, str_repo: str, str_commit: str) -> dict[str, 
 
     Returns
     -------
-    dict of str to tuple of str
+    dict[str, tuple[str, str]]
         Path to ``(mode, sha)``, such as ``("100644", "e69de29...")``.
 
     Raises
@@ -752,7 +837,18 @@ def _tree_modes(str_owner: str, *, str_repo: str, str_commit: str) -> dict[str, 
 
 
 def _is_tree_entry(dict_entry: dict) -> bool:
-    """Return whether a git tree entry carries a string path, mode and blob ``sha``."""
+    """Return whether a git tree entry carries a string path, mode and blob ``sha``.
+
+    Parameters
+    ----------
+    dict_entry : dict
+        One element of the git tree API's ``tree`` array.
+
+    Returns
+    -------
+    bool
+        ``True`` when all three fields are strings.
+    """
     return all(isinstance(dict_entry.get(k), str) for k in ("path", "mode", "sha"))
 
 
@@ -768,9 +864,9 @@ def _with_modes(
     ----------
     dict_file : dict
         One entry of the compare ``files`` array.
-    dict_head : dict of str to tuple of str
+    dict_head : dict[str, tuple[str, str]]
         Path to ``(mode, sha)`` at the reviewed commit.
-    dict_base : dict of str to tuple of str
+    dict_base : dict[str, tuple[str, str]]
         Path to ``(mode, sha)`` at the merge base.
 
     Returns
@@ -1089,6 +1185,18 @@ def _notice_names_other_head(str_notice: str, *, str_head_oid: str) -> bool:
 
     A bare token needs a digit, so an all-letter word such as ``acceded`` is not read as a sha;
     an all-letter one is read as a sha only when labelled (``commit deadbee``).
+
+    Parameters
+    ----------
+    str_notice : str
+        Body of the reviewer's notice.
+    str_head_oid : str
+        Commit oid of the PR head.
+
+    Returns
+    -------
+    bool
+        ``True`` when the notice talks about some other commit.
     """
     list_shas = [m.group(1) or m.group(0) for m in _RE_NOTICE_SHA.finditer(str_notice)]
     return any(not str_head_oid.casefold().startswith(s.casefold()) for s in list_shas)
@@ -1172,6 +1280,16 @@ def _row_posters(posters: object) -> frozenset[str]:
 
     Only a list of non-empty strings is valid. A scalar (``posters: foo``) would otherwise be
     iterated into single characters, so anything else is reported on stderr and trusts nobody.
+
+    Parameters
+    ----------
+    posters : object
+        The raw ``posters:`` value parsed from a roster row; ``None`` if absent.
+
+    Returns
+    -------
+    frozenset[str]
+        Logins allowed to post a marker for that row.
     """
     if posters is None:
         return frozenset()
@@ -1242,6 +1360,18 @@ def _is_allowlisted_bot(dict_notice: dict, *, set_posters: frozenset[str]) -> bo
     The login alone is not identity: normalising strips ``[bot]``, so a human who registers the
     bare App name would match. GraphQL ``__typename`` separates the two, and a missing one
     fails closed.
+
+    Parameters
+    ----------
+    dict_notice : dict
+        One issue comment node.
+    set_posters : frozenset[str]
+        Normalised allowed logins.
+
+    Returns
+    -------
+    bool
+        ``True`` only for an allowlisted ``Bot`` actor.
     """
     dict_author = dict_notice.get("author") or {}
     return (
@@ -1348,7 +1478,20 @@ def _zero_review_message(str_quote: str, *, set_roster: set[str], list_notices: 
 
 
 def _notice_quote(list_notices: list[dict], *, set_roster: set[str]) -> str:
-    """Return the reviewer's newest notice as a message suffix, or ``""`` when there is none."""
+    """Return the reviewer's newest notice as a message suffix, or ``""`` when there is none.
+
+    Parameters
+    ----------
+    list_notices : list[dict]
+        The PR's issue comments (GraphQL nodes), oldest first.
+    set_roster : set[str]
+        Normalised-or-raw logins that count as reviewers.
+
+    Returns
+    -------
+    str
+        Text to append to a failure message.
+    """
     str_seen = summarise_reviewer_notice(list_notices, set_roster=set_roster)
     return f"\nThe reviewer's most recent notice on this PR reads: {str_seen}" if str_seen else ""
 
@@ -1360,7 +1503,24 @@ def _push_note(
     str_push_time: str,
     str_head_oid: str,
 ) -> str:
-    """Return why a completion notice was not accepted as evidence of THIS head, or ``""``."""
+    """Return why a completion notice was not accepted as evidence of THIS head, or ``""``.
+
+    Parameters
+    ----------
+    list_notices : list[dict]
+        The PR's issue comments (GraphQL nodes), oldest first.
+    set_roster : set[str]
+        Normalised-or-raw logins that count as reviewers.
+    str_push_time : str
+        When the head was pushed; ``""`` if it could not be read.
+    str_head_oid : str
+        Commit oid of the PR head.
+
+    Returns
+    -------
+    str
+        Text to append to a failure message; ``""`` without a completion notice.
+    """
     str_newest = newest_roster_notice(list_notices, set_roster=set_roster).casefold()
     if not any(str_phrase in str_newest for str_phrase in _TUPLE_COMPLETION_PHRASES):
         return ""
@@ -1387,6 +1547,26 @@ def _notice_declares_review(
 
     A CLEAN review is not a missing one — see the COMPLETION block above this function.
     ``tuple_marker_rule`` is ``(markers, posters)`` as :func:`ladder_marker_declared` takes them.
+
+    Parameters
+    ----------
+    list_notices : list[dict]
+        The PR's issue comments (GraphQL nodes), oldest first.
+    set_roster : set[str]
+        Normalised-or-raw logins that count as reviewers.
+    tuple_marker_rule : tuple[tuple[str, ...], frozenset[str]]
+        Marker strings and the logins allowed to post them.
+    str_head_date : str
+        ``committedDate`` of the head commit, ISO-8601.
+    str_head_oid : str
+        Commit oid of the PR head.
+    str_push_time : str, optional
+        When the head was pushed; ``""`` if unknown.
+
+    Returns
+    -------
+    bool
+        ``True`` when a completion notice or a ladder marker covers the head.
     """
     tuple_markers, set_posters = tuple_marker_rule
     return reviewer_declared_completion(
@@ -1409,6 +1589,16 @@ def counts_as_review(dict_review: dict) -> bool:
     An ``APPROVED`` or ``CHANGES_REQUESTED`` review is a verdict and always counts. Any other
     state, a missing one included, counts when its body is non-empty or it owns an inline
     comment whose ``replyTo`` is explicitly null.
+
+    Parameters
+    ----------
+    dict_review : dict
+        One review node, with ``state``, ``body`` and ``comments``.
+
+    Returns
+    -------
+    bool
+        ``False`` for a review that only wraps thread replies.
     """
     if dict_review.get("state") in {"APPROVED", "CHANGES_REQUESTED"}:
         return True
@@ -1419,7 +1609,18 @@ def counts_as_review(dict_review: dict) -> bool:
 
 
 def _superseded_message(str_head_oid: str) -> str:
-    """Return the message for a PR reviewed only on code the head has superseded."""
+    """Return the message for a PR reviewed only on code the head has superseded.
+
+    Parameters
+    ----------
+    str_head_oid : str
+        Commit oid of the PR head.
+
+    Returns
+    -------
+    str
+        The failure message, with the remedy.
+    """
     return (
         f"a declared reviewer DID review this PR, but only on SUPERSEDED code — no review "
         f"is attributed to the head commit {str_head_oid[:7] or '?'}. A review is pinned to "
@@ -1461,7 +1662,7 @@ def check_missing_review(  # noqa: PLR0913
     str_head_date : str, optional
         ISO-8601 ``committedDate`` of the head commit, so a completion notice can be pinned to
             the code it described. ⚠️ Empty fails CLOSED: unknown is not evidence.
-    str_head_oid : str, keyword-only
+    str_head_oid : str
         The PR's ``headRefOid``. ⚠️ Deliberately has NO default, like ``posts:`` on a roster
             row: an empty value silently counts every review whatever code it was written
             against, which is the vacuous pass this parameter exists to remove.
@@ -1541,7 +1742,36 @@ def find_missing_review_problem(  # noqa: PLR0913
     set_posters: frozenset[str] = frozenset(),
     str_push_time: str = "",
 ) -> str | None:
-    """Return only the problem half of :func:`check_missing_review` (same parameters)."""
+    """Return only the problem half of :func:`check_missing_review` (same parameters).
+
+    Parameters
+    ----------
+    list_reviews : list[dict]
+        Submitted review nodes.
+    set_reviewers : set[str]
+        Logins that can submit a review.
+    str_pr_author : str, optional
+        Login of the PR author.
+    str_head_oid : str
+        Commit oid of the PR head.
+    list_notices : list[dict] | None, optional
+        The PR's issue comments (GraphQL nodes), oldest first.
+    str_head_date : str, optional
+        ``committedDate`` of the head commit, ISO-8601.
+    tuple_markers : tuple[str, ...], optional
+        Roster ``comment-marker`` strings.
+    fn_fingerprint : Callable[[str], str] | None, optional
+        Maps a commit oid to its patch fingerprint.
+    set_posters : frozenset[str], optional
+        Logins allowed to post a marker.
+    str_push_time : str, optional
+        When the head was pushed; ``""`` if unknown.
+
+    Returns
+    -------
+    str | None
+        The problem text, or ``None`` when the head counts as reviewed.
+    """
     return check_missing_review(
         list_reviews,
         set_reviewers=set_reviewers,
@@ -1573,7 +1803,7 @@ def find_thread_problems(
         Logins that count as reviewers rather than as answers.
     int_min_chars : int, optional
         Minimum length for a reply to count as substantive.
-    bool_require_resolved : bool, keyword-only, optional
+    bool_require_resolved : bool, optional
         Whether an answered-but-open thread is a problem. ⚠️ CI passes ``True`` — it used to
             pass ``False`` on the reasoning that a job must not assert what it cannot re-evaluate,
             which delegated the resolve half to a native setting that DROPS an outdated thread.
@@ -1690,6 +1920,18 @@ def _declared_findings(str_body: str, *, str_login: str = "") -> list[str] | Non
     header for CodeRabbit (its N findings are inline threads, which the thread check holds), the
     ``N finding(s) across`` count for the ladder app and only with the attribution line. Both are
     read with quoted lines and fenced blocks removed. Any other author gets no count authority.
+
+    Parameters
+    ----------
+    str_body : str
+        Markdown body of a review.
+    str_login : str, optional
+        Login whose authority the printed counts carry.
+
+    Returns
+    -------
+    list[str] | None
+        Findings declared; empty for a clean body, ``None`` when no count speaks.
     """
     list_sections = [
         cls_section.group(0)
@@ -1710,7 +1952,18 @@ def _declared_findings(str_body: str, *, str_login: str = "") -> list[str] | Non
 
 
 def _ladder_prose_line(str_text: str) -> list[str]:
-    """Return the first prose line of an uncounted ladder review, which counts as a review."""
+    """Return the first prose line of an uncounted ladder review, which counts as a review.
+
+    Parameters
+    ----------
+    str_text : str
+        Body of a ladder review.
+
+    Returns
+    -------
+    list[str]
+        A one-element list with that line, or empty when there is no prose.
+    """
     list_prose = [
         str_line.strip()
         for str_line in _RE_LADDER_META.sub("", str_text).splitlines()
@@ -1724,6 +1977,16 @@ def _ladder_empty_findings(str_body: str) -> list[str]:
 
     An attribution line with nothing after it is a truncated or failed review, not a clean one,
     so it fails closed; only an explicit clean line ("No findings.") clears it.
+
+    Parameters
+    ----------
+    str_body : str
+        Body of a ladder review that has no prose.
+
+    Returns
+    -------
+    list[str]
+        Empty when the body states it is clean, else one synthetic finding.
     """
     if _RE_BODY_CLEAN_LINE.search(str_body):
         return []
@@ -1780,7 +2043,20 @@ def review_body_has_findings(str_body: str | None) -> bool:
 
 
 def _is_marker_comment(dict_notice: dict, *, tuple_markers: tuple[str, ...]) -> bool:
-    """Return whether a comment opens with a roster ``comment-marker`` string."""
+    """Return whether a comment opens with a roster ``comment-marker`` string.
+
+    Parameters
+    ----------
+    dict_notice : dict
+        A comment or review node with a ``body``.
+    tuple_markers : tuple[str, ...]
+        Roster ``comment-marker`` strings.
+
+    Returns
+    -------
+    bool
+        ``False`` when no marker is configured.
+    """
     return bool(tuple_markers) and (
         (dict_notice.get("body") or "").lstrip().casefold().startswith(tuple_markers)
     )
@@ -1796,12 +2072,33 @@ def _review_id(dict_review: dict) -> str:
 
     ``databaseId`` is a 32-bit ``Int`` and review ids already exceed it, so the query asks for
     ``fullDatabaseId`` (a ``BigInt``, served as a string); both sides compare as text.
+
+    Parameters
+    ----------
+    dict_review : dict
+        One review node.
+
+    Returns
+    -------
+    str
+        The ``fullDatabaseId`` as a string.
     """
     return str(dict_review.get("fullDatabaseId") or "")
 
 
 def _first_body_line(dict_review: dict) -> str:
-    """Return the review body's first non-empty line, lower-cased and stripped."""
+    """Return the review body's first non-empty line, lower-cased and stripped.
+
+    Parameters
+    ----------
+    dict_review : dict
+        One review node.
+
+    Returns
+    -------
+    str
+        ``""`` when the body is empty.
+    """
     return next(
         (s.strip().casefold() for s in (dict_review.get("body") or "").splitlines() if s.strip()),
         "",
@@ -1809,7 +2106,18 @@ def _first_body_line(dict_review: dict) -> str:
 
 
 def _quoted_lines(str_reply: str) -> list[str]:
-    """Return the blockquoted lines of a reply, lower-cased and stripped of the ``>`` marker."""
+    """Return the blockquoted lines of a reply, lower-cased and stripped of the ``>`` marker.
+
+    Parameters
+    ----------
+    str_reply : str
+        Markdown body of a reply.
+
+    Returns
+    -------
+    list[str]
+        Quoted lines long enough to identify a review.
+    """
     return [
         s.lstrip(">").strip().casefold()
         for s in str_reply.splitlines()
@@ -1823,6 +2131,20 @@ def _reply_names_review(str_reply: str, *, dict_review: dict, list_all: list[dic
     ``reviews 123, 456`` names each id it lists, so a batch answer needs no extra syntax. A
     quotation names a review only when no other review in ``list_all`` opens with the same
     text: two reviews that both begin ``## Findings`` are told apart by id, never by the quote.
+
+    Parameters
+    ----------
+    str_reply : str
+        Markdown body of the reply.
+    dict_review : dict
+        The review that may be referenced.
+    list_all : list[dict]
+        Every roster review, to reject an ambiguous quotation.
+
+    Returns
+    -------
+    bool
+        ``True`` when the reply points at this review.
     """
     str_id = _review_id(dict_review)
     set_ids = set(_RE_REVIEW_URL_ID.findall(str_reply)) | set(_RE_BARE_ID.findall(str_reply))
@@ -1845,6 +2167,20 @@ def _answers_review(
     clears every earlier body.
 
     ``tuple_scope`` is ``(every roster review, the findings reviews)``.
+
+    Parameters
+    ----------
+    dict_reply : dict
+        Comment node with ``body`` and ``createdAt``.
+    dict_review : dict
+        The findings review being checked.
+    tuple_scope : tuple[list, list]
+        Every roster review, then the findings reviews.
+
+    Returns
+    -------
+    bool
+        ``True`` only for a reply posted after the review and aimed at it.
     """
     list_all, list_findings = tuple_scope
     str_reply = dict_reply.get("body") or ""
@@ -1876,7 +2212,20 @@ _RE_ANSWER_SHAPE = re.compile(
 
 
 def _is_human_outside_roster(dict_comment: dict, *, set_roster: set[str]) -> bool:
-    """Return whether one comment's author is a known human account outside the roster."""
+    """Return whether one comment's author is a known human account outside the roster.
+
+    Parameters
+    ----------
+    dict_comment : dict
+        A comment node with an ``author``.
+    set_roster : set[str]
+        Normalised-or-raw logins that count as reviewers.
+
+    Returns
+    -------
+    bool
+        ``False`` for bots, roster members and missing authors.
+    """
     dict_author = dict_comment.get("author") or {}
     str_login = dict_author.get("login") or ""
     return (
@@ -1888,14 +2237,44 @@ def _is_human_outside_roster(dict_comment: dict, *, set_roster: set[str]) -> boo
 
 
 def _is_thread_answer(dict_comment: dict, *, set_roster: set[str], int_min_chars: int) -> bool:
-    """Return whether one thread reply is by a known human outside the roster and long enough."""
+    """Return whether one thread reply is by a known human outside the roster and long enough.
+
+    Parameters
+    ----------
+    dict_comment : dict
+        One reply node of a review thread.
+    set_roster : set[str]
+        Normalised-or-raw logins that count as reviewers.
+    int_min_chars : int
+        Minimum stripped length for a reply to count as substantive.
+
+    Returns
+    -------
+    bool
+        ``True`` when the reply answers the thread.
+    """
     return _is_human_outside_roster(dict_comment, set_roster=set_roster) and (
         len((dict_comment.get("body") or "").strip()) >= int_min_chars
     )
 
 
 def _is_human_answer(dict_notice: dict, *, set_roster: set[str], int_min_chars: int) -> bool:
-    """Return whether one comment is by a known human outside the roster and reads as an answer."""
+    """Return whether one comment is by a known human outside the roster and reads as an answer.
+
+    Parameters
+    ----------
+    dict_notice : dict
+        One issue comment node.
+    set_roster : set[str]
+        Normalised-or-raw logins that count as reviewers.
+    int_min_chars : int
+        Minimum stripped length for a reply to count as substantive.
+
+    Returns
+    -------
+    bool
+        ``True`` when long enough or shaped like an answer.
+    """
     str_body = (dict_notice.get("body") or "").strip()
     return _is_human_outside_roster(dict_notice, set_roster=set_roster) and (
         len(str_body) >= int_min_chars or bool(_RE_ANSWER_SHAPE.search(str_body))
@@ -1909,6 +2288,18 @@ def _notices_as_reviews(list_notices: list[dict], *, set_roster: set[str]) -> li
     declares itself one counts (the ladder attribution line or a CodeRabbit header): status and
     failure notices ("Review ladder: all rungs failed"), walkthroughs and command replies are
     not reviews, whatever their first word is.
+
+    Parameters
+    ----------
+    list_notices : list[dict]
+        The PR's issue comments (GraphQL nodes), oldest first.
+    set_roster : set[str]
+        Normalised-or-raw logins that count as reviewers.
+
+    Returns
+    -------
+    list[dict]
+        Review-shaped dicts: ``author``, ``state``, ``body``, ``submittedAt``.
     """
     return [
         {
@@ -1933,6 +2324,20 @@ def _marker_notices_as_reviews(
 
     A roster author's marker comment is already returned by :func:`_notices_as_reviews`, so it is
     left out here; counting it twice would report one body as two problems.
+
+    Parameters
+    ----------
+    list_notices : list[dict]
+        The PR's issue comments (GraphQL nodes), oldest first.
+    tuple_markers : tuple[str, ...]
+        Roster ``comment-marker`` strings.
+    set_roster : set[str]
+        Normalised-or-raw logins that count as reviewers.
+
+    Returns
+    -------
+    list[dict]
+        Review-shaped dicts: ``author``, ``state``, ``body``, ``submittedAt``.
     """
     return [
         {
@@ -1953,6 +2358,18 @@ def _count_authority(dict_review: dict, *, tuple_markers: tuple[str, ...]) -> st
 
     A trusted marker comment is posted by a person on the ladder's behalf, so its count is read
     with the ladder app's authority; every other review speaks as its own author.
+
+    Parameters
+    ----------
+    dict_review : dict
+        Review node, or a comment in review shape.
+    tuple_markers : tuple[str, ...]
+        Roster ``comment-marker`` strings.
+
+    Returns
+    -------
+    str
+        A login; ``""`` when the review has no author.
     """
     if _is_marker_comment(dict_review, tuple_markers=tuple_markers):
         return next(iter(_SET_LADDER_AUTHORS))
@@ -1974,6 +2391,20 @@ def body_finding_key(str_path: str, *, str_title: str, str_severity: str = "") -
     The line number is deliberately not part of the key: lines shift on every merge from main,
     so keying by (path, line) would demand a second reply for an unchanged finding. Severity is
     part of it, so a finding re-reported at a higher severity demands a fresh reply.
+
+    Parameters
+    ----------
+    str_path : str
+        File the finding is about.
+    str_title : str
+        Finding title as printed in the body.
+    str_severity : str, optional
+        Severity label; ``""`` when the block has none.
+
+    Returns
+    -------
+    str
+        Version prefix followed by a SHA-256 hex digest.
     """
 
     def _norm(str_text: str) -> str:
@@ -1989,6 +2420,16 @@ def body_findings(str_body: str | None) -> list[dict[str, str]]:
 
     ``line`` and ``title`` are stored for the report only; ``line`` is ``""`` when the block
     names no line.
+
+    Parameters
+    ----------
+    str_body : str | None
+        Markdown body of a review; ``None`` is read as empty.
+
+    Returns
+    -------
+    list[dict[str, str]]
+        One dict per finding block, in body order.
     """
     return [
         {
@@ -2013,13 +2454,38 @@ def _parses_completely(list_lines: list[str], *, int_parsed: int) -> bool:
 
     Every finding line must end in ``(N)`` and the counts must sum to the parsed blocks, so a
     body with a block the regex missed is never carried (it fails closed).
+
+    Parameters
+    ----------
+    list_lines : list[str]
+        Lines of the body that declare findings.
+    int_parsed : int
+        Number of finding blocks that parsed.
+
+    Returns
+    -------
+    bool
+        ``True`` only when every line declares a count and the sum matches.
     """
     list_counts = [_RE_DECLARED_COUNT.search(str_line) for str_line in list_lines]
     return all(list_counts) and sum(int(m.group(1)) for m in list_counts if m) == int_parsed
 
 
 def _new_finding_names(list_found: list[dict[str, str]], *, cnt_new: Counter[str]) -> str:
-    """Return a count, then ``path[:line]: title`` per unanswered finding, ``; `` joined."""
+    """Return a count, then ``path[:line]: title`` per unanswered finding, ``; `` joined.
+
+    Parameters
+    ----------
+    list_found : list[dict[str, str]]
+        Findings parsed from one review body.
+    cnt_new : Counter[str]
+        How many times each finding key is still unanswered.
+
+    Returns
+    -------
+    str
+        A single-line summary of the unanswered findings.
+    """
     cnt_left = Counter(cnt_new)
     list_names = []
     for dict_found in list_found:
@@ -2041,6 +2507,18 @@ def _carried_reviews(
     multiplicity, was answered earlier. A review with no parsable block is never carried.
     A completely parsed review that is not carried but repeats an answered finding maps to
     the findings no earlier reply answered, so the problem can name those alone.
+
+    Parameters
+    ----------
+    list_hits : list[tuple[dict, list[str]]]
+        Pairs of a findings review and its finding lines.
+    fn_answered : Callable[[dict], bool]
+        Tells whether a review received an answer.
+
+    Returns
+    -------
+    tuple[set[int], dict[int, str]]
+        Carried ``id()`` values, then new-finding summaries keyed by ``id()``.
     """
     cnt_answered: Counter[str] = Counter()
     set_carried: set[int] = set()
@@ -2166,6 +2644,20 @@ def _unanswered_message(
 
     ``dict_new`` maps a partly-answered review's ``id()`` to the findings no earlier reply
     answered; when it holds this review, the problem names those alone.
+
+    Parameters
+    ----------
+    dict_review : dict
+        The unanswered review node.
+    list_lines : list[str]
+        Its finding lines; the first is quoted.
+    dict_new : dict[int, str] | None, optional
+        New-finding summaries keyed by review ``id()``.
+
+    Returns
+    -------
+    str
+        The problem line for the report.
     """
     str_new = (dict_new or {}).get(id(dict_review), "")
     str_id = _review_id(dict_review)
@@ -2257,13 +2749,37 @@ def parse_args(list_argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def _print_skip(bool_json: bool, *, str_reason: str) -> int:
-    """Print a self-skip in the requested representation and return ``0``."""
+    """Print a self-skip in the requested representation and return ``0``.
+
+    Parameters
+    ----------
+    bool_json : bool
+        Whether ``--json`` was asked for: print one JSON document instead of prose.
+    str_reason : str
+        Why the gate did not run.
+
+    Returns
+    -------
+    int
+        Always ``0``, the passing exit code.
+    """
     print(json.dumps({"status": "skipped", "reason": str_reason}) if bool_json else str_reason)
     return 0
 
 
 def _declares_opt_out(str_text: str) -> bool:
-    """Return whether roster text declares a top-level boolean ``adopted: false``."""
+    """Return whether roster text declares a top-level boolean ``adopted: false``.
+
+    Parameters
+    ----------
+    str_text : str
+        YAML text of a roster file.
+
+    Returns
+    -------
+    bool
+        ``True`` only for a mapping with ``adopted`` set to ``false``.
+    """
     dict_yaml = yaml.safe_load(str_text) or {}
     return isinstance(dict_yaml, dict) and dict_yaml.get("adopted") is False
 
@@ -2289,7 +2805,18 @@ def roster_opted_out(path_root: pathlib.Path) -> bool:
 
 
 def _gh_api_text(list_args: list[str]) -> str | None:
-    """Run ``gh api``; return stdout, ``""`` on a confirmed 404, ``None`` on any other failure."""
+    """Run ``gh api``; return stdout, ``""`` on a confirmed 404, ``None`` on any other failure.
+
+    Parameters
+    ----------
+    list_args : list[str]
+        Arguments appended to ``gh api``.
+
+    Returns
+    -------
+    str | None
+        Response text, never empty on success.
+    """
     try:
         cls_run = subprocess.run(  # noqa: S603
             ["gh", "api", *list_args],  # noqa: S607
@@ -2312,6 +2839,18 @@ def _base_roster_text(str_repo_full: str, *, str_base: str) -> str | None:
     The repo root comes first (Python scaffolds), then ``.github/`` (TypeScript scaffolds, whose
     workflow stages that copy to the root only on the runner — blueprintx#969). Only a confirmed
     404 moves on to the next location; any other failure returns ``None`` (fail closed).
+
+    Parameters
+    ----------
+    str_repo_full : str
+        Repository as ``owner/name``.
+    str_base : str
+        Base branch name.
+
+    Returns
+    -------
+    str | None
+        ``None`` also when no location holds a roster.
     """
     str_ref = urllib.parse.quote(str_base, safe="")
     for str_path in _ROSTER_PATHS:
@@ -2359,7 +2898,18 @@ def base_opted_out(str_repo_full: str, *, str_number: str) -> bool:
 
 
 def _print_missing_parser(bool_json: bool) -> int:
-    """Print the missing-PyYAML failure in the requested representation and return ``1``."""
+    """Print the missing-PyYAML failure in the requested representation and return ``1``.
+
+    Parameters
+    ----------
+    bool_json : bool
+        Whether ``--json`` was asked for: print one JSON document instead of prose.
+
+    Returns
+    -------
+    int
+        Always ``1``, the failing exit code.
+    """
     str_reason = (
         f"PyYAML is not importable, so {_ROSTER_FILE} cannot be read and this required gate "
         "would check nothing. Install it (`pip install pyyaml`)."
@@ -2379,6 +2929,20 @@ def _print_missing_roster(
 
     ``str_code`` is the ``--json`` ``reason``: ``opt_out_refused`` tells a consumer the roster IS
     present and opts out, but the base branch does not back it (blueprintx#955).
+
+    Parameters
+    ----------
+    bool_json : bool
+        Whether ``--json`` was asked for: print one JSON document instead of prose.
+    str_detail : str, optional
+        Message replacing the default one.
+    str_code : str, optional
+        Machine-readable ``reason`` for ``--json``.
+
+    Returns
+    -------
+    int
+        Always ``1``, the failing exit code.
     """
     str_reason = str_detail or (
         f"{_ROSTER_FILE} is missing or unreadable, so this required gate would check nothing. "
@@ -2397,7 +2961,24 @@ def _print_missing_roster(
 def _print_missing_review(
     bool_json: bool, *, str_missing: str, list_notices: list[dict], set_reviewers: set[str]
 ) -> int:
-    """Print the missing-review failure in the requested representation and return ``1``."""
+    """Print the missing-review failure in the requested representation and return ``1``.
+
+    Parameters
+    ----------
+    bool_json : bool
+        Whether ``--json`` was asked for: print one JSON document instead of prose.
+    str_missing : str
+        The failure message.
+    list_notices : list[dict]
+        The PR's issue comments (GraphQL nodes), oldest first.
+    set_reviewers : set[str]
+        Logins whose newest notice is classified under ``--json``.
+
+    Returns
+    -------
+    int
+        Always ``1``, the failing exit code.
+    """
     if bool_json:
         str_notice = newest_roster_notice(list_notices, set_roster=set_reviewers)
         print(
@@ -2421,7 +3002,22 @@ def _print_review_body_problems(
     list_problems: list[str],
     list_thread_problems: list[str] | None = None,
 ) -> int:
-    """Print the unanswered-review-body failure, with any thread failures too; return ``1``."""
+    """Print the unanswered-review-body failure, with any thread failures too; return ``1``.
+
+    Parameters
+    ----------
+    bool_json : bool
+        Whether ``--json`` was asked for: print one JSON document instead of prose.
+    list_problems : list[str]
+        Unanswered review-body problems.
+    list_thread_problems : list[str] | None, optional
+        Thread problems to report alongside them.
+
+    Returns
+    -------
+    int
+        Always ``1``, the failing exit code.
+    """
     list_thread_problems = list_thread_problems or []
     if bool_json:
         print(
@@ -2457,6 +3053,24 @@ def _print_thread_verdict(
 
     A carried-forward review is shown in the verdict itself: a ``carried_forward_from`` field
     under ``--json`` (stdout stays one document), one extra line otherwise.
+
+    Parameters
+    ----------
+    bool_json : bool
+        Whether ``--json`` was asked for: print one JSON document instead of prose.
+    list_problems : list[str]
+        Thread problems; empty means a pass.
+    int_threads : int
+        Number of threads examined.
+    bool_require_resolved : bool
+        Whether answered threads also had to be resolved.
+    str_carried : str, optional
+        Commit of the carried-forward review; ``""`` when none.
+
+    Returns
+    -------
+    int
+        ``1`` when there are problems, else ``0``.
     """
     if bool_json:
         dict_verdict = {
@@ -2477,7 +3091,18 @@ def _print_thread_verdict(
 
 
 def _head_committed_date(dict_pr: dict) -> str:
-    """Return the head commit's ``committedDate``, or ``""`` when the query did not carry it."""
+    """Return the head commit's ``committedDate``, or ``""`` when the query did not carry it.
+
+    Parameters
+    ----------
+    dict_pr : dict
+        The ``pullRequest`` node.
+
+    Returns
+    -------
+    str
+        ISO-8601 timestamp.
+    """
     dict_commit = ((dict_pr.get("commits", {}).get("nodes") or [{}])[0].get("commit")) or {}
     return dict_commit.get("committedDate") or ""
 
@@ -2485,7 +3110,24 @@ def _head_committed_date(dict_pr: dict) -> str:
 def _unanswered_bodies(
     dict_pr: dict, *, list_notices: list[dict], set_roster: set[str], set_reviewers: set[str]
 ) -> list[str]:
-    """Return :func:`find_review_body_problems` for one fetched ``pullRequest`` node."""
+    """Return :func:`find_review_body_problems` for one fetched ``pullRequest`` node.
+
+    Parameters
+    ----------
+    dict_pr : dict
+        The ``pullRequest`` node.
+    list_notices : list[dict]
+        The PR's issue comments (GraphQL nodes), oldest first.
+    set_roster : set[str]
+        Normalised-or-raw logins that count as reviewers.
+    set_reviewers : set[str]
+        Logins that can submit a review.
+
+    Returns
+    -------
+    list[str]
+        One problem per unanswered findings body.
+    """
     return find_review_body_problems(
         dict_pr.get("reviews", {}).get("nodes", []),
         list_notices=list_notices,
@@ -2496,7 +3138,18 @@ def _unanswered_bodies(
 
 
 def _parse_time(str_time: str) -> datetime.datetime:
-    """Parse a GitHub ISO-8601 timestamp; raise ``ValueError`` when it is missing or malformed."""
+    """Parse a GitHub ISO-8601 timestamp; raise ``ValueError`` when it is missing or malformed.
+
+    Parameters
+    ----------
+    str_time : str
+        Timestamp, ``Z`` suffix allowed.
+
+    Returns
+    -------
+    datetime.datetime
+        The timezone-aware instant.
+    """
     return datetime.datetime.fromisoformat(str_time.replace("Z", "+00:00"))
 
 
@@ -2506,6 +3159,20 @@ def _after_base_change(dict_pr: dict, *, list_items: list[dict], str_key: str) -
     Applied to reviews (``submittedAt``) and completion notices (``createdAt``) alike: both are
     evidence about the base they were written against. Fails closed: an unreadable event time
     drops every item, an unreadable item time drops that item.
+
+    Parameters
+    ----------
+    dict_pr : dict
+        The ``pullRequest`` node, whose ``timelineItems`` are the base changes.
+    list_items : list[dict]
+        Review or comment nodes to filter.
+    str_key : str
+        Name of the timestamp field on each item.
+
+    Returns
+    -------
+    list[dict]
+        The items still valid for the current base.
     """
     list_changes = (dict_pr.get("timelineItems") or {}).get("nodes") or []
     if not list_changes:
@@ -2522,6 +3189,16 @@ def current_reviews(dict_pr: dict) -> list[dict]:
 
     The one review list the gate and ``retry_rate_limited_review.py`` both judge, so the retry
     never treats as reviewed a head the gate refuses.
+
+    Parameters
+    ----------
+    dict_pr : dict
+        The ``pullRequest`` node.
+
+    Returns
+    -------
+    list[dict]
+        Review nodes valid for the current base.
     """
     return _after_base_change(
         dict_pr,
@@ -2531,7 +3208,22 @@ def current_reviews(dict_pr: dict) -> list[dict]:
 
 
 def _stamped_after(dict_item: dict, *, str_key: str, dt_change: datetime.datetime) -> bool:
-    """Return whether one item's ``str_key`` time is after ``dt_change``; ``False`` if unknown."""
+    """Return whether one item's ``str_key`` time is after ``dt_change``; ``False`` if unknown.
+
+    Parameters
+    ----------
+    dict_item : dict
+        A review or comment node.
+    str_key : str
+        Name of its timestamp field.
+    dt_change : datetime.datetime
+        Instant of the latest base change.
+
+    Returns
+    -------
+    bool
+        ``True`` when the item is strictly newer.
+    """
     try:
         return _parse_time(dict_item.get(str_key) or "") > dt_change
     except (ValueError, TypeError):
@@ -2545,6 +3237,20 @@ def _review_times(
 
     Dismissed reviews and thread replies are skipped, as :func:`reviewed_commits` and
     :func:`counts_as_review` skip them; ``None`` for the roster keeps every author.
+
+    Parameters
+    ----------
+    dict_pr : dict
+        The ``pullRequest`` node.
+    str_oid : str
+        Commit the reviews must be written against.
+    set_roster : set[str] | None
+        Normalised logins to keep; ``None`` keeps every author.
+
+    Returns
+    -------
+    list[datetime.datetime]
+        Submission instants, in the order the reviews came.
     """
     return [
         _parse_time(dict_review.get("submittedAt") or "")
@@ -2646,6 +3352,16 @@ def _is_dependabot_commit(dict_node: dict) -> bool:
     """Return whether one commit is Dependabot's: its email AND a valid GitHub web-flow signature.
 
     The author email alone is forgeable by any pusher; only GitHub's own signature is not.
+
+    Parameters
+    ----------
+    dict_node : dict
+        One node of the PR's commits, wrapping ``commit``.
+
+    Returns
+    -------
+    bool
+        ``True`` only with both the email and the GitHub signature.
     """
     dict_commit = dict_node.get("commit") or {}
     str_email = (dict_commit.get("author") or {}).get("email") or ""
@@ -2658,7 +3374,18 @@ def _is_dependabot_commit(dict_node: dict) -> bool:
 
 
 def _is_dependabot_bot(dict_author: dict) -> bool:
-    """Return whether a PR author node is the ``dependabot`` ``Bot`` actor."""
+    """Return whether a PR author node is the ``dependabot`` ``Bot`` actor.
+
+    Parameters
+    ----------
+    dict_author : dict
+        An ``author`` node.
+
+    Returns
+    -------
+    bool
+        ``False`` for a user with the same name.
+    """
     return (
         dict_author.get("__typename") == "Bot"
         and normalise_login(dict_author.get("login") or "") == "dependabot"
@@ -2669,6 +3396,18 @@ def _gh_rest_list(str_path: str, *, str_key: str) -> list[dict] | None:
     """Return the complete ``str_key`` array served at ``str_path``, or ``None`` when unreadable.
 
     Truncated (``total_count`` above the page), failed or malformed responses are ``None``.
+
+    Parameters
+    ----------
+    str_path : str
+        REST path handed to ``gh api``.
+    str_key : str
+        Array field of the response.
+
+    Returns
+    -------
+    list[dict] | None
+        The array, possibly empty.
     """
     try:
         cls_run = subprocess.run(  # noqa: S603
@@ -2699,6 +3438,20 @@ def fetch_head_push_time(str_repo_full: str, *, str_head_oid: str, str_number: s
     another PR on the same sha are no evidence. There is deliberately no fallback to
     repository-wide check-runs, which cannot be scoped to a PR. A later non-push run of the
     same event (an edit) moves the time later, which only makes the gate stricter.
+
+    Parameters
+    ----------
+    str_repo_full : str
+        Repository as ``owner/name``.
+    str_head_oid : str
+        Commit oid of the PR head.
+    str_number : str
+        Pull request number, as text.
+
+    Returns
+    -------
+    str
+        ISO-8601 ``created_at`` of that run.
     """
     if not str_head_oid or not str_number:
         return ""
@@ -2720,6 +3473,18 @@ def dependabot_pushed_head(str_repo_full: str, *, str_head_oid: str) -> bool:
 
     Commit metadata can be forged by anyone with write access; the actor of the run is who
     pushed. Unreadable, empty or truncated results fail closed.
+
+    Parameters
+    ----------
+    str_repo_full : str
+        Repository as ``owner/name``.
+    str_head_oid : str
+        Commit oid of the PR head.
+
+    Returns
+    -------
+    bool
+        ``True`` only with at least one run and all of them Dependabot's.
     """
     if not str_head_oid:
         return False
@@ -2791,7 +3556,24 @@ def _missing_review(
     set_reviewers: set[str],
     str_number: str = "",
 ) -> tuple[str | None, str]:
-    """Return :func:`check_missing_review` for one fetched ``pullRequest`` node."""
+    """Return :func:`check_missing_review` for one fetched ``pullRequest`` node.
+
+    Parameters
+    ----------
+    dict_pr : dict
+        The ``pullRequest`` node.
+    str_repo_full : str
+        Repository as ``owner/name``.
+    set_reviewers : set[str]
+        Logins that can submit a review.
+    str_number : str, optional
+        Pull request number, as text; ``""`` leaves the push time unknown.
+
+    Returns
+    -------
+    tuple[str | None, str]
+        Problem (``None`` when satisfied) and carried-forward commit (``""`` if none).
+    """
     if dependabot_review_exempt(
         dict_pr,
         fn_pusher=lambda str_oid: dependabot_pushed_head(str_repo_full, str_head_oid=str_oid),
@@ -2825,7 +3607,20 @@ def _missing_review(
 
 
 def _roster_error_verdict(bool_json: bool, *, err: Exception) -> int:
-    """Print the missing or malformed roster verdict for ``err`` and return its exit code."""
+    """Print the missing or malformed roster verdict for ``err`` and return its exit code.
+
+    Parameters
+    ----------
+    bool_json : bool
+        Whether ``--json`` was asked for: print one JSON document instead of prose.
+    err : Exception
+        What reading the roster raised.
+
+    Returns
+    -------
+    int
+        Always ``1``, the failing exit code.
+    """
     str_code = "missing_roster"
     if isinstance(err, (yaml.YAMLError, ValueError)):
         str_code = "malformed_roster"
@@ -2835,7 +3630,22 @@ def _roster_error_verdict(bool_json: bool, *, err: Exception) -> int:
 def _roster_or_verdict(
     bool_json: bool, *, str_repo_full: str, str_number: str
 ) -> tuple[dict[str, str], int | None]:
-    """Return the roster, or the exit code of the skip/failure that ends the run early."""
+    """Return the roster, or the exit code of the skip/failure that ends the run early.
+
+    Parameters
+    ----------
+    bool_json : bool
+        Whether ``--json`` was asked for: print one JSON document instead of prose.
+    str_repo_full : str
+        Repository as ``owner/name``.
+    str_number : str
+        Pull request number, as text.
+
+    Returns
+    -------
+    tuple[dict[str, str], int | None]
+        ``(roster, None)`` to go on, or ``({}, exit_code)`` to stop with that code.
+    """
     path_cwd = pathlib.Path.cwd()
     try:
         bool_pr_opt_out = roster_opted_out(path_cwd)
@@ -2953,6 +3763,11 @@ def _write_checked_head(str_head: str) -> None:
 
     An unwritable path is reported on stderr instead of raised: the file then stays absent, and
     the reporting step turns a missing file into a failure verdict, so the gate fails closed.
+
+    Parameters
+    ----------
+    str_head : str
+        Commit oid the gate evaluated.
     """
     str_path = os.environ.get("CHECKED_HEAD_FILE", "")
     if not str_path:
