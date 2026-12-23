@@ -620,6 +620,9 @@ jobs:
       - name: Template residue gate should-fail tests (blueprintx#1222)
         run: bash tests/test_check_template_residue.sh
 
+      - name: Git hooks are installed at scaffold time (blueprintx#1373)
+        run: bash tests/test_scaffold_git_hooks.sh
+
   readme-structure:
     name: README structure gate — plain headings, slug sections, Authors links
     runs-on: ubuntu-latest
