@@ -2941,3 +2941,19 @@ branch is checked since #1339, so its approval takes the same path.
 > `tests/test_actions_policy_workflows.sh` (over the real templates: the allowed events cover
 > every listed file, every skeleton that ships one ships the script, and no workflow text checks
 > out PR code; it does not see code inside called scripts or actions).
+
+## Dependabot PRs are merged by hand in this repository (blueprintx#1438)
+
+> **Decision** (owner, 2026-12-23). The four CodeQL `Analyze (...)` checks stay required, and the
+> owner merges Dependabot PRs by hand after updating the branch. The steps are in
+> [Dependabot auto-merge](dependabot-auto-merge.md).
+>
+> **Why.** CodeQL default setup does not run on a PR that holds only Dependabot commits (0 of 165
+> runs since 2026-11-27), so the PR stays blocked with nothing red. Updating the branch starts
+> CodeQL, but it is a human push, which voids auto-merge.
+>
+> **Why not drop the four checks.** A PR could merge before a slow analysis finishes, and the
+> code-scanning rule may still block a head with no analysis (#967).
+>
+> **Why not treat a merge of `main` as neutral in the disarm rule.** It adds code to a security
+> rule, and somebody still has to update the branch.

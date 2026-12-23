@@ -189,3 +189,7 @@ would deadlock.
 ## Dependabot PRs and `Review threads answered`
 
 A pure Dependabot patch/minor PR passes this check without a review; a major still needs one. The rules are in [Dependabot auto-merge](dependabot-auto-merge.md) (blueprintx#800).
+
+In this repository such a PR still waits for the four CodeQL `Analyze (...)` checks, which do not
+run on Dependabot-only commits, so the owner merges it by hand. The steps are on the same page
+(blueprintx#1438).
