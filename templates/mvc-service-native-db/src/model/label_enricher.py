@@ -30,6 +30,13 @@ class LabelEnricher(metaclass=TypeChecker):
     """
 
     def __init__(self, path_labels: Path) -> None:
+        """Keep the path of the label map.
+
+        Parameters
+        ----------
+        path_labels : pathlib.Path
+            The JSON file mapping a stringified ``id`` to its label.
+        """
         self.path_labels = path_labels
 
     def enrich(self, df_report: pd.DataFrame) -> pd.DataFrame:

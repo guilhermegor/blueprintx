@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 from typing import cast
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 
 try:
@@ -45,6 +45,22 @@ class PostgresDatabaseHandler(DatabaseHandler):
     """
 
     def __init__(self, *, dsn: str, table: str = "records", id_field: str = "id") -> None:
+        """Validate the identifiers, parse the DSN and create the backing table.
+
+        Parameters
+        ----------
+        dsn : str
+            Connection string for psycopg.
+        table : str
+            Table name used for storage (default ``"records"``).
+        id_field : str
+            Identifier field name (default ``"id"``).
+
+        Raises
+        ------
+        ImportError
+            If ``psycopg`` is not installed.
+        """
         if psycopg is None:
             raise ImportError(
                 "psycopg is required for PostgresDatabaseHandler; install psycopg[binary]."
@@ -176,6 +192,11 @@ class PostgresDatabaseHandler(DatabaseHandler):
         -------
         Path
             Path to the created backup file.
+
+        Raises
+        ------
+        RuntimeError
+            If ``pg_dump`` is not found in ``PATH`` or exits with a non-zero status.
         """
         path_target = Path(target_path)
         path_target.parent.mkdir(parents=True, exist_ok=True)
@@ -215,16 +236,34 @@ class PostgresDatabaseHandler(DatabaseHandler):
         """No-op because connections are opened per operation."""
 
     def _connect(self) -> DbManagedConnection:
-        """Create a psycopg connection using the configured DSN."""
+        """Create a psycopg connection using the configured DSN.
+
+        Returns
+        -------
+        DbManagedConnection
+            An open connection; the caller closes it.
+        """
         return cast(DbManagedConnection, psycopg.connect(self.dsn))
 
     @staticmethod
     def _parse_dsn(dsn: str) -> DsnParts:
-        """Parse a PostgreSQL DSN into connection parts for pg_dump."""
+        """Parse a PostgreSQL DSN into connection parts for pg_dump.
+
+        Parameters
+        ----------
+        dsn : str
+            The connection string, e.g. ``postgresql://user:pw@host:5432/db``.
+
+        Returns
+        -------
+        DsnParts
+            ``user``, ``password``, ``host``, ``port`` and ``database``; ``None`` for any part
+            the DSN omits.
+        """
         cls_parsed = urlparse(dsn)
         return {
-            "user": cls_parsed.username,
-            "password": cls_parsed.password,
+            "user": unquote(cls_parsed.username) if cls_parsed.username else None,
+            "password": unquote(cls_parsed.password) if cls_parsed.password else None,
             "host": cls_parsed.hostname,
             "port": cls_parsed.port,
             "database": (cls_parsed.path.lstrip("/") if cls_parsed.path else None),

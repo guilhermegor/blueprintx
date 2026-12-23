@@ -34,6 +34,13 @@ class SQLAlchemyRecordRepository(Repository[dict[str, object]]):
     """
 
     def __init__(self, session: Session) -> None:
+        """Bind the repository to a session.
+
+        Parameters
+        ----------
+        session : Session
+            SQLAlchemy session for database operations.
+        """
         super().__init__(session)
 
     def add(self, entity: dict[str, object]) -> dict[str, object]:

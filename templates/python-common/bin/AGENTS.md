@@ -129,7 +129,9 @@ that failed. `export` is a *plugin* subcommand, so `requirements.txt` pins
 "which install resolves when `.venv/bin` is NOT on `PATH`, and does that one have the
 subcommand?".
 
-`bin/ensure_env.sh` seeds `.env` from `.env.example` for `init` (no-op if `.env`
+`bin/ensure_env.sh` seeds `.env` from `.env.example` for `init` and runs first in
+`venv.sh` too, because the pip fallback prunes DB drivers by the `DB_BACKEND` it reads from
+`.env` at venv time (no-op if `.env`
 exists; an info-line no-op when the tier ships no template). `bin/precommit.sh` installs the
 pre-commit hooks and **skips gracefully** when run off a git work tree (a shipped zip
 with no `.git`) so `init` still completes.

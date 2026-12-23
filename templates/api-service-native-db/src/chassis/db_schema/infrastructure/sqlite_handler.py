@@ -27,6 +27,17 @@ class SQLiteDatabaseHandler(DatabaseHandler):
     def __init__(
         self, *, db_path: str | Path, table: str = "records", id_field: str = "id"
     ) -> None:
+        """Create the database directory, validate the identifiers and create the table.
+
+        Parameters
+        ----------
+        db_path : str | Path
+            Location of the SQLite database file.
+        table : str
+            Table name used for storage (default ``"records"``).
+        id_field : str
+            Identifier field name (default ``"id"``).
+        """
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         validate_sql_identifier(table, label="table")
@@ -145,8 +156,26 @@ class SQLiteDatabaseHandler(DatabaseHandler):
         torn or simply stale, and neither shows up as an error. ``Connection.backup``
         takes SQLite's own locks and produces a consistent snapshot of a live
         database.
+
+        Parameters
+        ----------
+        target_path : str | Path
+            Destination file; its parent directory is created.
+
+        Returns
+        -------
+        Path
+            The path of the written backup.
+
+        Raises
+        ------
+        ValueError
+            If ``target_path`` is the live database file, which the backup API would wait on
+            forever.
         """
         path_target = Path(target_path)
+        if path_target.resolve() == self.db_path.resolve():
+            raise ValueError("backup target must differ from the live database file")
         path_target.parent.mkdir(parents=True, exist_ok=True)
         with (
             closing(self._connect()) as cls_source,
