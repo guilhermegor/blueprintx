@@ -237,7 +237,8 @@ def _open_pr_files(
     """Map each open non-draft PR to its paths, plus the PRs whose file list GitHub capped.
 
     A PR file list stops at PR_FILE_CAP files, so a capped PR may overlap through a file the
-    API omitted; the caller updates it unconditionally. Unreadable PRs are logged and skipped.
+    API omitted; the caller updates it unconditionally. An unreadable PR is logged and kept
+    with an empty set, so it is updated only when the merge's own file list is capped.
 
     Parameters
     ----------
@@ -603,7 +604,8 @@ def _roster_commands() -> list[str]:
     Returns
     -------
     list[str]
-        Comment bodies to post on each updated PR.
+        Review commands to post on an updated PR whose own patch changed; empty when
+        there is nobody to ask.
     """
     if check_review_threads is None:
         print("::warning::check_review_threads.py is not importable: no review will be requested")
