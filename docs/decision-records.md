@@ -2950,7 +2950,7 @@ branch is checked since #1339, so its approval takes the same path.
 >
 > **Why.** CodeQL default setup does not run on a PR that holds only Dependabot commits (0 of 165
 > runs since 2026-11-27), so the PR stays blocked with nothing red. Updating the branch starts
-> CodeQL, but it is a human push, which voids auto-merge.
+> CodeQL, but it is a human push, which voids auto-merge and the review exemption.
 >
 > **Why not drop the four checks.** A PR could merge before a slow analysis finishes, and the
 > code-scanning rule may still block a head with no analysis (#967).
