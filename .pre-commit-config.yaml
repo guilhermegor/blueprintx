@@ -81,7 +81,8 @@ repos:
       - id: shellcheck
         name: shellcheck (bin/**/*.sh)
         entry: bash bin/ci/check_shell.sh
-        language: system
+        language: python
+        additional_dependencies: [shellcheck-py==0.12.0.1]
         pass_filenames: false
         files: ^(bin|templates/common)/.*\.sh$|^templates/common/\.editorconfig$
 
@@ -116,7 +117,8 @@ repos:
       - id: lint-actions
         name: actionlint (workflows, repo + templates)
         entry: bash bin/ci/check_actions.sh
-        language: system
+        language: python
+        additional_dependencies: [shellcheck-py==0.12.0.1]
         pass_filenames: false
         files: (^|/)\.github/workflows/.*\.(yml|yaml)$
 
@@ -456,6 +458,13 @@ repos:
         language: system
         pass_filenames: false
         files: ^(bin/lib/(scaffold_(python_templates|provenance)|common)\.sh|templates/(python-)?common/.*|bin/scaffold/python_lib_minimal\.sh|templates/python-common/bin/check_template_drift\.py|tests/test_scaffold_python_templates\.sh)$
+
+      - id: actions-policy-workflows-tests
+        name: Actions policy covers only safe, shipped workflows (blueprintx#1417)
+        entry: bash tests/test_actions_policy_workflows.sh
+        language: system
+        pass_filenames: false
+        files: ^(bin/(lib|scaffold)/[a-z_]+\.sh|templates/.*(\.github/workflows/.*|enable_repo_rules\.sh|skeleton\.meta)|tests/test_actions_policy_workflows\.sh)$
 
       - id: scaffold-list-copies-tests
         name: scaffold --list-copies tests, every tier (blueprintx#872)

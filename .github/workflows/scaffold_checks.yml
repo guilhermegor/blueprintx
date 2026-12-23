@@ -24,8 +24,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install ShellCheck
-        run: command -v shellcheck >/dev/null || { sudo apt-get update && sudo apt-get install -y --no-install-recommends shellcheck; }
+      - name: Install ShellCheck (pinned + checksum-verified)
+        run: bash bin/install_shellcheck.sh
 
       - name: Install shfmt
         run: command -v shfmt >/dev/null || { sudo apt-get update && sudo apt-get install -y --no-install-recommends shfmt; }
@@ -313,6 +313,9 @@ jobs:
           echo "${ACTIONLINT_SHA256}  /tmp/actionlint.tar.gz" | sha256sum -c -
           sudo tar -xzf /tmp/actionlint.tar.gz -C /usr/local/bin actionlint
 
+      - name: Install ShellCheck (pinned + checksum-verified)
+        run: bash bin/install_shellcheck.sh
+
       - name: Lint workflows
         env:
           LINT_ACTIONS_REQUIRED: "1"
@@ -541,6 +544,9 @@ jobs:
 
       - name: Run the scaffold git-remote should-fail suite (blueprintx#732)
         run: bash tests/test_scaffold_git_remote.sh
+
+      - name: Run the Actions policy workflows suite (blueprintx#1417)
+        run: bash tests/test_actions_policy_workflows.sh
 
       - name: Run the failed-first-push end-to-end suite (blueprintx#1415)
         run: bash tests/test_scaffold_push_failure.sh

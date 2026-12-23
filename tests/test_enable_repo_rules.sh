@@ -360,6 +360,166 @@ STUB
     assert_lacks "the PUT body never carries strict true" '"strict_required_status_checks_policy":true' "$(cat "$WORK_DIR/flip.json" 2>/dev/null)"
 }
 
+run_policy() {
+    local str_dir="$WORK_DIR/pol"
+    rm -rf "$str_dir"
+    mkdir -p "$str_dir/proj/bin/lib" "$str_dir/proj/.github/workflows"
+    cp "$SCRIPT" "$str_dir/proj/bin/"
+    cp "$REPO_ROOT/templates/common/bin/lib/common.sh" "$REPO_ROOT/templates/python-common/bin/lib/repo_slug.sh" "$str_dir/proj/bin/lib/"
+    cp "$REPO_ROOT/templates/common/.github/workflows/branch-has-issue.yml" \
+        "$REPO_ROOT/templates/python-common/.github/workflows/review-threads.yml" \
+        "$REPO_ROOT/templates/python-common/.github/workflows/pr-gate-late-rerun.yml" "$str_dir/proj/.github/workflows/"
+    cat >"$str_dir/gh" <<'STUB'
+#!/bin/bash
+set -f
+[ "$1 $2" = "auth status" ] && exit 0
+case "$*" in
+*"-X POST"*"/actions/policies"*)
+    cat >"$STUB_CAPTURE"
+    [ -z "${STUB_POST_FAIL:-}" ] || { echo "gh: Forbidden (HTTP 403)" >&2; exit 1; } ;;
+*"/actions/policies/7"*)
+    echo "hint: a notice on stderr" >&2
+    str_all="$*"
+    str_jq="${str_all##*--jq }"
+    jq -r "$str_jq" <<<"{\"enforcement\":\"${STUB_ENFORCEMENT:-active}\",
+        \"conditions\":{\"workflow_path\":{\"include\":$(jq -nc '$ARGS.positional' --args $STUB_EXISTS),
+        \"exclude\":$(jq -nc '$ARGS.positional' --args ${STUB_EXCLUDE:-})}},
+        \"rules\":[{\"type\":\"restrict_action_events\",\"parameters\":{\"allowed_events\":
+        $(jq -nc '$ARGS.positional' --args ${STUB_EVENTS:-pull_request_target pull_request_review pull_request_review_comment issue_comment})}}]}" ;;
+*"/actions/policies"*)
+    [ -z "${STUB_LIST_FAIL:-}" ] || { echo "gh: Forbidden (HTTP 403)" >&2; exit 1; }
+    echo "hint: a notice on stderr" >&2
+    [ -z "${STUB_EXISTS:-}" ] || echo "7 allow pull_request_target for base-only workflows" ;;
+"api repos/o/r --jq .private")
+    [ -z "${STUB_VIS_FAIL:-}" ] || exit 1
+    echo "${STUB_PRIVATE:-false}" ;;
+esac
+exit 0
+STUB
+    chmod +x "$str_dir/gh"
+    [ -z "${STUB_NO_WORKFLOWS:-}" ] || rm "$str_dir"/proj/.github/workflows/*
+    [ -z "${STUB_NESTED:-}" ] || git init -q "$str_dir"
+    [ -z "${STUB_ORIGIN:-}" ] || { git init -q "$str_dir/proj" && git -C "$str_dir/proj" remote add origin "$STUB_ORIGIN"; }
+    [ -z "${STUB_ONE_WORKFLOW:-}" ] || rm "$str_dir/proj/.github/workflows/review-threads.yml"
+    [ -z "${STUB_ON:-}" ] || printf "on:\n${STUB_ON}\n" >"$str_dir/proj/.github/workflows/branch-has-issue.yml"
+    [ -z "${STUB_ON_LINE:-}" ] || echo "$STUB_ON_LINE" >"$str_dir/proj/.github/workflows/branch-has-issue.yml"
+    PATH="$str_dir:$PATH" GITHUB_REPOSITORY=o/r STUB_CAPTURE="$str_dir/payload.json" \
+        bash "$str_dir/proj/bin/enable_repo_rules.sh" actions_policy 2>&1
+    echo "rc=$?"
+    cat "$str_dir/payload.json" 2>/dev/null
+}
+
+test_actions_policy_public_lists_only_shipped_target_workflows() {
+    local str_out
+    str_out="$(run_policy)"
+    assert_has "public repo gets the policy with exact files" \
+        '"include":\[".github/workflows/branch-has-issue.yml",".github/workflows/review-threads.yml"\]' "$str_out"
+    assert_has "review events stay allowed" '"pull_request_review_comment","issue_comment"' "$str_out"
+    assert_lacks "a workflow without the trigger is not listed" "late-rerun" "$str_out"
+}
+
+test_actions_policy_skips_say_why() {
+    local str_out str_live=".github/workflows/branch-has-issue.yml .github/workflows/review-threads.yml"
+    str_out="$(STUB_PRIVATE=true run_policy)"
+    assert_has "private repo says why" "is private" "$str_out"
+    assert_has "private repo exits 0" "rc=0" "$str_out"
+    assert_lacks "private repo writes no policy" "restrict_action_events" "$str_out"
+    str_out="$(STUB_EXISTS="$str_live" run_policy)"
+    assert_has "a matching policy says it is present" "already present" "$str_out"
+    assert_has "a matching policy exits 0" "rc=0" "$str_out"
+    assert_lacks "a matching policy is not recreated" "restrict_action_events" "$str_out"
+    str_out="$(STUB_EXISTS=.github/workflows/branch-has-issue.yml run_policy)"
+    assert_has "a stale policy names the missing file" "missing files: .github/workflows/review-threads.yml" "$str_out"
+    assert_has "a stale policy exits 1" "rc=1" "$str_out"
+    assert_has "a stale policy says to delete and rerun" "Delete it" "$str_out"
+    assert_lacks "a stale policy is not rewritten" "restrict_action_events" "$str_out"
+    str_out="$(STUB_NO_WORKFLOWS=1 run_policy)"
+    assert_has "no matching workflow says why" "No listed workflow" "$str_out"
+    assert_has "no matching workflow exits 0" "rc=0" "$str_out"
+}
+
+test_actions_policy_compares_the_whole_policy() {
+    local str_out str_live=".github/workflows/branch-has-issue.yml .github/workflows/review-threads.yml"
+    str_out="$(STUB_EXISTS="$str_live" STUB_ENFORCEMENT=disabled run_policy)"
+    assert_has "a disabled policy is named" "enforcement is 'disabled'" "$str_out"
+    assert_has "a disabled policy exits 1" "rc=1" "$str_out"
+    str_out="$(STUB_EXISTS="$str_live" STUB_EXCLUDE=.github/workflows/review-threads.yml run_policy)"
+    assert_has "an exclusion is named" "excluded files: .github/workflows/review-threads.yml" "$str_out"
+    assert_has "an exclusion exits 1" "rc=1" "$str_out"
+    str_out="$(STUB_EXISTS="$str_live" STUB_EVENTS=issue_comment run_policy)"
+    assert_has "missing events are named" "missing events: .*pull_request_target" "$str_out"
+    assert_has "missing events exit 1" "rc=1" "$str_out"
+    str_out="$(STUB_EXISTS="$str_live .github/workflows/old.yml" run_policy)"
+    assert_has "an extra file is named" "not shipped here: .github/workflows/old.yml" "$str_out"
+    assert_has "an extra file blocks nothing" "rc=0" "$str_out"
+}
+
+test_actions_policy_ignores_what_blocks_nothing() {
+    local str_out str_live=".github/workflows/branch-has-issue.yml .github/workflows/review-threads.yml"
+    str_out="$(STUB_EXISTS="$str_live" STUB_EXCLUDE=.github/workflows/old.yml run_policy)"
+    assert_has "an unrelated exclusion is named" "unrelated exclusions: .github/workflows/old.yml" "$str_out"
+    assert_has "an unrelated exclusion exits 0" "rc=0" "$str_out"
+    str_out="$(STUB_EXISTS="$str_live" STUB_EXCLUDE='.github/workflows/review-*' run_policy)"
+    assert_has "a wildcard exclusion of a listed file exits 1" "rc=1" "$str_out"
+    str_out="$(STUB_ONE_WORKFLOW=1 STUB_EXISTS=.github/workflows/branch-has-issue.yml STUB_EVENTS=pull_request_target run_policy)"
+    assert_has "only declared events are required" "already present" "$str_out"
+    assert_lacks "an undeclared event is not missing" "missing events" "$str_out"
+    assert_has "an undeclared event exits 0" "rc=0" "$str_out"
+}
+
+test_actions_policy_refuses_another_target() {
+    local str_out
+    str_out="$(STUB_ORIGIN=git@github.com:o/other.git run_policy)"
+    assert_has "another origin is refused with both names" "target is o/r but origin of .* is o/other" "$str_out"
+    assert_has "another origin exits 1" "rc=1" "$str_out"
+    assert_lacks "another origin writes nothing" "restrict_action_events" "$str_out"
+    str_out="$(STUB_ORIGIN=https://github.com/O/R.git run_policy)"
+    assert_has "the same origin in another case is written" "restrict_action_events" "$str_out"
+    assert_has "the success message names the repository" "created on o/r" "$str_out"
+}
+
+test_actions_policy_refuses_an_unlisted_event() {
+    local str_out str_on
+    for str_on in '  workflow_dispatch:\n  pull_request_target:' '    "schedule":\n    pull_request_target:' '  - push\n  - pull_request_target' '- push\n- pull_request_target'; do
+        str_out="$(STUB_ON="$str_on" run_policy)"
+        assert_has "an unlisted event is refused by file" "branch-has-issue.yml declares '[a-z_]*'" "$str_out"
+        assert_has "an unlisted event exits 1" "rc=1" "$str_out"
+        assert_lacks "an unlisted event writes nothing" "restrict_action_events" "$str_out"
+    done
+    str_out="$(STUB_ON_LINE='on: [push, pull_request_target]' run_policy)"
+    assert_has "an inline on: is refused" "unreadable-on-line" "$str_out"
+    assert_lacks "an inline on: writes nothing" "restrict_action_events" "$str_out"
+}
+
+test_actions_policy_failures_exit_non_zero() {
+    local str_out
+    str_out="$(STUB_POST_FAIL=1 run_policy)"
+    assert_has "a failed create warns with the retry command" "bin/enable_repo_rules.sh actions_policy)" "$str_out"
+    assert_has "a failed create exits 1" "rc=1" "$str_out"
+    str_out="$(STUB_VIS_FAIL=1 run_policy)"
+    assert_has "a failed visibility read says so" "Could not read the visibility" "$str_out"
+    assert_has "a failed visibility read exits 1" "rc=1" "$str_out"
+    str_out="$(STUB_LIST_FAIL=1 run_policy)"
+    assert_has "a failed listing says so" "Could not list Actions policies" "$str_out"
+    assert_has "a failed listing exits 1" "rc=1" "$str_out"
+    assert_lacks "a failed listing writes nothing" "restrict_action_events" "$str_out"
+}
+
+test_actions_policy_refuses_a_nested_copy() {
+    local str_out
+    str_out="$(STUB_NESTED=1 run_policy)"
+    assert_has "a copy below the repo root is refused" "not the root of its repository" "$str_out"
+    assert_lacks "a copy below the repo root writes nothing" "restrict_action_events" "$str_out"
+}
+
+test_actions_policy_public_lists_only_shipped_target_workflows
+test_actions_policy_skips_say_why
+test_actions_policy_compares_the_whole_policy
+test_actions_policy_ignores_what_blocks_nothing
+test_actions_policy_refuses_another_target
+test_actions_policy_refuses_an_unlisted_event
+test_actions_policy_failures_exit_non_zero
+test_actions_policy_refuses_a_nested_copy
 test_create_sends_strict_false
 test_apply_updates_the_active_twin
 test_verify_picks_the_active_ruleset_not_the_first

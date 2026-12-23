@@ -125,7 +125,7 @@ bash "$REPO_ROOT/bin/ci/check_review_config_shipped.sh" --project "$PROJECT_PATH
 
 bash "$PROJECT_PATH/bin/check_specs_structure.sh" --root "$PROJECT_PATH"
 str_probe="$(mktemp -d)"
-cp -r "$PROJECT_PATH/.specs" "$str_probe/.specs"
+cp -R "$PROJECT_PATH/.specs" "$str_probe/.specs"
 touch "$str_probe/.specs/notes.md"
 if bash "$PROJECT_PATH/bin/check_specs_structure.sh" --root "$str_probe" >/dev/null 2>&1; then
     echo "ERROR: the project's .specs/ gate accepted a stray top-level note" >&2
@@ -137,7 +137,7 @@ echo "The project's .specs/ gate passes its skeleton and rejects a stray note."
 
 bash "$PROJECT_PATH/bin/check_docs_boundary.sh" --root "$PROJECT_PATH"
 str_probe="$(mktemp -d)"
-cp -r "$PROJECT_PATH/docs" "$str_probe/docs"
+cp -R "$PROJECT_PATH/docs" "$str_probe/docs"
 mkdir -p "$str_probe/docs/backlog"
 touch "$str_probe/docs/backlog/x.md"
 if bash "$PROJECT_PATH/bin/check_docs_boundary.sh" --root "$str_probe" >/dev/null 2>&1; then
