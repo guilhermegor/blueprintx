@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Install the pinned, checksum-verified ShellCheck for the root CI jobs (Linux x86_64).
-# The root pre-commit hooks pin the same version through shellcheck-py.
 
 set -euo pipefail
 
@@ -21,5 +19,4 @@ tar -xJf "$str_tmp/shellcheck.tar.xz" -C "$str_tmp" --strip-components=1
 sudo install -m 755 "$str_tmp/shellcheck" /usr/local/bin/shellcheck
 rm -rf "$str_tmp"
 
-# The runner ships its own copy; fail if PATH still resolves to that one.
 shellcheck --version | grep -xF "version: ${STR_VERSION}" >/dev/null
