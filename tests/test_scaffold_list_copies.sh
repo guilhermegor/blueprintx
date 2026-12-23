@@ -189,7 +189,6 @@ for str_scaffold in python_api_service.sh python_ddd_service.sh python_ddd_servi
 	fi
 done
 
-# Each case: label | sed program | file under bin/ | scaffold that must be reported.
 while IFS='|' read -r str_label str_sed str_file str_scaffold; do
 	str_mut="$WORK_DIR/mut_copy"
 	rm -rf "$str_mut"
