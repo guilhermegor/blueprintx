@@ -1204,7 +1204,8 @@ _RE_NOTICE_REVIEWED_SHA = re.compile(
 
 
 _RE_NOTICE_REVIEW_DONE = re.compile(
-    r'<!--\s*final_review_risk_coverage:\{(?=[^}]*"coveredCommitId")[^}]*"kind"\s*:\s*"reviewed"[^}]*\}\s*-->'
+    r'<!--\s*final_review_risk_coverage:\{(?=[^}]*"coveredCommitId"\s*:\s*"[0-9a-f]{7,40}")'
+    r'[^}]*"kind"\s*:\s*"reviewed"[^}]*\}\s*-->'
 )
 
 
@@ -1301,7 +1302,7 @@ def reviewer_declared_completion(
         return False
     if (
         bool_states_head
-        and _RE_NOTICE_REVIEW_DONE.search(str_body)
+        and _RE_NOTICE_REVIEW_DONE.search(_RE_QUOTED.sub("", str_body))
         and classify_reviewer_notice(str_raw) == NOTICE_OK
     ):
         return True

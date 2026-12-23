@@ -1621,7 +1621,7 @@ Reviewing files that changed from the base of the PR and between f235dbcd85366e9
 def test_a_notice_is_judged_by_the_commit_it_states(
     *, str_body: str, str_head: str, bool_accepted: bool, str_created: str
 ) -> None:
-    """The real CodeRabbit summary of #1439 counts for the commit it states, whatever its date.
+    """A CodeRabbit summary, modelled on #1439, counts for the commit it states at any date.
 
     CodeRabbit edits one comment in place, so its creation date can predate the reviewed push
     (blueprintx#1446).
@@ -1675,6 +1675,22 @@ _NOTICE_RANGE_ONLY = _NOTICE_CLEAN_SUMMARY.replace("final_review_risk_coverage:"
             "2025-12-31T00:00:00Z",
             False,
             id="marker-quoted-as-text-old",
+        ),
+        pytest.param(
+            _NOTICE_CLEAN_SUMMARY.replace("<!-- final_review", "```\n<!-- final_review").replace(
+                '"reviewed"} -->', '"reviewed"} -->\n```'
+            ),
+            "2025-12-31T00:00:00Z",
+            False,
+            id="marker-in-a-code-fence-old",
+        ),
+        pytest.param(
+            _NOTICE_CLEAN_SUMMARY.replace(
+                f'"coveredCommitId":"{_STATED_HEAD}"', '"coveredCommitId":null'
+            ),
+            "2025-12-31T00:00:00Z",
+            False,
+            id="marker-without-a-commit-old",
         ),
     ],
 )
