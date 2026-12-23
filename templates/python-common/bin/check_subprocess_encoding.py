@@ -51,8 +51,9 @@ def bare_subprocess_names(cls_tree: ast.AST) -> set:
 
     Returns
     -------
-    set of str
+    set
         Local names bound by ``from subprocess import <name> [as <alias>]``.
+        Items: ``str``.
     """
     return {
         cls_alias.asname or cls_alias.name
@@ -73,8 +74,9 @@ def subprocess_module_aliases(cls_tree: ast.AST) -> set:
 
     Returns
     -------
-    set of str
+    set
         Names bound by ``import subprocess [as <alias>]``; empty without such an import.
+        Items: ``str``.
     """
     return {
         cls_alias.asname or "subprocess"
@@ -114,8 +116,9 @@ def imported_names(cls_node: ast.AST) -> set:
 
     Returns
     -------
-    set of str
+    set
         ``asname`` or the dotted module's first segment for each ``import``.
+        Items: ``str``.
     """
     return {
         cls_alias.asname or cls_alias.name.split(".")[0]
@@ -134,8 +137,9 @@ def calls_with_shadowed_names(
     ----------
     cls_node : ast.AST
         The node to walk.
-    set_shadowed : frozenset of str
+    set_shadowed : frozenset
         Parameter names already bound by enclosing functions.
+        Items: ``str``.
 
     Yields
     ------
@@ -161,10 +165,12 @@ def is_subprocess_call(cls_call: ast.Call, *, set_bare: set, set_modules: set) -
     ----------
     cls_call : ast.Call
         A call node.
-    set_bare : set of str
+    set_bare : set
         Bare names the module imported from ``subprocess``.
-    set_modules : set of str
+        Items: ``str``.
+    set_modules : set
         Local names bound to the ``subprocess`` module.
+        Items: ``str``.
 
     Returns
     -------
@@ -219,8 +225,9 @@ def file_problems(path_file: pathlib.Path, *, path_root: pathlib.Path) -> list:
 
     Returns
     -------
-    list of str
+    list
         Findings; an unparsable file is one finding, since it cannot be checked.
+        Items: ``str``.
     """
     try:
         str_shown = str(path_file.relative_to(path_root))
@@ -253,8 +260,9 @@ def audit_paths(path_root: pathlib.Path) -> list:
 
     Returns
     -------
-    list of pathlib.Path
+    list
         Sorted ``.py`` paths.
+        Items: ``pathlib.Path``.
     """
     return sorted(
         path_file
@@ -270,8 +278,9 @@ def main(list_argv: list) -> int:
 
     Parameters
     ----------
-    list_argv : list of str
+    list_argv : list
         Optional ``--root <dir>`` and filenames, as pre-commit passes them.
+        Items: ``str``.
 
     Returns
     -------

@@ -5,7 +5,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import ParamSpec, TypeVar
 
-from chassis.typing.validate import create_type_checked_method
+from chassis.typing.validate import (
+    create_type_checked_method,
+)
 
 
 P = ParamSpec("P")

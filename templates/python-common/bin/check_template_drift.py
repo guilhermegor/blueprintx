@@ -238,12 +238,12 @@ def _copy_destinations(
         Root of a BlueprintX checkout.
     tuple_copy : tuple of str
         ``(kind, source, destination)`` from the dry run.
-    dict_tracked : dict of pathlib.Path to set of str
+    dict_tracked : dict[pathlib.Path, set[str]]
         Tracked files per policed template root, relative to that root.
 
     Returns
     -------
-    dict of str to str
+    dict[str, str]
             Project-relative destination to checkout-relative source; empty when the source
             is outside the policed roots.
     """
@@ -308,7 +308,7 @@ def required_sources(
 
     Returns
     -------
-    dict of str to str
+    dict[str, str]
             Project-relative path (POSIX separators) to checkout-relative source. Empty when
             the dry run could not be made — the caller treats that as SKIPPED, never as
             "nothing is required".
@@ -633,12 +633,12 @@ def content_drift(
         Root of a BlueprintX checkout.
     str_commit : str
         The commit stamped at scaffold time (the merge base).
-    dict_sources : dict of str to str
+    dict_sources : dict[str, str]
         Project-relative path to checkout-relative template source.
 
     Returns
     -------
-    dict of str to list of str
+    dict[str, list[str]]
             ``template_changed`` and ``both_changed`` to sorted project-relative paths.
     """
     dict_drift: dict[str, list[str]] = {"template_changed": [], "both_changed": []}
@@ -666,7 +666,7 @@ def _report_content(
         The project root.
     path_blueprintx_root : pathlib.Path
         Root of a BlueprintX checkout.
-    dict_sources : dict of str to str
+    dict_sources : dict[str, str]
         Project-relative path to checkout-relative template source.
 
     Returns
@@ -749,7 +749,7 @@ def stamped_sources(
 
     Returns
     -------
-    dict of str to str
+    dict[str, str]
             Project-relative path to checkout-relative source at that commit; empty when the
             commit cannot be exported or predates ``--list-copies``.
     """
@@ -781,7 +781,7 @@ def renamed_sources(path_blueprintx_root: pathlib.Path, *, str_commit: str) -> d
 
     Returns
     -------
-    dict of str to str
+    dict[str, str]
             Checkout-relative path at the stamped commit to its path now; empty when git
             cannot answer.
     """
@@ -814,9 +814,9 @@ def _successors(
         The removed project-relative path.
     str_src : str
         Its checkout-relative source at the stamped commit.
-    dict_renamed : dict of str to str
+    dict_renamed : dict[str, str]
         The result of :func:`renamed_sources`.
-    dict_now : dict of str to str
+    dict_now : dict[str, str]
         The current copy list, project-relative path to source.
 
     Returns
@@ -852,12 +852,12 @@ def removed_files(
         The commit stamped at scaffold time.
     str_tier : str
         The project's stamped tier.
-    dict_now : dict of str to str
+    dict_now : dict[str, str]
         The current copy list, project-relative path to checkout-relative source.
 
     Returns
     -------
-    dict of str to list of str or None
+    dict[str, list[str]] or None
             Removed project-relative path to its successors (empty for plain ``removed``),
             sorted; ``None`` when the stamped commit has no copy list to compare against.
     """
@@ -901,7 +901,7 @@ def removed_section(
         The commit stamped at scaffold time, known to the checkout.
     str_tier : str
         The project's stamped tier.
-    dict_now : dict of str to str
+    dict_now : dict[str, str]
         The current copy list, project-relative path to checkout-relative source.
 
     Returns
@@ -953,7 +953,7 @@ def _report_removed(
         Root of a BlueprintX checkout.
     str_tier : str
         The project's stamped tier.
-    dict_now : dict of str to str
+    dict_now : dict[str, str]
         The current copy list, project-relative path to checkout-relative source.
 
     Returns
@@ -987,8 +987,9 @@ def _parse_args(list_argv: list) -> tuple[pathlib.Path, pathlib.Path | None]:
 
     Parameters
     ----------
-    list_argv : list of str
+    list_argv : list
         Raw CLI arguments (``sys.argv[1:]``).
+        Items: ``str``.
 
     Returns
     -------
@@ -1016,8 +1017,9 @@ def _report_missing(str_tier: str, *, list_missing: list, int_total: int) -> Non
     ----------
     str_tier : str
         The project's stamped tier name.
-    list_missing : list of str
+    list_missing : list
         Sorted relative paths the template ships that the project lacks.
+        Items: ``str``.
     int_total : int
         How many paths were required in total (for the trailing summary line).
 
@@ -1084,14 +1086,14 @@ def _map_placeholder_package(dict_sources: dict[str, str], *, str_package: str) 
 
     Parameters
     ----------
-    dict_sources : dict of str to str
+    dict_sources : dict[str, str]
         Project-relative path to checkout-relative source, as the dry run printed it.
     str_package : str
         The project's real import package.
 
     Returns
     -------
-    dict of str to str
+    dict[str, str]
             The same map with placeholder-package keys renamed; sources are untouched, so the
             merge base is still read from the template's own path.
     """
@@ -1112,7 +1114,7 @@ def resolve_placeholder(
 
     Parameters
     ----------
-    dict_sources : dict of str to str
+    dict_sources : dict[str, str]
         Project-relative path to checkout-relative source.
     path_root : pathlib.Path
         The project root.
@@ -1121,7 +1123,7 @@ def resolve_placeholder(
 
     Returns
     -------
-    dict of str to str
+    dict[str, str]
             The map with placeholder paths renamed, or removed when the package is unknown.
     """
     str_package = real_package(path_root)
@@ -1151,7 +1153,7 @@ def managed_sources(
 
     Returns
     -------
-    tuple of (str, dict of str to str, str or None)
+    tuple[str, dict[str, str], str | None]
             The stamped tier, the project-relative path to checkout-relative source map and,
             when nothing can be compared, the SKIPPED message to print (the map is then empty).
     """
@@ -1203,8 +1205,9 @@ def main(list_argv: list) -> int:
 
     Parameters
     ----------
-    list_argv : list of str
+    list_argv : list
         CLI arguments (``sys.argv[1:]``).
+        Items: ``str``.
 
     Returns
     -------

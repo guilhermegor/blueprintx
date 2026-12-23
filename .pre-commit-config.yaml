@@ -483,7 +483,7 @@ repos:
         entry: bash tests/test_lib_minimal_long_package_name.sh
         language: system
         pass_filenames: false
-        files: ^(bin/(lib/[a-z_]+|scaffold/python_lib_minimal)\.sh|templates/(python-common/(ruff(\.toml|/.*)|(optional|src)/.*)|lib-minimal/.*)|tests/test_lib_minimal_long_package_name\.sh)$
+        files: ^(bin/(blueprintx|lib/[a-z_]+|scaffold/python_lib_minimal)\.sh|templates/(python-common/(ruff(\.toml|/.*)|(optional|src)/.*)|lib-minimal/.*)|tests/test_lib_minimal_long_package_name\.sh)$
 
       - id: specs-structure
         name: .specs/ structure guard (blueprintx#447)

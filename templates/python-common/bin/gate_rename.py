@@ -36,9 +36,10 @@ def _statements(cls_func: ast.FunctionDef | ast.AsyncFunctionDef) -> list:
 
     Returns
     -------
-    list of str
+    list
         One ``ast.unparse`` string per statement, so a changed literal or argument makes the
         statement differ instead of hiding inside shared node boilerplate.
+        Items: ``str``.
     """
     list_body = cls_func.body
     if ast.get_docstring(cls_func, clean=False) is not None:
@@ -99,8 +100,9 @@ def deleted_message(str_shown: str, *, str_name: str, list_unpaired_added: list)
         Path to show in the message.
     str_name : str
         The removed test name.
-    list_unpaired_added : list of str
+    list_unpaired_added : list
         Added test names that no removed test was paired with.
+        Items: ``str``.
 
     Returns
     -------

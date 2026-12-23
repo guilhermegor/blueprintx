@@ -62,7 +62,13 @@ _TUPLE_SKIP_DIRS = (
 
 
 def _is_distribution_installed() -> bool:
-    """Return whether ``vulture`` has installed distribution metadata."""
+    """Return whether ``vulture`` has installed distribution metadata.
+
+    Returns
+    -------
+    bool
+        ``False`` only when no installed distribution is named ``vulture``.
+    """
     try:
         importlib.metadata.version("vulture")
     except importlib.metadata.PackageNotFoundError:

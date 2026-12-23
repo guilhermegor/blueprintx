@@ -191,8 +191,8 @@ def _git(list_args: list) -> str:
 
     Parameters
     ----------
-    list_args : list of str
-        Arguments after ``git``.
+    list_args : list
+        Arguments after ``git``, each a string.
 
     Returns
     -------
@@ -217,8 +217,8 @@ def _git_checked(list_args: list) -> str:
 
     Parameters
     ----------
-    list_args : list of str
-        Arguments after ``git``.
+    list_args : list
+        Arguments after ``git``, each a string.
 
     Returns
     -------
@@ -386,7 +386,7 @@ def undecodable_problems(str_path: str, *, str_base: str) -> list:
 
     Returns
     -------
-    list of str
+    list
         One message when the path is analysed (``is_analysed_path``), present at both refs and
         not decodable at one of them: it cannot be compared, so a weakening would pass unseen.
         The decodability is re-checked here, so a caller that passes a readable file gets
@@ -420,7 +420,7 @@ def changed_paths(str_base: str) -> list:
 
     Returns
     -------
-    list of tuple
+    list
         ``(status_letter, path)``, e.g. ``("D", "bin/ci/check_actions.sh")``.
     """
     list_args = ["diff", "--name-status", "--no-renames"]
@@ -480,8 +480,8 @@ def toml_top_array(str_text: str, *, str_key: str) -> set:
 
     Returns
     -------
-    set of str
-        Every quoted entry inside the array.
+    set
+        Every quoted string inside the array.
     """
     str_text = strip_toml_comments(str_text)
     cls_match = re.search(rf"(?m)^{re.escape(str_key)}\s*=\s*\[", str_text)
@@ -530,7 +530,7 @@ def ruff_toml_problems(str_old: str, *, str_new: str, str_shown: str) -> list:
 
     Returns
     -------
-    list of str
+    list
         One message per weakening found.
     """
     list_problems = []
@@ -595,7 +595,7 @@ def mypy_ini_problems(str_old: str, *, str_new: str, str_shown: str) -> list:
 
     Returns
     -------
-    list of str
+    list
         One message per weakening found.
     """
     cls_old = parsed_ini(str_old)
@@ -635,7 +635,7 @@ def pytest_ini_problems(str_old: str, *, str_new: str, str_shown: str) -> list:
 
     Returns
     -------
-    list of str
+    list
         One message per ``error:``-escalated ``filterwarnings`` entry that was removed.
     """
     cls_old = parsed_ini(str_old)
@@ -671,7 +671,7 @@ def precommit_problems(str_old: str, *, str_new: str, str_shown: str) -> list:
 
     Returns
     -------
-    list of str
+    list
         One message per removed hook id.
     """
     set_removed = set(RE_HOOK_ID.findall(str_old)) - set(RE_HOOK_ID.findall(str_new))
@@ -752,7 +752,19 @@ def reads_workflow_name(cls_value: object) -> bool:
 
 
 def _node_children(cls_node: yaml.Node) -> list:
-    """Return the child nodes of a composed YAML node, mapping keys included."""
+    """Return the child nodes of a composed YAML node, mapping keys included.
+
+    Parameters
+    ----------
+    cls_node : yaml.Node
+        A composed node of any kind.
+
+    Returns
+    -------
+    list
+        A mapping's keys and values interleaved, a sequence's items, or nothing for
+        a scalar.
+    """
     if isinstance(cls_node, yaml.MappingNode):
         return [cls_child for tuple_pair in cls_node.value for cls_child in tuple_pair]
     if isinstance(cls_node, yaml.SequenceNode):
@@ -790,7 +802,7 @@ def node_is_shared(cls_node: yaml.Node, *, set_anchored: frozenset) -> bool:
     cls_node : yaml.Node
         The root of the subtree, read before construction (constructing a mapping rewrites
         its merge keys away).
-    set_anchored : frozenset of int
+    set_anchored : frozenset
         ``id()`` of every node the document anchored (PyYAML keeps the names only while it
         composes, and an alias is the anchored node itself).
 
@@ -822,7 +834,7 @@ def node_has_cycle(
     ----------
     cls_node : yaml.Node
         The node to walk.
-    set_path : frozenset of int
+    set_path : frozenset
         ``id()`` of the nodes on the path from the root to this one.
     set_done : set or None
         ``id()`` of the nodes already walked without finding a cycle, so a node shared by many
@@ -886,12 +898,12 @@ def anchored_job_ids(cls_root: yaml.Node, *, set_anchored: frozenset) -> frozens
     ----------
     cls_root : yaml.Node
         The composed root node of a workflow.
-    set_anchored : frozenset of int
+    set_anchored : frozenset
         See ``node_is_shared``.
 
     Returns
     -------
-    frozenset of str
+    frozenset
         Ids of the jobs written in flow style (``gate: {...}``, which a reviewer cannot diff
         line by line) or whose subtree is ``node_is_shared``; empty when ``jobs:`` is not a
         mapping.
@@ -1216,7 +1228,7 @@ def child_pairs(cls_left: object, *, cls_right: object) -> list | None:
 
     Returns
     -------
-    list of tuple or None
+    list or None
         Key-wise or index-wise child pairs for two mappings or two lists of the same shape,
         ``[]`` for two equal scalars, ``None`` otherwise.
     """
@@ -1271,11 +1283,11 @@ def find_move(list_candidates: list, *, tuple_pair: tuple, tuple_concurrency: tu
 
     Parameters
     ----------
-    list_candidates : list of tuple
+    list_candidates : list
         ``(workflow_header, job_signature, workflow_concurrency)`` of the new jobs.
     tuple_pair : tuple
         The removed job's ``(workflow_header, job_signature)``.
-    tuple_concurrency : tuple of str
+    tuple_concurrency : tuple
         The source workflow's ``workflow_concurrency`` at the merge-base and in this change.
 
     Returns
@@ -1302,7 +1314,7 @@ def consume_candidate(list_candidates: list, *, tuple_found: tuple) -> None:
 
     Parameters
     ----------
-    list_candidates : list of tuple
+    list_candidates : list
         The candidates ``find_move`` chose from; mutated in place.
     tuple_found : tuple
         The candidate it returned.
@@ -1422,7 +1434,7 @@ def base_unreadable_problems(str_old: str, *, str_shown: str) -> list:
 
     Returns
     -------
-    list of str
+    list
         One message when ``refusal_reason`` names a reason: GitHub may still run the file, so
         a change that deletes its jobs must not pass silently. ``[]`` otherwise.
     """
@@ -1456,7 +1468,7 @@ def workflow_problems(
 
     Returns
     -------
-    list of str
+    list
         One message per removed job; a single message when the file as it is now is not
         valid YAML, since its jobs cannot then be compared. A base that is not YAML at all has no
         comparable jobs, so a change that repairs it reports nothing; a base that is YAML but
@@ -1510,7 +1522,7 @@ def known_job_ids(str_base: str, *, str_path: str) -> set | None:
 
     Returns
     -------
-    set of str or None
+    set or None
         ``set()`` when the file did not exist, ``None`` when it did but does not parse (what
         was new then cannot be told).
     """
@@ -1556,7 +1568,7 @@ def jobs_by_tree(list_changed: list, *, str_base: str) -> dict:
 
     Parameters
     ----------
-    list_changed : list of tuple
+    list_changed : list
         ``(status_letter, path)`` rows from ``changed_paths``.
     str_base : str
         The merge-base commit.
@@ -1591,7 +1603,7 @@ def required_checks_problems(str_old: str, *, str_new: str, str_shown: str) -> l
 
     Returns
     -------
-    list of str
+    list
         One message per removed context.
     """
 
@@ -1611,13 +1623,13 @@ def touched_code_stems(list_changed: list) -> frozenset:
 
     Parameters
     ----------
-    list_changed : list of tuple
+    list_changed : list
         ``(status_letter, path)`` rows from ``changed_paths`` — every status counts, including
         a deletion, since removing the implementation is as much "touching" it as editing it.
 
     Returns
     -------
-    frozenset of str
+    frozenset
         e.g. ``{"decimals"}`` for a branch that touches ``src/utils/decimals.py``. This is the
         correlation half of blueprintx#324's combination signal.
     """
@@ -1718,7 +1730,7 @@ def skip_marks(cls_node: ast.FunctionDef) -> frozenset:
 
     Returns
     -------
-    frozenset of str
+    frozenset
         e.g. ``{"skip"}``. Empty when undecorated or decorated with something else.
     """
     return frozenset(
@@ -1765,7 +1777,7 @@ def deleted_or_gutted_tests(str_old: str, *, str_new: str, str_shown: str) -> li
 
     Returns
     -------
-    list of str
+    list
         One message per deleted or gutted test.
     """
     dict_old, dict_new = test_functions(str_old), test_functions(str_new)
@@ -1800,7 +1812,7 @@ def newly_skipped_tests(str_old: str, *, str_new: str, str_shown: str) -> list:
 
     Returns
     -------
-    list of str
+    list
         One message per test newly decorated.
     """
     dict_old, dict_new = test_functions(str_old), test_functions(str_new)
@@ -1834,7 +1846,7 @@ def diff_replace_pairs(str_old: str, *, str_new: str) -> list:
 
     Returns
     -------
-    list of tuple
+    list
         ``new_lineno`` is 1-based, so it can be matched back against ``ast`` node line numbers.
         Only equal-length replace blocks are read pairwise — an insertion/deletion tangled into
         the same hunk is not a like-for-like replacement and carries no comparable pair.
@@ -1943,7 +1955,7 @@ def raises_count_decreased(str_old: str, *, str_new: str, str_shown: str) -> lis
 
     Returns
     -------
-    list of str
+    list
         A single finding when the count dropped, else empty.
     """
     int_old = count_pytest_raises_calls(str_old)
@@ -2041,7 +2053,7 @@ def replaced_assertion_problems(str_old: str, *, str_new: str, str_shown: str) -
 
     Returns
     -------
-    list of str
+    list
         One message per weakened replaced line, naming its enclosing test where resolvable.
     """
     list_problems = []
@@ -2071,7 +2083,7 @@ def test_assertion_problems(str_old: str, *, str_new: str, str_shown: str) -> li
 
     Returns
     -------
-    list of str
+    list
         Combined findings — deleted/gutted tests, newly skipped tests, and weakened
         assertions/``raises`` — for a file already known to clear the correlation signal
         (see ``file_problems``, which is the only caller and gates on ``touched_code_stems``).
@@ -2108,7 +2120,7 @@ def file_problems(
         Repository-relative path, as reported by ``changed_paths``.
     str_base : str
         The merge-base commit.
-    set_touched_stems : frozenset of str
+    set_touched_stems : frozenset
         Module stems the branch also touches (``touched_code_stems``) — gates the assertion
         checks on blueprintx#324's correlation signal.
     dict_trees : dict or None
@@ -2117,7 +2129,7 @@ def file_problems(
 
     Returns
     -------
-    list of str
+    list
         Findings for this path; empty when it is not a watched config/test file, is newly
         added (nothing to weaken), or carries no weakening.
     """
@@ -2150,15 +2162,15 @@ def deletion_problems(list_changed: list, *, set_touched_stems: frozenset = froz
 
     Parameters
     ----------
-    list_changed : list of tuple
+    list_changed : list
         ``(status_letter, path)`` rows from ``changed_paths``.
-    set_touched_stems : frozenset of str
+    set_touched_stems : frozenset
         Module stems the branch also touches — gates the test-file-deletion finding on the
         same correlation signal as ``file_problems``.
 
     Returns
     -------
-    list of str
+    list
         One message per deleted quality-check script, deleted watched config file, or test
         file deleted while its code under test changed.
     """
@@ -2263,7 +2275,7 @@ def record_approval(list_problems: list, *, str_reason: str) -> None:
 
     Parameters
     ----------
-    list_problems : list of str
+    list_problems : list
         The findings the approval covers.
     str_reason : str
         The reason given in ``GATE_CHANGE_OK``.
@@ -2292,7 +2304,7 @@ def approved_findings(str_tree: str) -> set:
 
     Returns
     -------
-    set of str
+    set
         The findings frozen when the interactive run approved that tree; empty for an unknown
         tree or an unreadable or malformed record.
     """
@@ -2322,7 +2334,7 @@ def recorded_findings(str_base: str) -> set:
 
     Returns
     -------
-    set of str
+    set
         The union of the recorded findings of every trailer-carrying commit since the base.
     """
     str_out = _git(
@@ -2352,7 +2364,7 @@ def approval_sources(str_base: str) -> list:
 
     Returns
     -------
-    list of tuple
+    list
         ``(where, reason)`` rows, ``where`` being ``PR body`` or ``commit <sha12>``.
     """
     list_sources = []
@@ -2373,9 +2385,9 @@ def approval_markdown(list_problems: list, *, list_sources: list) -> str:
 
     Parameters
     ----------
-    list_problems : list of str
+    list_problems : list
         The findings the approval let through.
-    list_sources : list of tuple
+    list_sources : list
         ``(where, reason)`` rows from ``approval_sources``.
 
     Returns
@@ -2437,7 +2449,7 @@ def announce_justification(list_problems: list, *, str_base: str, str_reason: st
 
     Parameters
     ----------
-    list_problems : list of str
+    list_problems : list
         The findings the justification covers.
     str_base : str
         The merge-base commit.
@@ -2456,7 +2468,7 @@ def branch_justified(list_problems: list, *, str_base: str) -> bool:
 
     Parameters
     ----------
-    list_problems : list of str
+    list_problems : list
         Findings from ``collect_problems``.
     str_base : str
         The merge-base commit.
@@ -2476,8 +2488,8 @@ def apply_root_flag(list_argv: list) -> bool:
 
     Parameters
     ----------
-    list_argv : list of str
-        The raw argv tail.
+    list_argv : list
+        The raw argv tail, as strings.
 
     Returns
     -------
@@ -2505,7 +2517,7 @@ def merge_heads() -> list:
 
     Returns
     -------
-    list of str
+    list
         One commit hash per incoming head; empty when no merge is in progress.
     """
     str_path = _git(["rev-parse", "--git-path", "MERGE_HEAD"]).strip()
@@ -2538,14 +2550,14 @@ def collect_problems(list_changed: list, *, str_base: str) -> list:
 
     Parameters
     ----------
-    list_changed : list of tuple
+    list_changed : list
         ``(status_letter, path)`` rows from ``changed_paths``.
     str_base : str
         The merge-base commit.
 
     Returns
     -------
-    list of str
+    list
         Combined findings from deletions and from modified watched config/test files.
     """
     set_touched_stems = touched_code_stems(list_changed)
@@ -2569,7 +2581,7 @@ def report(list_problems: list, *, str_base: str, int_changed_count: int) -> int
 
     Parameters
     ----------
-    list_problems : list of str
+    list_problems : list
         Findings from ``collect_problems``.
     str_base : str
         The merge-base commit — passed through to ``justification_reason``.
@@ -2616,8 +2628,8 @@ def main(list_argv: list) -> int:
 
     Parameters
     ----------
-    list_argv : list of str
-        ``["--root", <dir>]`` or empty. ``--root`` is accepted for interface parity with
+    list_argv : list
+        Strings: ``["--root", <dir>]`` or empty. ``--root`` is accepted for interface parity with
         ``check_function_length.py`` / ``check_complexity.sh`` (this repo runs every shared
         gate over BlueprintX via ``--root .``); the diff itself is always repo-wide, since
         ``git diff`` paths are already repository-relative regardless of cwd.
