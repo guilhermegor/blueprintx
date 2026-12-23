@@ -98,4 +98,20 @@ make_project "$WORK_DIR/other_host"
 printf '<img src="https://example.com/assets/logo_lorem_ipsum.png">\n' >"$WORK_DIR/other_host/README.md"
 expect "absolute URL to another host fails" 1 "$WORK_DIR/other_host" "no logo reference found"
 
+make_project "$WORK_DIR/refs_heads"
+printf '<img src="https://raw.githubusercontent.com/me/proj/refs/heads/main/assets/logo_lorem_ipsum.png">\n' >"$WORK_DIR/refs_heads/README.md"
+expect "refs/heads/main raw URL passes" 0 "$WORK_DIR/refs_heads" "same image"
+
+make_project "$WORK_DIR/multi_line"
+printf '<img\n  src="https://raw.githubusercontent.com/me/proj/main/assets/logo_lorem_ipsum.png"\n  width="200">\n' >"$WORK_DIR/multi_line/README.md"
+expect "multi-line img tag passes" 0 "$WORK_DIR/multi_line" "same image"
+
+make_project "$WORK_DIR/protocol_relative"
+printf '<img src="//example.com/assets/logo_lorem_ipsum.png">\n' >"$WORK_DIR/protocol_relative/README.md"
+expect "protocol-relative URL fails" 1 "$WORK_DIR/protocol_relative" "no logo reference found"
+
+make_project "$WORK_DIR/no_readme"
+rm "$WORK_DIR/no_readme/README.md"
+expect "absent README fails with the gate's own message" 1 "$WORK_DIR/no_readme" "README.md image: no logo reference found"
+
 exit "$int_failures"
