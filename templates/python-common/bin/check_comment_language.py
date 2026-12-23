@@ -555,7 +555,7 @@ def split_root_option(list_argv: list) -> tuple:
     -------
     tuple
         The requested root (``None`` when absent) and the remaining filenames.
-        Items: ``(pathlib.Path or None, list of str)``.
+        Shape: ``(pathlib.Path or None, list of str)``.
 
     Raises
     ------

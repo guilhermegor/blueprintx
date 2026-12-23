@@ -490,8 +490,8 @@ def _revision(dict_pr: dict) -> tuple:
     Returns
     -------
     tuple
-        Head and base commit SHAs.
-        Items: ``str``.
+        Head and base commit SHAs, each ``None`` when the payload lacks it.
+        Items: ``str or None``.
     """
     return (dict_pr.get("head") or {}).get("sha"), (dict_pr.get("base") or {}).get("sha")
 
@@ -551,7 +551,7 @@ def collect_axes(list_check_runs: list, *, dict_axis_rules: dict) -> tuple:
     -------
     tuple
         ``(axis -> state, axis -> [failing check names])``.
-        Items: ``(dict, dict)``.
+        Shape: ``(dict, dict)``.
     """
     dict_axes, dict_failing = {}, {}
     for str_axis, tuple_matches in dict_axis_rules.items():

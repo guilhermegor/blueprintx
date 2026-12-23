@@ -139,6 +139,7 @@ def calls_with_shadowed_names(
         The node to walk.
     set_shadowed : frozenset
         Parameter names already bound by enclosing functions.
+        Items: ``str``.
 
     Yields
     ------

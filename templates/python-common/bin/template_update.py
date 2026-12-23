@@ -178,7 +178,7 @@ def build_plan(
 
     Returns
     -------
-    dict[str, tuple[str, bytes or None]]
+    dict[str, tuple[str, bytes | None]]
             Project-relative path to ``(action, new content)``, sorted, without ``same``. A
             source the copy list names but the checkout lacks is an ``error``, so it blocks the
             stamp instead of being skipped.
@@ -225,7 +225,7 @@ def _print_plan(dict_plan: dict[str, tuple[str, bytes | None]]) -> None:
 
     Parameters
     ----------
-    dict_plan : dict[str, tuple[str, bytes or None]]
+    dict_plan : dict[str, tuple[str, bytes | None]]
         The result of :func:`build_plan`.
 
     Returns

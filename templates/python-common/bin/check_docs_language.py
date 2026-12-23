@@ -382,7 +382,7 @@ def page_problems(path_page: pathlib.Path, *, path_root: pathlib.Path, str_decla
         ``path:line`` messages naming the locale the paragraph reads as and an excerpt, whether
         the page was skipped as untranslated, then how many paragraphs were scored, a
         paragraph counting only when it holds a word, so punctuation residue is not prose.
-        Items: ``(list of str, bool, int)``.
+        Shape: ``(list of str, bool, int)``.
     """
     list_out: list = []
     str_text = path_page.read_text(encoding="utf-8")
@@ -418,7 +418,7 @@ def _load_config(path_root: pathlib.Path) -> tuple:
     -------
     tuple
         The parsed config, then an error message that is empty when the config is usable.
-        Items: ``(dict, str)``.
+        Shape: ``(dict, str)``.
     """
     path_mkdocs = path_root / "mkdocs.yml"
     if not path_mkdocs.is_file():
@@ -450,7 +450,7 @@ def _resolve(path_root: pathlib.Path, *, bool_check_locale: bool = True) -> tupl
     tuple
         The declared locale, the pages to read, and an error message that is empty when the
         gate can run.
-        Items: ``(str, list, str)``.
+        Shape: ``(str, list, str)``.
     """
     dict_mkdocs, str_error = _load_config(path_root)
     str_declared = declared_locale(dict_mkdocs)

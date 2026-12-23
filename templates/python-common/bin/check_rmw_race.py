@@ -118,7 +118,7 @@ def _session_get_read(call: ast.Call) -> tuple | None:
     tuple or None
         ``(model_name, has_lock)`` when this is a ``*.get(Model, ...)`` call reached through
         something named ``session``; ``None`` otherwise.
-        Items: ``(str, bool)``.
+        Shape: ``(str, bool)``.
     """
     if not isinstance(call.func, ast.Attribute) or call.func.attr != "get":
         return None
@@ -177,7 +177,7 @@ def _query_chain_read(call: ast.Call) -> tuple | None:
         ``(model_name, has_lock)`` when the chain includes a ``.query(Model)`` call (the one
         signal that pins a model onto an otherwise generic ``.first()``/``.one()``);
         ``None`` when it does not.
-        Items: ``(str, bool)``.
+        Shape: ``(str, bool)``.
     """
     if not isinstance(call.func, ast.Attribute) or call.func.attr not in _READ_TERMINALS:
         return None
@@ -262,7 +262,7 @@ def _assign_target_and_check(node: ast.AST) -> tuple:
     tuple
         The attribute target and the expression to test for a self-reference, or
         ``(None, None)`` when ``node`` is not an arithmetic reassignment.
-        Items: ``(ast.AST or None, ast.AST or None)``.
+        Shape: ``(ast.AST or None, ast.AST or None)``.
     """
     if isinstance(node, ast.AugAssign) and isinstance(node.op, _ARITH_OPS):
         return node.target, node.target

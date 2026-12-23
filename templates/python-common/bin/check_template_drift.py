@@ -1153,7 +1153,7 @@ def managed_sources(
 
     Returns
     -------
-    tuple[str, dict[str, str], str or None]
+    tuple[str, dict[str, str], str | None]
             The stamped tier, the project-relative path to checkout-relative source map and,
             when nothing can be compared, the SKIPPED message to print (the map is then empty).
     """
