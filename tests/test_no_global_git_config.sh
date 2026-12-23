@@ -17,7 +17,7 @@ global_writes() {
         int_safe || /(^|[[:space:]])(HOME|GIT_CONFIG_GLOBAL)=[^;&|]*git[[:space:]]+config/ { next }
         {
             str_rest = $0
-            while (match(str_rest, /git([[:space:]]+-C[[:space:]]+[^[:space:]]+)?[[:space:]]+config([[:space:]]+-[^[:space:]]+)*[[:space:]]+--global/)) {
+            while (match(str_rest, /git([[:space:]]+-C[[:space:]]+[^[:space:]]+)?[[:space:]]+config([[:space:]]+(set|unset|get|list|rename-section|remove-section|edit))?([[:space:]]+-[^[:space:]]+)*[[:space:]]+--global/)) {
                 str_cmd = substr(str_rest, RSTART, RLENGTH)
                 str_rest = substr(str_rest, RSTART + RLENGTH)
                 str_args = str_rest
@@ -25,8 +25,9 @@ global_writes() {
                     str_cmd = str_cmd substr(str_args, 1, RLENGTH)
                     str_args = substr(str_args, RLENGTH + 1)
                 }
-                if (str_cmd ~ /--(get|list)/ || str_args ~ /^[[:space:]]+(get|list)([[:space:]]|$)/) continue
+                if (str_cmd ~ /--(get|list)|config[[:space:]]+(get|list)[[:space:]]/ || str_args ~ /^[[:space:]]+(get|list)([[:space:]]|$)/) continue
                 int_write = str_cmd ~ /--(add|unset|replace-all|rename-section|remove-section|edit)/ \
+                    || str_cmd ~ /config[[:space:]]+(set|unset|rename-section|remove-section|edit)[[:space:]]/ \
                     || str_args ~ /^[[:space:]]+(set|unset|rename-section|remove-section|edit)([[:space:]]|$)/
                 if (!int_write && match(str_args, /^[[:space:]]+[^[:space:]|;&<>)]+[[:space:]]+/))
                     int_write = substr(str_args, RLENGTH + 1) !~ /^($|[0-9]*[<>]|[|;&#)])/
@@ -53,10 +54,13 @@ expect flagged 'git config --global user.email >/dev/null 2>&1 || git config --g
 expect flagged 'git config --global gc.auto 0'
 expect flagged 'git config --global --add safe.directory /srv/x'
 expect flagged 'git -C "$dir" config --global --unset user.name'
+expect flagged 'git config set --global user.name x'
+expect flagged 'git config unset --global user.name'
 
 expect quiet 'git config --global user.name >/dev/null 2>&1'
 expect quiet 'str_email="$(git config --global user.email)"'
 expect quiet 'git config --global --get user.email || true'
+expect quiet 'git config get --global user.name'
 expect quiet 'echo "Set yours: git config --global user.name/user.email" >&2'
 expect quiet '# git config --global user.name x'
 expect quiet 'HOME="$tmp" git config --global user.name t'
