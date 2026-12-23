@@ -264,6 +264,18 @@ scaffold_copy_common_templates() {
 	print_status "success" "Common templates applied"
 }
 
+scaffold_copy_tier_tests() {
+	local str_tier="$1"
+	local str_project_path="$2"
+	local str_tests_dir="$BLUEPRINTX_ROOT/templates/$str_tier/tests"
+
+	[[ -d "$str_tests_dir" ]] || return 0
+	print_status "info" "Copying $str_tier tests..."
+	cp -r "$str_tests_dir/." "$str_project_path/tests"
+	rm -f "$str_project_path/tests/unit/.keep"
+	print_status "success" "$str_tier tests copied"
+}
+
 scaffold_list_copies_step() {
 	add_poe_include() { :; }
 	scaffold_copy_common_templates "$str_list_tier" "$1"

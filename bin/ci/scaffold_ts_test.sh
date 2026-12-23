@@ -17,8 +17,8 @@ fi
 str_scaffold_rel="$(grep '^scaffold=' "$META" | cut -d= -f2-)"
 [ -n "$str_scaffold_rel" ] || { echo "ERROR: no scaffold= in $META" >&2; exit 1; }
 
-git config --global user.email >/dev/null 2>&1 || git config --global user.email "ci-bot@example.com"
-git config --global user.name >/dev/null 2>&1 || git config --global user.name "ci-bot"
+export GIT_AUTHOR_NAME=ci-bot GIT_COMMITTER_NAME=ci-bot
+export GIT_AUTHOR_EMAIL=ci-bot@example.com GIT_COMMITTER_EMAIL=ci-bot@example.com
 
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
@@ -55,6 +55,19 @@ fi
 
 cd "$PROJECT_PATH"
 npm ci --no-audit --no-fund
+[ "$(git -C "$PROJECT_PATH" config --local core.hooksPath)" = ".husky" ] || { echo "ERROR: npm ci did not activate .husky in the project's own git config" >&2; exit 1; }
+grep -q 'check_doc_commands.sh' .husky/pre-commit || { echo "ERROR: .husky/pre-commit does not run the doc-commands gate" >&2; exit 1; }
+printf '\nRun `npm run no-such-script` first.\n' >>README.md
+git add README.md
+int_rc=0
+str_out="$(git -c user.name=ci-bot -c user.email=ci-bot@example.com commit -m "docs: cite a missing script" 2>&1)" || int_rc=$?
+if [ "$int_rc" -eq 0 ] || [[ "$str_out" != *"no-such-script"* ]]; then
+    echo "ERROR: the husky pre-commit did not reject a commit that breaks lint:docs (rc=$int_rc):" >&2
+    echo "$str_out" >&2
+    exit 1
+fi
+git reset -q
+git checkout -q -- README.md
 npm run lint
 for str_witness in "expect(1).toBe(1); expect(2).toBe(2);:max-expects" ":expect-expect"; do
     printf "it('x', () => { %s });\n" "${str_witness%%:*}" >src/zz-expects.test.ts

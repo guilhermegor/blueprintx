@@ -233,11 +233,11 @@ repos:
         always_run: true
 
       - id: test-copy-lists
-        name: shared test copy lists (scaffolds vs python-common)
+        name: test copy lists (scaffolds vs python-common and tier tests)
         entry: python3 bin/ci/check_test_copy_lists.py
         language: system
         pass_filenames: false
-        files: ^(bin/scaffold/python_.*\.sh|templates/python-common/tests/unit/.*\.py)$
+        files: ^(bin/scaffold/python_.*\.sh|bin/lib/scaffold_python_templates\.sh|templates/python-common/tests/unit/.*\.py|templates/[a-z-]+/(tests/.*\.py|skeleton\.meta))$
 
       - id: project-name-identities
         name: dist name vs import package (blueprintx#113)
@@ -345,6 +345,13 @@ repos:
         pass_filenames: false
         files: ^(bin/ci/(scaffold_lint_test|check_review_config_shipped)\.sh|bin/lib/no_background_git\.sh|tests/test_scaffold_lint_test_cleanup\.sh)$
 
+      - id: no-global-git-config
+        name: no script writes the global git config (blueprintx#1427)
+        entry: bash tests/test_no_global_git_config.sh
+        language: system
+        pass_filenames: false
+        files: ^(bin|tests)/
+
       - id: check-final-tree-tests
         name: check_final_tree.sh should-fail tests (blueprintx#1077)
         entry: bash tests/test_check_final_tree.sh
@@ -393,6 +400,13 @@ repos:
         language: system
         pass_filenames: false
         files: ^(bin/lib/(scaffold_git_remote|common)\.sh|tests/test_scaffold_git_remote\.sh)$
+
+      - id: scaffold-push-failure-tests
+        name: scaffold failed-first-push should-fail tests (blueprintx#1415)
+        entry: bash tests/test_scaffold_push_failure.sh
+        language: system
+        pass_filenames: false
+        files: ^(bin/lib/(scaffold_git_remote|common)\.sh|bin/blueprintx\.sh|bin/scaffold/(python_lib_minimal|etcher_chromeos)\.sh|tests/test_scaffold_push_failure\.sh)$
 
       - id: enable-repo-rules-tests
         name: enable_repo_rules missing-ruleset and stranded-PR tests (blueprintx#944)
@@ -457,6 +471,13 @@ repos:
         pass_filenames: false
         files: ^(templates/python-common/ruff(\.toml|/.*)|tests/test_ruff_overlays\.sh)$
 
+      - id: lib-minimal-long-package-name
+        name: long package name keeps a scaffold ruff-clean (blueprintx#1418)
+        entry: bash tests/test_lib_minimal_long_package_name.sh
+        language: system
+        pass_filenames: false
+        files: ^(bin/(blueprintx|lib/[a-z_]+|scaffold/python_lib_minimal)\.sh|templates/(python-common/(ruff(\.toml|/.*)|(optional|src)/.*)|lib-minimal/.*)|tests/test_lib_minimal_long_package_name\.sh)$
+
       - id: specs-structure
         name: .specs/ structure guard (blueprintx#447)
         entry: bash bin/ci/check_specs_structure.sh --root .
@@ -505,6 +526,13 @@ repos:
         language: system
         pass_filenames: false
         files: ^(templates/python-common/bin/check_(template_residue|unreachable_modules)\.py|templates/lib-minimal/main\.py|tests/test_check_template_residue\.sh|bin/lib/common\.sh)$
+
+      - id: scaffold-git-hooks-tests
+        name: scaffold installs git hooks (blueprintx#1373)
+        entry: bash tests/test_scaffold_git_hooks.sh
+        language: system
+        pass_filenames: false
+        files: ^(templates/ts-(common|lib)/(package\.json|\.husky/.*)|tests/test_scaffold_git_hooks\.sh)$
 
       - id: test-git-env
         name: tests clear inherited GIT_* env before spawning git (blueprintx#901)

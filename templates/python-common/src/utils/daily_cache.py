@@ -33,7 +33,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from utils.http_downloader import DownloadFn, download_file
+from utils.http_downloader import (
+    DownloadFn,
+    download_file,
+)
 from utils.retry import LogEmitter
 
 
@@ -43,7 +46,18 @@ if TYPE_CHECKING:
     _F = TypeVar("_F")
 
     def type_checker(fn: _F) -> _F:
-        """Type-only stub — see src/utils/CLAUDE.md."""
+        """Type-only stub — see src/utils/CLAUDE.md.
+
+        Parameters
+        ----------
+        fn : _F
+            The callable the runtime decorator would wrap.
+
+        Returns
+        -------
+        _F
+            ``fn`` unchanged; the runtime decorator is imported in the ``else`` branch.
+        """
 else:
     try:
         from utils.typing import type_checker
@@ -150,9 +164,9 @@ def download_daily(
     The zero-byte guard alone is not enough: a truncated but non-empty file — disk full, a
     killed process, or another process reading while this one writes — would be served as a hit
     and reach the parser. The rename is atomic on POSIX, and on Windows for a same-filesystem
-    move, which staging inside the cache directory guarantees. The staging name carries the PID
-    so two concurrent downloads cannot corrupt each other; whichever finishes last wins, and
-    both wrote the same day's bytes.
+    move, which staging inside the cache directory guarantees. The staging name carries a random
+    UUID so two concurrent downloads cannot corrupt each other; whichever finishes last wins,
+    and both wrote the same day's bytes.
 
     A ``datetime`` is rejected explicitly even though it satisfies the ``date`` annotation: it
     is a **subclass**, so the runtime checker accepts a wall-clock value, and it formats into a

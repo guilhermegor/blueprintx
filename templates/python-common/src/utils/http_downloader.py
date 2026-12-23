@@ -33,15 +33,32 @@ if TYPE_CHECKING:
     _F = TypeVar("_F")
 
     def type_checker(fn: _F) -> _F:
-        """Type-only stub — see src/utils/CLAUDE.md."""
+        """Type-only stub — see src/utils/CLAUDE.md.
+
+        Parameters
+        ----------
+        fn : _F
+            The callable the runtime decorator would wrap.
+
+        Returns
+        -------
+        _F
+            ``fn`` unchanged; the runtime decorator is imported in the ``else`` branch.
+        """
 
     class TypeChecker(type):
         """Type-only stub — see src/utils/CLAUDE.md."""
 else:
     try:
-        from utils.typing import TypeChecker, type_checker
+        from utils.typing import (
+            TypeChecker,
+            type_checker,
+        )
     except ModuleNotFoundError:
-        from chassis.typing import TypeChecker, type_checker
+        from chassis.typing import (
+            TypeChecker,
+            type_checker,
+        )
 
 
 @runtime_checkable

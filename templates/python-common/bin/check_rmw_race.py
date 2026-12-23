@@ -90,8 +90,9 @@ def _walk_own_statements(node: ast.AST) -> list:
 
     Returns
     -------
-    list of ast.AST
+    list
         Every node in ``node``'s own body, one function-scope deep.
+        Items: ``ast.AST``.
     """
     list_out: list = []
     list_stack = list(ast.iter_child_nodes(node))
@@ -114,9 +115,10 @@ def _session_get_read(call: ast.Call) -> tuple | None:
 
     Returns
     -------
-    tuple of (str, bool) or None
+    tuple or None
         ``(model_name, has_lock)`` when this is a ``*.get(Model, ...)`` call reached through
         something named ``session``; ``None`` otherwise.
+        Shape: ``(str, bool)``.
     """
     if not isinstance(call.func, ast.Attribute) or call.func.attr != "get":
         return None
@@ -132,8 +134,9 @@ def _keyword_locks(list_keywords: list) -> bool:
 
     Parameters
     ----------
-    list_keywords : list of ast.keyword
+    list_keywords : list
         The call's keyword arguments.
+        Items: ``ast.keyword``.
 
     Returns
     -------
@@ -170,10 +173,11 @@ def _query_chain_read(call: ast.Call) -> tuple | None:
 
     Returns
     -------
-    tuple of (str, bool) or None
+    tuple or None
         ``(model_name, has_lock)`` when the chain includes a ``.query(Model)`` call (the one
         signal that pins a model onto an otherwise generic ``.first()``/``.one()``);
         ``None`` when it does not.
+        Shape: ``(str, bool)``.
     """
     if not isinstance(call.func, ast.Attribute) or call.func.attr not in _READ_TERMINALS:
         return None
@@ -197,8 +201,9 @@ def _collect_read_entities(func: ast.AST) -> dict:
 
     Returns
     -------
-    dict of str to tuple
+    dict
         Variable name -> ``(model_name, has_lock)``, scoped to this function only.
+        Maps ``str`` to ``tuple``.
     """
     dict_entities: dict = {}
     for cls_node in _walk_own_statements(func):
@@ -254,9 +259,10 @@ def _assign_target_and_check(node: ast.AST) -> tuple:
 
     Returns
     -------
-    tuple of (ast.AST or None, ast.AST or None)
+    tuple
         The attribute target and the expression to test for a self-reference, or
         ``(None, None)`` when ``node`` is not an arithmetic reassignment.
+        Shape: ``(ast.AST or None, ast.AST or None)``.
     """
     if isinstance(node, ast.AugAssign) and isinstance(node.op, _ARITH_OPS):
         return node.target, node.target
@@ -375,7 +381,7 @@ def _race_violations(func: ast.AST, *, tree: ast.Module, str_source: str) -> lis
 
     Returns
     -------
-    list of tuple
+    list
         ``(line_number, message)`` for every unprotected race found.
     """
     dict_entities = _collect_read_entities(func)
@@ -440,8 +446,9 @@ def _source_files() -> list:
 
     Returns
     -------
-    list of pathlib.Path
+    list
         Python source files to check.
+        Items: ``pathlib.Path``.
     """
     return sorted(pathlib.Path("src").rglob("*.py"))
 

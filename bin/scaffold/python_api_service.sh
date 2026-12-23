@@ -732,6 +732,7 @@ main() {
     copy_typing_chassis "$PROJECT_PATH"
     copy_required_chassis_db "$PROJECT_PATH"
     copy_templates "$PROJECT_PATH"
+    scaffold_copy_tier_tests api-service-native-db "$PROJECT_PATH"
     copy_common_templates "$PROJECT_PATH"
     conditional_prune_optin_deps "$PROJECT_PATH"
     conditional_copy_docker_compose "$PROJECT_PATH"
@@ -752,6 +753,8 @@ main() {
     finalize_github_or_offline "$PROJECT_PATH"
 
     print_status "success" "Hex-service scaffold complete!"
+
+    scaffold_report_hooks "$PROJECT_PATH" "bash bin/venv.sh"
     print_status "info" "Project path: $PROJECT_PATH"
 }
 
@@ -763,6 +766,7 @@ list_copies_step() {
     copy_typing_chassis "$1"
     copy_required_chassis_db "$1"
     copy_templates "$1"
+    scaffold_copy_tier_tests api-service-native-db "$1"
     copy_common_templates "$1"
     copy_mkdocs_templates "$1"
 }

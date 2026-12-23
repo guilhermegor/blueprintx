@@ -181,8 +181,13 @@ then push.
 - When create fails because the repo already exists, the function returns 0 so the caller's
   create-failed fallback does not run again. That fallback pushes itself, key first.
 - On success the create step has already set the scan key before its push.
-- A failed first push leaves no upstream, so the prompt returns non-zero and callers skip branch
-  protection rather than protect a branch that is not there.
+- A failed first push after a successful create stops the whole run with a non-zero exit
+  (blueprintx#1415). Nothing offline is applied, so `.github` stays, and the message names the repo,
+  the push command that finishes it and the steps still to do. Offline mode is only for a run where
+  no repo was created. The function exits rather than returns, because every caller reads a non-zero
+  return as "no remote" (`|| true` or `if`) and goes offline. `tests/test_scaffold_push_failure.sh`
+  runs `new --spec` end to end against both caller shapes, with `GIT_SSH_COMMAND=false` so the push
+  fails without touching the network.
 - `tests/test_scaffold_git_remote.sh` makes the order observable with a logging `gh` stub and a
   local bare remote: the stub records whether `main` already exists on the remote when the secret
   is set. It covers the ok path, the existing-remote fallback and the failed-push path.

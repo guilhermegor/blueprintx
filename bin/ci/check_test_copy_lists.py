@@ -437,6 +437,71 @@ def scaffold_source_text(path_scaffold: pathlib.Path) -> str:
     return "\n".join(list_parts)
 
 
+def code_run_by_main(str_active: str) -> str:
+    """Return the body of ``main()`` followed by the body of each function it calls directly.
+
+    Parameters
+    ----------
+    str_active : str
+        Shell source with whole-line comments removed.
+
+    Returns
+    -------
+    str
+        The joined bodies; empty when the source defines no ``main()``.
+    """
+    dict_bodies = dict(re.findall(r"^(\w+)\(\)\s*\{\n(.*?)^\}", str_active, re.M | re.S))
+    str_main = dict_bodies.get("main", "")
+    list_calls = re.findall(r"^[^\S\n]*(\w+)", str_main, re.M)
+    return "\n".join([str_main, *(dict_bodies.get(str_call, "") for str_call in list_calls)])
+
+
+def tier_test_problems(path_scaffold: pathlib.Path, *, str_source: str) -> list:
+    """Return the tier-owned tests a scaffold never copies into a generated project.
+
+    Parameters
+    ----------
+    path_scaffold : pathlib.Path
+        A ``bin/scaffold/python_*.sh`` script.
+    str_source : str
+        The scaffold's text, joined with the libs it sources.
+
+    Returns
+    -------
+    list of str
+        One message per ``templates/<tier>/tests/**/test_*.py`` when no active line copies that
+        tier's ``tests/`` directory; empty when the tier owns no tests. Only code run by
+        ``main()`` counts: ``list_copies_step`` copies too and generates no project.
+    """
+    str_active = re.sub(r"^[^\S\n]*#[^\n]*", "", str_source, flags=re.M)
+    str_run = code_run_by_main(str_active)
+    str_dest = r'"\s+"\$\w*project_path/tests/?"'
+    bool_helper_copies = re.search(r'\bcp -r "\$str_tests_dir/\.' + str_dest, str_run) is not None
+    for path_meta in sorted((_ROOT / "templates").glob("*/skeleton.meta")):
+        list_meta = [str_line.strip() for str_line in path_meta.read_text("utf-8").splitlines()]
+        if f"scaffold=bin/scaffold/{path_scaffold.name}" not in list_meta:
+            continue
+        str_tier = re.escape(path_meta.parent.name)
+        list_tests = sorted((path_meta.parent / "tests").rglob("test_*.py"))
+        if (
+            not list_tests
+            or re.search(rf"\bcp\b[^\n]*templates/{str_tier}/tests/\." + str_dest, str_run)
+            or bool_helper_copies
+            and re.search(
+                rf'^[^\S\n]*scaffold_copy_tier_tests\s+{str_tier}\s+"\$PROJECT_PATH"\s*$',
+                str_run,
+                re.M,
+            )
+        ):
+            return []
+        return [
+            f"❌ {path_scaffold.name}: never copies templates/{path_meta.parent.name}/tests/ — "
+            f"{path_test.name} would be written, committed, and never run in any generated project"
+            for path_test in list_tests
+        ]
+    return [f"❌ {path_scaffold.name}: no templates/*/skeleton.meta names it as its scaffold"]
+
+
 def scaffold_problems(
     path_scaffold: pathlib.Path, set_shared: set, set_workflows: set, set_docs: set
 ) -> list:
@@ -462,6 +527,7 @@ def scaffold_problems(
 
     return (
         required_util_problems(path_scaffold, str_source)
+        + tier_test_problems(path_scaffold, str_source=str_source)
         + asset_problems(
             path_scaffold,
             set_docs,

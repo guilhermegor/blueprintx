@@ -42,6 +42,7 @@ validate_inputs() {
     if ! is_valid_project_name "$PROJECT_NAME"; then
         exit_error "Invalid project name '$PROJECT_NAME'. Use a letter or underscore first, then letters, digits, '-' or '_'."
     fi
+    require_name_fits_skeleton lib-minimal "$PROJECT_NAME"
     print_status "success" "Input validation passed"
 }
 
@@ -1022,6 +1023,8 @@ main() {
     fi
 
     print_status "success" "Lib-minimal scaffold complete!"
+
+    scaffold_report_hooks "$PROJECT_PATH" "bash bin/venv.sh"
     print_status "info" "Project path: $PROJECT_PATH"
 }
 

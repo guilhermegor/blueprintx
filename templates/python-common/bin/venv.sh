@@ -110,6 +110,13 @@ try_install_playwright_browsers() {
 	fi
 }
 
+install_git_hooks() {
+	if "$BASH" "$SCRIPT_DIR/precommit.sh"; then
+		return 0
+	fi
+	print_status "warning" "Git hooks were not installed — run 'poe precommit' from a git checkout once Poetry and the network are available"
+}
+
 main() {
 	local bool_full_env_ready=0
 	local bool_fallback_used=0
@@ -117,6 +124,10 @@ main() {
 	print_status "section" "Virtual Environment Setup"
 	"$BASH" "$SCRIPT_DIR/ensure_env.sh"
 	bootstrap_init
+	cd "$PROJECT_ROOT" || {
+		print_status "error" "Cannot cd into project root: $PROJECT_ROOT"
+		exit 1
+	}
 	ensure_python_version
 	wire_corporate_ca
 
@@ -133,12 +144,14 @@ main() {
 
 	if [[ "$bool_full_env_ready" -eq 1 ]]; then
 		install_playwright
+		install_git_hooks
 		print_status "success" "Virtual environment ready"
 		return 0
 	fi
 
 	if [[ "$bool_fallback_used" -eq 1 ]]; then
 		install_playwright_in_local_venv
+		install_git_hooks
 		print_status "warning" "Local .venv is ready for runtime usage; Poetry-managed package installation was skipped"
 	fi
 }

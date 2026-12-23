@@ -53,6 +53,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import tomllib
 
 
 _PROVENANCE_FILENAME = ".blueprintx-provenance.yaml"
@@ -60,6 +61,7 @@ _SCAFFOLD_LIB_RELPATH = pathlib.Path("bin/lib/scaffold_python_templates.sh")
 _COMMON_TEMPLATE_RELPATH = pathlib.Path("templates/python-common")
 _TIER_LIST_SCRIPTS = {"lib-minimal": pathlib.Path("bin/scaffold/python_lib_minimal.sh")}
 _UNKNOWN_COMMIT = "unknown"
+_PLACEHOLDER_PREFIX = "src/project/"
 _CONTENT_LABELS = {
     "⬆️ template changed since scaffold:": "template_changed",
     "⚠️ both changed:": "both_changed",
@@ -236,12 +238,12 @@ def _copy_destinations(
         Root of a BlueprintX checkout.
     tuple_copy : tuple of str
         ``(kind, source, destination)`` from the dry run.
-    dict_tracked : dict of pathlib.Path to set of str
+    dict_tracked : dict[pathlib.Path, set[str]]
         Tracked files per policed template root, relative to that root.
 
     Returns
     -------
-    dict of str to str
+    dict[str, str]
             Project-relative destination to checkout-relative source; empty when the source
             is outside the policed roots.
     """
@@ -306,7 +308,7 @@ def required_sources(
 
     Returns
     -------
-    dict of str to str
+    dict[str, str]
             Project-relative path (POSIX separators) to checkout-relative source. Empty when
             the dry run could not be made — the caller treats that as SKIPPED, never as
             "nothing is required".
@@ -631,12 +633,12 @@ def content_drift(
         Root of a BlueprintX checkout.
     str_commit : str
         The commit stamped at scaffold time (the merge base).
-    dict_sources : dict of str to str
+    dict_sources : dict[str, str]
         Project-relative path to checkout-relative template source.
 
     Returns
     -------
-    dict of str to list of str
+    dict[str, list[str]]
             ``template_changed`` and ``both_changed`` to sorted project-relative paths.
     """
     dict_drift: dict[str, list[str]] = {"template_changed": [], "both_changed": []}
@@ -664,7 +666,7 @@ def _report_content(
         The project root.
     path_blueprintx_root : pathlib.Path
         Root of a BlueprintX checkout.
-    dict_sources : dict of str to str
+    dict_sources : dict[str, str]
         Project-relative path to checkout-relative template source.
 
     Returns
@@ -747,7 +749,7 @@ def stamped_sources(
 
     Returns
     -------
-    dict of str to str
+    dict[str, str]
             Project-relative path to checkout-relative source at that commit; empty when the
             commit cannot be exported or predates ``--list-copies``.
     """
@@ -779,7 +781,7 @@ def renamed_sources(path_blueprintx_root: pathlib.Path, *, str_commit: str) -> d
 
     Returns
     -------
-    dict of str to str
+    dict[str, str]
             Checkout-relative path at the stamped commit to its path now; empty when git
             cannot answer.
     """
@@ -812,9 +814,9 @@ def _successors(
         The removed project-relative path.
     str_src : str
         Its checkout-relative source at the stamped commit.
-    dict_renamed : dict of str to str
+    dict_renamed : dict[str, str]
         The result of :func:`renamed_sources`.
-    dict_now : dict of str to str
+    dict_now : dict[str, str]
         The current copy list, project-relative path to source.
 
     Returns
@@ -850,12 +852,12 @@ def removed_files(
         The commit stamped at scaffold time.
     str_tier : str
         The project's stamped tier.
-    dict_now : dict of str to str
+    dict_now : dict[str, str]
         The current copy list, project-relative path to checkout-relative source.
 
     Returns
     -------
-    dict of str to list of str or None
+    dict[str, list[str]] or None
             Removed project-relative path to its successors (empty for plain ``removed``),
             sorted; ``None`` when the stamped commit has no copy list to compare against.
     """
@@ -867,6 +869,8 @@ def removed_files(
     )
     if not dict_then:
         return None
+    if any(k.startswith(_PLACEHOLDER_PREFIX) for k in dict_then):
+        dict_then = resolve_placeholder(dict_then, path_root=path_root)
     dict_renamed = renamed_sources(path_blueprintx_root, str_commit=str_commit)
     return {
         str_rel: _successors(
@@ -897,7 +901,7 @@ def removed_section(
         The commit stamped at scaffold time, known to the checkout.
     str_tier : str
         The project's stamped tier.
-    dict_now : dict of str to str
+    dict_now : dict[str, str]
         The current copy list, project-relative path to checkout-relative source.
 
     Returns
@@ -949,7 +953,7 @@ def _report_removed(
         Root of a BlueprintX checkout.
     str_tier : str
         The project's stamped tier.
-    dict_now : dict of str to str
+    dict_now : dict[str, str]
         The current copy list, project-relative path to checkout-relative source.
 
     Returns
@@ -983,8 +987,9 @@ def _parse_args(list_argv: list) -> tuple[pathlib.Path, pathlib.Path | None]:
 
     Parameters
     ----------
-    list_argv : list of str
+    list_argv : list
         Raw CLI arguments (``sys.argv[1:]``).
+        Items: ``str``.
 
     Returns
     -------
@@ -1012,8 +1017,9 @@ def _report_missing(str_tier: str, *, list_missing: list, int_total: int) -> Non
     ----------
     str_tier : str
         The project's stamped tier name.
-    list_missing : list of str
+    list_missing : list
         Sorted relative paths the template ships that the project lacks.
+        Items: ``str``.
     int_total : int
         How many paths were required in total (for the trailing summary line).
 
@@ -1034,6 +1040,105 @@ def _report_missing(str_tier: str, *, list_missing: list, int_total: int) -> Non
     )
 
 
+def real_package(path_root: pathlib.Path) -> str | None:
+    """Return the project's import package, or ``None`` when it cannot be told for certain.
+
+    The first ``[tool.poetry] packages`` entry that is ``from = "src"`` wins; without one, the
+    single directory under ``src/`` that holds an ``__init__.py`` does. Two candidates, none, or
+    an unreadable pyproject is ``None`` — the name is never guessed.
+
+    Parameters
+    ----------
+    path_root : pathlib.Path
+        The project root.
+
+    Returns
+    -------
+    str or None
+            The import package name under ``src/``, or ``None``.
+    """
+    try:
+        dict_toml = tomllib.loads((path_root / "pyproject.toml").read_text(encoding="utf-8"))
+        list_packages = dict_toml.get("tool", {}).get("poetry", {}).get("packages", [])
+    except (OSError, ValueError, AttributeError):
+        list_packages = []
+    list_declared = [
+        d["include"]
+        for d in (list_packages if isinstance(list_packages, list) else [])
+        if isinstance(d, dict)
+        and isinstance(d.get("include"), str)
+        and pathlib.PurePosixPath(str(d.get("from", ""))) == pathlib.PurePosixPath("src")
+        and d["include"].isidentifier()
+    ]
+    if list_declared:
+        return list_declared[0] if (path_root / "src" / list_declared[0]).is_dir() else None
+    path_src = path_root / "src"
+    list_found = (
+        sorted(p.name for p in path_src.iterdir() if (p / "__init__.py").is_file())
+        if path_src.is_dir()
+        else []
+    )
+    return list_found[0] if len(list_found) == 1 else None
+
+
+def _map_placeholder_package(dict_sources: dict[str, str], *, str_package: str) -> dict[str, str]:
+    """Rename the template's ``src/project/`` destinations to ``src/<str_package>/``.
+
+    Parameters
+    ----------
+    dict_sources : dict[str, str]
+        Project-relative path to checkout-relative source, as the dry run printed it.
+    str_package : str
+        The project's real import package.
+
+    Returns
+    -------
+    dict[str, str]
+            The same map with placeholder-package keys renamed; sources are untouched, so the
+            merge base is still read from the template's own path.
+    """
+    str_real = f"src/{str_package}/"
+    return {
+        (str_real + k[len(_PLACEHOLDER_PREFIX) :] if k.startswith(_PLACEHOLDER_PREFIX) else k): v
+        for k, v in dict_sources.items()
+    }
+
+
+def resolve_placeholder(
+    dict_sources: dict[str, str], *, path_root: pathlib.Path, bool_warn: bool = False
+) -> dict[str, str]:
+    """Map ``src/project/`` to the real package, or drop those paths when it is unknown.
+
+    Only the placeholder paths depend on the package name, so an unknown name leaves them out
+    and every other managed file is still handled.
+
+    Parameters
+    ----------
+    dict_sources : dict[str, str]
+        Project-relative path to checkout-relative source.
+    path_root : pathlib.Path
+        The project root.
+    bool_warn : bool
+        Print a warning when the package cannot be determined.
+
+    Returns
+    -------
+    dict[str, str]
+            The map with placeholder paths renamed, or removed when the package is unknown.
+    """
+    str_package = real_package(path_root)
+    if str_package is not None:
+        return _map_placeholder_package(dict_sources, str_package=str_package)
+    if bool_warn:
+        print(
+            f"WARNING: the template ships a placeholder package ({_PLACEHOLDER_PREFIX}) but the "
+            f"real package under {path_root}/src could not be determined — set [tool.poetry] "
+            f"packages in pyproject.toml, or leave exactly one package under src/. Every "
+            f"{_PLACEHOLDER_PREFIX}** file was left out; the rest was handled as usual."
+        )
+    return {k: v for k, v in dict_sources.items() if not k.startswith(_PLACEHOLDER_PREFIX)}
+
+
 def managed_sources(
     path_root: pathlib.Path, *, path_blueprintx: pathlib.Path | None
 ) -> tuple[str, dict[str, str], str | None]:
@@ -1048,7 +1153,7 @@ def managed_sources(
 
     Returns
     -------
-    tuple of (str, dict of str to str, str or None)
+    tuple[str, dict[str, str], str | None]
             The stamped tier, the project-relative path to checkout-relative source map and,
             when nothing can be compared, the SKIPPED message to print (the map is then empty).
     """
@@ -1090,6 +1195,8 @@ def managed_sources(
                 f"and is NOT the same as a clean comparison."
             ),
         )
+    if any(k.startswith(_PLACEHOLDER_PREFIX) for k in dict_sources):
+        dict_sources = resolve_placeholder(dict_sources, path_root=path_root, bool_warn=True)
     return str_tier, dict_sources, None
 
 
@@ -1098,8 +1205,9 @@ def main(list_argv: list) -> int:
 
     Parameters
     ----------
-    list_argv : list of str
+    list_argv : list
         CLI arguments (``sys.argv[1:]``).
+        Items: ``str``.
 
     Returns
     -------
