@@ -117,8 +117,9 @@ def _justified(list_lines: list, *, int_start: int, int_end: int) -> bool:
 
     Parameters
     ----------
-    list_lines : list of str
+    list_lines : list
         The file's lines (0-indexed list; line numbers below are 1-indexed).
+        Items: ``str``.
     int_start : int
         First line to check (the decorator's own line), 1-indexed.
     int_end : int
@@ -190,7 +191,7 @@ def _iter_fixture_decorators(cls_tree: ast.Module) -> list:
 
     Returns
     -------
-    list of tuple
+    list
         ``(decorator_node, function_node)`` pairs, in tree-walk order.
     """
     list_pairs = []
@@ -216,8 +217,9 @@ def _violation_message(
         The `@pytest.fixture(...)` decorator node.
     cls_node : ast.FunctionDef
         The fixture function it decorates.
-    list_lines : list of str
+    list_lines : list
         The file's lines, for the justification-comment search.
+        Items: ``str``.
     str_shown : str
         The file's display path, for the finding message.
 
@@ -250,8 +252,9 @@ def file_problems(path_file: pathlib.Path) -> list:
 
     Returns
     -------
-    list of str
+    list
         Human-readable findings; empty when every fixture is function-scoped or justified.
+        Items: ``str``.
     """
     str_source = path_file.read_text(encoding="utf-8")
     cls_tree = _parse_or_raise(path_file, str_source=str_source)
@@ -273,9 +276,10 @@ def audit_paths() -> list:
 
     Returns
     -------
-    list of pathlib.Path
+    list
         Sorted `.py` paths under any `tests/` directory below `PATH_ROOT`, skipping vendored
         and generated trees.
+        Items: ``pathlib.Path``.
     """
     list_paths = []
     for path_file in PATH_ROOT.rglob("tests/**/*.py"):
@@ -294,9 +298,10 @@ def main(list_argv: list) -> int:
 
     Parameters
     ----------
-    list_argv : list of str
+    list_argv : list
         ``["--root", <dir>]`` optionally, then filenames as pre-commit passes them. No
         filenames means audit the whole `tests/` tree under `--root`.
+        Items: ``str``.
 
     Returns
     -------
