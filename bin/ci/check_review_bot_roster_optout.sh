@@ -43,7 +43,7 @@ expect_python_roster() {
 expect_ts_roster() {
 	local str_flag="$1" str_want="$2" str_project str_got="absent"
 	str_project="$(mktemp -d)"
-	cp -r "$REPO_ROOT/templates/ts-common/.github/." "$str_project/.github"
+	cp -R "$REPO_ROOT/templates/ts-common/.github/." "$str_project/.github"
 	INCLUDE_REVIEW_BOT_ROSTER="$str_flag" scaffold_prune_review_bot_roster "$str_project"
 	str_got="$(roster_state "$str_project/.github/.review-bots.yaml")"
 	rm -rf "$str_project"

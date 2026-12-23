@@ -82,7 +82,7 @@ copy_skeleton_files() {
     envsubst '${PROJECT_NAME}' \
         < "$SKELETON_TEMPLATE_ROOT/tests/cli.bats" \
         > "$project_path/tests/cli.bats"
-    cp -r "$SKELETON_TEMPLATE_ROOT/tests/fixtures" "$project_path/tests/fixtures"
+    cp -R "$SKELETON_TEMPLATE_ROOT/tests/fixtures" "$project_path/tests/fixtures"
 
     envsubst '${PROJECT_NAME}' \
         < "$SKELETON_TEMPLATE_ROOT/Makefile" \
@@ -141,7 +141,7 @@ copy_common_templates() {
     copy_repo_policy_workflows "$project_path"
     copy_repo_rules_provisioner "$project_path" "$SKELETON_TEMPLATE_ROOT/bin/required-checks.txt"
     envsubst < "$LICENSES_TEMPLATE_ROOT/${LICENSE_CHOICE}" > "$project_path/LICENSE"
-    cp -r "$SHARED_TEMPLATE_ROOT/.specs" "$project_path/.specs"
+    cp -R "$SHARED_TEMPLATE_ROOT/.specs" "$project_path/.specs"
 
     print_status "success" "Common templates applied"
 }

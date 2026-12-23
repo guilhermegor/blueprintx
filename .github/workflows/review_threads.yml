@@ -80,7 +80,7 @@ jobs:
             -e templates/ts-common/.github/.review-bots.yaml || true)
           [ -n "$str_hit" ] || exit 0
           str_labels=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels" --jq '.[].name')
-          if printf '%s\n' "$str_labels" | grep -Fxq gate-change-approved; then
+          if grep -Fxq gate-change-approved <<<"$str_labels"; then
             echo "::notice::review-thread gate files changed, approved by the gate-change-approved label"
             exit 0
           fi
