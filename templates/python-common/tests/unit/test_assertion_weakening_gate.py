@@ -12,6 +12,7 @@ unchanged RHS constant must not be read as an edited expected value).
 import ast
 from functools import partial
 import importlib.util
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -60,6 +61,9 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     monkeypatch.delenv("TEST_CHANGE_OK", raising=False)
     monkeypatch.delenv("GITHUB_EVENT_PATH", raising=False)
+    monkeypatch.delenv("GIT_DIR", raising=False)
+    monkeypatch.delenv("GIT_INDEX_FILE", raising=False)
+    monkeypatch.delenv("GIT_WORK_TREE", raising=False)
     monkeypatch.setenv("PRE_COMMIT", "1")
     monkeypatch.setattr(sys.modules["gate_env"], "has_terminal", lambda: True)
 
@@ -635,6 +639,7 @@ def _git_in(path_repo: Path, *args: str) -> str:
         text=True,
         encoding="utf-8",
         check=True,
+        env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"},
     )
     return cls_proc.stdout.strip()
 
@@ -907,7 +912,7 @@ def test_show_reads_blobs_from_the_root_not_the_process_cwd(
     path_repo = tmp_path / "repo"
     path_repo.mkdir()
     _git_in(path_repo, "init", "-q")
-    (path_repo / "a.py").write_text("X = 1\n", encoding="utf-8")
+    (path_repo / "a.py").write_bytes(b"X = 1\n")
     _git_in(path_repo, "add", ".")
     path_elsewhere = tmp_path / "elsewhere"
     path_elsewhere.mkdir()
@@ -2305,3 +2310,96 @@ def test_a_long_try_line_is_cut_with_an_ellipsis_in_the_message() -> None:
     str_old = "def test_a():\n    try:\n        fetch(1)\n" + str_tail
     str_new = f"def test_a():\n    try:\n        {str_call}\n" + str_tail
     assert f"(try: {str_call[:60]}\u2026)" in _sole_finding(str_old, str_new=str_new)
+
+
+def test_a_bare_marker_does_not_borrow_the_next_line_as_its_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#1382: a newline after the colon never lends the next line as a reason."""
+    monkeypatch.setattr(gate, "_git", lambda _args: "test-change-ok:\nunrelated body line\n")
+
+    assert gate.report(["some finding"], str_base="base-sha", int_changed_count=1) == 1
+
+
+def test_a_marker_with_a_reason_on_its_line_is_accepted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#1382: the positive companion — a real reason on the marker line still passes."""
+    monkeypatch.setattr(gate, "_git", lambda _args: "test-change-ok: real reason\n")
+
+    assert gate.report(["some finding"], str_base="base-sha", int_changed_count=1) == 0
+
+
+def test_a_git_failure_in_main_prints_a_failing_line_and_exits_non_zero(
+    *, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """#1382: a CalledProcessError from a checked git call is a ❌ line, not a traceback."""
+    monkeypatch.setattr(gate, "apply_root_flag", lambda _argv: True)
+    monkeypatch.setattr(gate, "resolve_base", lambda: "base-sha")
+    monkeypatch.setattr(gate, "changed_paths", _raise_git_error)
+
+    assert (gate.main([]), "❌ git failed" in capsys.readouterr().out) == (1, True)
+
+
+def _raise_git_error(_base: str) -> list:
+    """Raise the error a failing ``git diff --cached`` produces.
+
+    Parameters
+    ----------
+    _base : str
+        Ignored.
+
+    Raises
+    ------
+    subprocess.CalledProcessError
+        Always.
+    """
+    raise subprocess.CalledProcessError(128, ["git", "diff"], stderr="boom")
+
+
+def test_a_failing_git_diff_fails_closed(
+    *, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """#1382: a failing ``git diff --cached`` raises instead of reading as no changes."""
+    monkeypatch.setattr(gate, "PATH_ROOT", tmp_path)
+
+    with pytest.raises(subprocess.CalledProcessError):
+        gate.changed_paths("deadbeef")
+
+
+@pytest.fixture
+def path_seeded_repo(*, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Point the gate at a repository whose only commit is an empty one on ``main``.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Directory that becomes the repository.
+    monkeypatch : pytest.MonkeyPatch
+        Redirects ``PATH_ROOT`` to the repository.
+
+    Returns
+    -------
+    pathlib.Path
+        The repository directory.
+    """
+    _git_in(tmp_path, "init", "-q", "--initial-branch=main")
+    _git_in(tmp_path, "config", "user.email", "t@example.com")
+    _git_in(tmp_path, "config", "user.name", "t")
+    _git_in(tmp_path, "config", "commit.gpgsign", "false")
+    _git_in(tmp_path, "commit", "-q", "--allow-empty", "-m", "seed")
+    monkeypatch.setattr(gate, "PATH_ROOT", tmp_path)
+    return tmp_path
+
+
+@pytest.mark.usefixtures("path_seeded_repo")
+def test_a_base_equal_to_head_with_nothing_staged_is_skipped() -> None:
+    """#1382: base == HEAD and an empty index leaves nothing to check."""
+    assert gate.resolve_base() is None
+
+
+def test_the_first_commit_on_a_new_branch_is_not_skipped(path_seeded_repo: Path) -> None:
+    """#1382: base == HEAD with a staged change is checked against that base."""
+    (path_seeded_repo / "f").write_text("x", encoding="utf-8")
+    _git_in(path_seeded_repo, "add", "f")
+    assert gate.resolve_base() == _git_in(path_seeded_repo, "rev-parse", "HEAD")

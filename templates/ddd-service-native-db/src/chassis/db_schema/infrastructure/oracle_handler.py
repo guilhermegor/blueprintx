@@ -20,7 +20,13 @@ from utils.dbapi import DbManagedConnection
 
 class _Lob(Protocol):
     def read(self) -> str:
-        """Return the LOB text."""
+        """Return the LOB text.
+
+        Returns
+        -------
+        str
+            The text held by the LOB.
+        """
         ...
 
 
@@ -73,6 +79,26 @@ class OracleDatabaseHandler(DatabaseHandler):
         table: str = "records",
         id_field: str = "id",
     ) -> None:
+        """Validate the identifiers, keep the credentials and create the backing table.
+
+        Parameters
+        ----------
+        dsn : str
+            Oracle DSN string (e.g. ``host:port/service`` or EZCONNECT).
+        user : str | None
+            Database user; falls back to ``DB_USER``.
+        password : str | None
+            Database password; falls back to ``DB_PASSWORD``.
+        table : str
+            Table name used for storage (default ``"records"``).
+        id_field : str
+            Identifier field name (default ``"id"``).
+
+        Raises
+        ------
+        ImportError
+            If ``oracledb``/``cx_Oracle`` is not installed.
+        """
         if oracledb is None:
             raise ImportError(
                 "oracledb (cx_Oracle) is required for OracleDatabaseHandler; "
@@ -223,7 +249,13 @@ class OracleDatabaseHandler(DatabaseHandler):
         """Release resources (no-op, connections are per-call)."""
 
     def _connect(self) -> DbManagedConnection:
-        """Create an Oracle connection using the configured DSN."""
+        """Create an Oracle connection using the configured DSN.
+
+        Returns
+        -------
+        DbManagedConnection
+            An open connection; the caller closes it.
+        """
         return cast(
             DbManagedConnection,
             oracledb.connect(user=self.user, password=self.password, dsn=self.dsn),

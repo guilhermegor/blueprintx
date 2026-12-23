@@ -172,6 +172,28 @@ echo "::endgroup::"
 git add -A
 git commit -q --no-verify -m "ci: scaffold baseline" || true
 
+bash bin/venv.sh
+for str_hook in pre-commit commit-msg pre-push; do
+    [ -x ".git/hooks/$str_hook" ] || { echo "ERROR: [$SKELETON] bin/venv.sh did not install the $str_hook git hook" >&2; exit 1; }
+done
+str_initial_branch="$(git rev-parse --abbrev-ref HEAD)"
+git checkout -q -b hooks-witness
+mkdir -p tests/unit
+printf 'def test_two():\n    assert 1\n    assert 2\n' >tests/unit/test_two.py
+git add tests/unit/test_two.py
+int_rc=0
+str_out="$(git -c user.name=ci-bot -c user.email=ci-bot@example.com commit -m "test: two asserts" 2>&1)" || int_rc=$?
+if [ "$int_rc" -eq 0 ] || [[ "$str_out" != *"one assertion site per unit test"*"Failed"* ]]; then
+    echo "ERROR: [$SKELETON] the installed hooks did not reject a commit through the one-assert gate (rc=$int_rc):" >&2
+    echo "$str_out" >&2
+    exit 1
+fi
+git reset -q --hard
+rm -f tests/unit/test_two.py
+git checkout -q "$str_initial_branch"
+git branch -q -D hooks-witness
+echo "bin/venv.sh installed the git hooks and a gate-breaking commit is rejected."
+
 git branch -M main
 str_clean_sha="$(git rev-parse HEAD)"
 mkdir -p tests/unit
