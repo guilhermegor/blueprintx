@@ -35,6 +35,9 @@ jobs:
           LINT_SHELL_REQUIRED: "1"
         run: bash bin/ci/check_shell.sh
 
+      - name: Run the shell check should-fail suite (blueprintx#1448)
+        run: bash tests/test_check_shell.sh
+
   sed-portability:
     name: sed portability — no bare sed -i (blueprintx#459)
     runs-on: ubuntu-latest

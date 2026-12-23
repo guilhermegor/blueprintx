@@ -2044,6 +2044,11 @@ grouped by what they guard.
   second targeted pass includes SC2030 and SC2031 (a variable set in a `( ... )` subshell is
   lost to the parent), rated `info` and so filtered out; that is how the `push_done` bug
   survived. The rest of the `info` tier (SC2059, SC2016, SC1091, about 78 findings) is noise.
+  The shared template scripts (`templates/{common,python-common,ts-common}/bin`) are checked too
+  (blueprintx#1448), with the flags of the generated project's `lint_shell.sh`
+  (`--severity=warning --exclude=SC1091`) and with `shfmt -d`. shfmt reads them from a scratch copy
+  next to `templates/common/.editorconfig`, the file a generated project gets. A folder without
+  scripts fails. `tests/test_check_shell.sh` is the should-fail witness.
   **ShellCheck is pinned** for this and `check_actions.sh`, so it changes through a commit here and
   not with the runner image: CI installs it with `bin/install_shellcheck.sh` (version and
   SHA-256), and the two root pre-commit hooks take the same version from `shellcheck-py`. The
