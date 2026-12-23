@@ -338,7 +338,7 @@ declared_events() {
 exclusion_hits() {
 	local str_file
 	while read -r str_file; do
-		[[ "$str_file" != $1 ]] || return 0
+		[ -n "${str_file##$1}" ] || return 0
 	done <<<"$2"
 	return 1
 }

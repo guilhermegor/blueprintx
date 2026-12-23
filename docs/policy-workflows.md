@@ -62,7 +62,8 @@ The command exits non-zero when an API call fails, when it is run from a folder 
 repository root, when `GITHUB_REPOSITORY` names another repository than the checkout's GitHub
 `origin`, and when a listed workflow declares an event outside the four the policy allows
 (`pull_request_target`, `pull_request_review`, `pull_request_review_comment`, `issue_comment`):
-the policy would block that trigger. `poe enable_repo_rules` includes the same step.
+the policy would block that trigger. `poe enable_repo_rules` includes the same step, but there a
+failure only warns. Run it on an up-to-date default branch: it reads the local workflow files.
 
 An existing policy of the same name is never changed. The script names how it differs
 (enforcement, files, exclusions, events) and exits non-zero when the difference blocks a listed

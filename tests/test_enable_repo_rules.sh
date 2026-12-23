@@ -461,7 +461,7 @@ test_actions_policy_ignores_what_blocks_nothing() {
     str_out="$(STUB_EXISTS="$str_live" STUB_EXCLUDE='.github/workflows/review-*' run_policy)"
     assert_has "a wildcard exclusion of a listed file exits 1" "rc=1" "$str_out"
     str_out="$(STUB_ONE_WORKFLOW=1 STUB_EXISTS=.github/workflows/branch-has-issue.yml STUB_EVENTS=pull_request_target run_policy)"
-    assert_has "only declared events are required" "already present\|differs" "$str_out"
+    assert_has "only declared events are required" "already present" "$str_out"
     assert_lacks "an undeclared event is not missing" "missing events" "$str_out"
     assert_has "an undeclared event exits 0" "rc=0" "$str_out"
 }
