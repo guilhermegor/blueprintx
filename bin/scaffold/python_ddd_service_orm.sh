@@ -697,6 +697,7 @@ finalize_github_or_offline() {
     if [ "$SCAFFOLD_REMOTE_VERIFIED" = "1" ] \
         && git -C "$project_path" rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1; then
         copy_github_assets "$project_path"
+        scaffold_allow_pull_request_target "$project_path" "$(scaffold_repo_slug)"
         strip_bump_version "$project_path"
         commit_and_push_github_assets "$project_path"
     else

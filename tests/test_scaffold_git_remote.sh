@@ -142,6 +142,60 @@ test_prompt_fails_when_first_push_fails() {
     fi
 }
 
+test_created_repo_gets_the_actions_policy() {
+    local str_bin="$WORK_DIR/proj-pol/bin"
+    mkdir -p "$str_bin" "$WORK_DIR/proj-pol/.github/workflows"
+    printf 'echo "policy $1 $GITHUB_REPOSITORY" >>"%s"\nexit 1\n' "$WORK_DIR/pol.log" >"$str_bin/enable_repo_rules.sh"
+    run_create pol >/dev/null
+    if grep -qx 'policy actions_policy o/r' "$WORK_DIR/pol.log" && grep -q '^status=0' "$WORK_DIR/pol.log"; then
+        echo "ok: a created repo gets the Actions policy, and a failure does not abort"
+    else
+        echo "FAIL (actions policy): $(tr '\n' '|' <"$WORK_DIR/pol.log")"
+        int_failures=$((int_failures + 1))
+    fi
+}
+
+connect_existing_repo() {
+    local dir="$WORK_DIR/proj-$1" bare="$2"
+    mkdir -p "$dir/bin" "$dir/.github/workflows"
+    : >"$WORK_DIR/$1.log"
+    printf 'echo "policy $1 $GITHUB_REPOSITORY" >>"%s"\n' "$WORK_DIR/$1.log" >"$dir/bin/enable_repo_rules.sh"
+    git -C "$dir" init -q -b main
+    git -C "$dir" -c user.email=t@example.com -c user.name=T commit -q --allow-empty -m "chore: seed"
+    git -C "$dir" remote add origin "$bare"
+    printf 'y\nn\n' | BLUEPRINTX_STDIN_ANSWERS=1 bash -c '
+        source "$1/bin/lib/common.sh"; source "$1/bin/lib/scaffold_git_remote.sh"
+        GITHUB_USERNAME=o; PROJECT_NAME=r; PROJECT_DESCRIPTION=d
+        scaffold_set_review_trigger_secret() { :; }
+        scaffold_add_git_remote() { :; }
+        scaffold_prompt_git_remote_setup "$2"
+    ' _ "$REPO_ROOT" "$dir" >"$WORK_DIR/$1.out" 2>&1
+}
+
+test_failed_push_writes_no_actions_policy() {
+    connect_existing_repo nopush "$WORK_DIR/absent.git"
+    if grep -q 'Push to origin/main failed' "$WORK_DIR/nopush.out" && [ ! -s "$WORK_DIR/nopush.log" ]; then
+        echo "ok: a refused push leaves the existing repo's policies alone"
+    else
+        echo "FAIL (policy after a refused push): $(tr '\n' '|' <"$WORK_DIR/nopush.out")"
+        int_failures=$((int_failures + 1))
+    fi
+}
+
+test_existing_repo_gets_the_actions_policy() {
+    git init -q --bare "$WORK_DIR/ex.git"
+    connect_existing_repo ex "$WORK_DIR/ex.git"
+    if grep -qx 'policy actions_policy o/r' "$WORK_DIR/ex.log"; then
+        echo "ok: a connected existing repo gets the Actions policy"
+    else
+        echo "FAIL (existing repo policy): $(tr '\n' '|' <"$WORK_DIR/ex.out")"
+        int_failures=$((int_failures + 1))
+    fi
+}
+
+test_existing_repo_gets_the_actions_policy
+test_failed_push_writes_no_actions_policy
+test_created_repo_gets_the_actions_policy
 test_secret_is_set_before_the_push
 test_prompt_fails_when_first_push_fails
 test_origin_head_is_set_after_the_push
