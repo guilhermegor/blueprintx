@@ -246,6 +246,7 @@ scaffold_prompt_git_remote_setup() {
 	if ! scaffold_create_github_repo "$str_project_path"; then
 		scaffold_set_secret_scan_key
 		scaffold_push_initial_commit "$str_project_path"
+		scaffold_allow_pull_request_target "$str_project_path" "$(scaffold_repo_slug)"
 	fi
 	scaffold_set_review_trigger_secret
 	git -C "$str_project_path" rev-parse '@{u}' >/dev/null 2>&1 || return 1

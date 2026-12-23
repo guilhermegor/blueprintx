@@ -2939,4 +2939,5 @@ branch is checked since #1339, so its approval takes the same path.
 > **Test.** `tests/test_enable_repo_rules.sh` (exact files, skips, stale policy, failures),
 > `tests/test_scaffold_git_remote.sh` (the scaffold calls it) and
 > `tests/test_actions_policy_workflows.sh` (over the real templates: the allowed events cover
-> every listed file, every skeleton that ships one ships the script, and none checks out PR code).
+> every listed file, every skeleton that ships one ships the script, and no workflow text checks
+> out PR code; it does not see code inside called scripts or actions).

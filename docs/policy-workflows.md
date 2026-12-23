@@ -58,10 +58,19 @@ libraries it sources, `templates/common/bin/lib/common.sh` and
 bash bin/enable_repo_rules.sh actions_policy
 ```
 
-The command exits non-zero when an API call fails, and refuses a copy that is not at its
-repository root. `poe enable_repo_rules` includes the same step. An existing policy of the same
-name is never changed: when its file list differs, the script names the difference, and you delete
-the policy (Settings, then Actions, then Policies) and rerun.
+The command exits non-zero when an API call fails, when it is run from a folder that is not its
+repository root, and when a listed workflow declares an event outside the four the policy allows
+(`pull_request_target`, `pull_request_review`, `pull_request_review_comment`, `issue_comment`):
+the policy would block that trigger. `poe enable_repo_rules` includes the same step.
+
+An existing policy of the same name is never changed. The script names how it differs
+(enforcement, files, exclusions, events) and exits non-zero when the difference blocks a listed
+workflow; delete the policy (Settings, then Actions, then Policies) and rerun.
+
+`tests/test_actions_policy_workflows.sh` accepts in the shipped listed workflows only a checkout
+of the base commit or the default branch, four known actions, and no `git` command that brings in
+a ref. It reads the workflow text only: it does not see code inside the scripts those workflows
+call, or inside the actions, and it does not check a project's own edited copies.
 
 ## Arming auto-merge from `pr-gate.yml` (blueprintx#1148)
 

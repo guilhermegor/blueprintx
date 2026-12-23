@@ -10,7 +10,8 @@ while IFS= read -r str_var; do unset "$str_var"; done < <(compgen -e GIT_)
 int_failures=0
 
 str_names="$(sed -n '/^POLICY_WORKFLOWS=(/,/)/p' "$SCRIPT" | sed 's/.*=(//; s/)//' | tr -s ' \t' '\n' | grep .)"
-str_allowed="$(sed -n '/"allowed_events":\[/,/\]/p' "$SCRIPT" | grep -oE '"[a-z_]+"' | tr -d '"')"
+str_allowed="$(sed -n 's/^POLICY_EVENTS=(\(.*\))$/\1/p' "$SCRIPT" | tr ' ' '\n')"
+source <(sed -n '/^workflow_events() {$/,/^}$/p' "$SCRIPT")
 
 expect() {
 	local str_label="$1" int_want="$2" int_got=0
@@ -24,22 +25,31 @@ expect() {
 	fi
 }
 
-events_of() {
-	awk '/^on:/ { f = 1; if ($0 != "on:") print "unreadable-on-line"; next }
-		f && /^[^ ]/ && !/^#/ { f = 0 }
-		f && /^  [[:alnum:]_"-]/ { sub(/:.*/, ""); sub(/^  /, ""); print }' "$1"
-}
-
 check_events() {
 	local str_events
-	str_events="$(events_of "$1")"
+	str_events="$(workflow_events "$1")"
 	[ -n "$str_events" ] || { echo "no events read from $1"; return 1; }
 	! grep -vxF -e "$str_allowed" <<<"$str_events"
 }
 
+check_checkout_refs() {
+	awk '
+		function close_step() { if (open && !safe) { print "checkout without a safe ref"; bad = 1 } open = 0 }
+		substr($1, 1, 1) == "\043" || NF == 0 { next }
+		{ match($0, /^[ -]*/); col = RLENGTH; match($0, /^ */) }
+		open && RLENGTH < key { close_step() }
+		/uses:[[:space:]]*actions\/checkout@/ { close_step(); open = 1; safe = 0; key = col; next }
+		open && /^ *repository:/ { print "checkout of another repository"; bad = 1 }
+		open && /^ *ref:/ { safe = /^ *ref: \$\{\{ github\.event\.(pull_request\.base\.sha|repository\.default_branch) \}\} *$/ }
+		END { close_step(); exit bad }' "$1"
+}
+
 check_no_head_checkout() {
+	check_checkout_refs "$1" || return 1
+	! grep -E '^[^#]*uses:' "$1" |
+		grep -vE 'uses:[[:space:]]*(actions/checkout|actions/setup-python|actions/create-github-app-token|dependabot/fetch-metadata)@' || return 1
 	! grep -vE '^[[:space:]]*#' "$1" |
-		grep -E '(ref|repository):.*pull_request\.head|refs/pull|gh pr checkout'
+		grep -E '\bgit( +-[^ ]+( +[^- ][^ ]*)?)* +(fetch|checkout|switch|pull|merge|reset|worktree|clone)\b|gh (pr checkout|repo clone)|refs/pull'
 }
 
 check_script_shipped() {
@@ -86,8 +96,21 @@ done
 
 expect "an undeclared event is caught" 1 check_events "$(mutant "$str_sample" 's/^  issue_comment:/  workflow_dispatch:/')"
 expect "an inline on: is caught" 1 check_events "$(mutant "$str_sample" 's/^on:/on: [push]/')"
-for str_bad in 'ref: ${{ github.event.pull_request.head.sha }}' 'run: git fetch origin refs/pull/1/head' 'run: gh pr checkout 1'; do
-	printf '          %s\n' "$str_bad" >"$WORK_DIR/bad.yml"
+write_step() {
+	printf '    steps:\n      - uses: actions/checkout@v7\n        with:\n          %s\n' "$1" >"$WORK_DIR/bad.yml"
+}
+
+write_step 'ref: ${{ github.event.pull_request.base.sha }}'
+expect "a base checkout passes" 0 check_no_head_checkout "$WORK_DIR/bad.yml"
+for str_bad in 'ref: ${{ github.head_ref }}' 'ref: ${{ github.event.pull_request.head.sha }}' \
+	'ref: ${{ github.event.pull_request.merge_commit_sha }}' 'ref: refs/pull/1/head' \
+	'ref: ${{ env.HEAD_SHA }}' 'persist-credentials: false' 'repository: someone/fork'; do
+	write_step "$str_bad"
+	expect "caught: $str_bad" 1 check_no_head_checkout "$WORK_DIR/bad.yml"
+done
+for str_bad in '- run: git checkout "$HEAD_SHA"' '- run: git -C repo fetch origin "$GITHUB_HEAD_REF"' \
+	'- run: gh pr checkout 1' '- uses: ./.github/actions/checkout-head'; do
+	printf '      %s\n' "$str_bad" >"$WORK_DIR/bad.yml"
 	expect "caught: $str_bad" 1 check_no_head_checkout "$WORK_DIR/bad.yml"
 done
 
