@@ -1574,44 +1574,44 @@ def test_a_notice_sha_must_prefix_match_the_head(*, str_sha: str, bool_accepted:
     assert (str_problem is None) is bool_accepted
 
 
-_REVIEWED = "ac93abfa91451bcbc45a32a53307fec1526721d8"
+_STATED_HEAD = "ac93abfa91451bcbc45a32a53307fec1526721d8"
 _NOTICE_CLEAN_SUMMARY = f"""
 <!-- recent_review_status_start -->
 
 No actionable comments were generated in the recent review.
 
 <!-- recent_review_status_end -->
-<!-- final_review_risk_coverage:{{"sourceCommitId":"{_REVIEWED}","coveredCommitId":"{_REVIEWED}","kind":"reviewed"}} -->
+<!-- final_review_risk_coverage:{{"sourceCommitId":"{_STATED_HEAD}","coveredCommitId":"{_STATED_HEAD}","kind":"reviewed"}} -->
 
 - [ ] <!-- {{"radioGroupId": "utg-output-choice-group-8002573574"}} --> Create a new PR
 [link](https://app.coderabbit.ai/organizations/b856f410/settings)
 
-Reviewing files that changed from the base of the PR and between f235dbcd85366e9f862331c554b30dcf48f304bb and {_REVIEWED}.
+Reviewing files that changed from the base of the PR and between f235dbcd85366e9f862331c554b30dcf48f304bb and {_STATED_HEAD}.
 """  # noqa: E501
 
 
 @pytest.mark.parametrize(
     ("str_body", "str_head", "bool_accepted"),
     [
-        pytest.param(_NOTICE_CLEAN_SUMMARY, _REVIEWED, True, id="states-the-head"),
+        pytest.param(_NOTICE_CLEAN_SUMMARY, _STATED_HEAD, True, id="states-the-head"),
         pytest.param(_NOTICE_CLEAN_SUMMARY, _HEAD, False, id="states-an-older-head"),
         pytest.param(
             _NOTICE_CLEAN_SUMMARY.replace(
-                f'"coveredCommitId":"{_REVIEWED}"', f'"coveredCommitId":"{_SUPERSEDED}"'
+                f'"coveredCommitId":"{_STATED_HEAD}"', f'"coveredCommitId":"{_SUPERSEDED}"'
             ),
-            _REVIEWED,
+            _STATED_HEAD,
             False,
             id="covered-commit-disagrees",
         ),
         pytest.param(
-            _NOTICE_CLEAN_SUMMARY.replace(f"and {_REVIEWED}.", f"and {_SUPERSEDED}."),
-            _REVIEWED,
+            _NOTICE_CLEAN_SUMMARY.replace(f"and {_STATED_HEAD}.", f"and {_SUPERSEDED}."),
+            _STATED_HEAD,
             False,
             id="range-end-disagrees",
         ),
         pytest.param(
             _NOTICE_CLEAN_SUMMARY.replace("No actionable comments were", "3 comments were"),
-            _REVIEWED,
+            _STATED_HEAD,
             False,
             id="no-completion-phrase",
         ),
@@ -1643,6 +1643,55 @@ def test_a_notice_is_judged_by_the_commit_it_states(
             set_roster=_ROSTER_NORMALISED,
             str_push_time=_HEAD_DATE,
             str_head_oid=str_head,
+        )
+        is bool_accepted
+    )
+
+
+_NOTICE_RANGE_ONLY = _NOTICE_CLEAN_SUMMARY.replace("final_review_risk_coverage:", "").replace(
+    f'"coveredCommitId":"{_STATED_HEAD}",', ""
+)
+
+
+@pytest.mark.parametrize(
+    ("str_body", "str_created", "bool_accepted"),
+    [
+        pytest.param(_NOTICE_RANGE_ONLY, "2025-12-31T00:00:00Z", False, id="range-only-old"),
+        pytest.param(_NOTICE_RANGE_ONLY, "2026-01-02T00:00:00Z", True, id="range-only-new"),
+        pytest.param(
+            _NOTICE_CLEAN_SUMMARY.replace('"kind":"reviewed"', '"kind":"skipped"'),
+            "2025-12-31T00:00:00Z",
+            False,
+            id="marker-not-reviewed-old",
+        ),
+        pytest.param(
+            f"{_NOTICE_CLEAN_SUMMARY}\nReview rate limited.",
+            "2025-12-31T00:00:00Z",
+            False,
+            id="rate-limited-old",
+        ),
+    ],
+)
+def test_only_a_finished_review_marker_skips_the_date(
+    *, str_body: str, str_created: str, bool_accepted: bool
+) -> None:
+    """A refused review also prints the range it would have read, so the range needs the date.
+
+    Parameters
+    ----------
+    str_body : str
+        The notice.
+    str_created : str
+        When the notice was first posted; the head was pushed at ``_HEAD_DATE``.
+    bool_accepted : bool
+        Whether the notice may satisfy the gate.
+    """
+    assert (
+        _load_gate().reviewer_declared_completion(
+            [_notice("coderabbitai", str_body=str_body, str_created=str_created)],
+            set_roster=_ROSTER_NORMALISED,
+            str_push_time=_HEAD_DATE,
+            str_head_oid=_STATED_HEAD,
         )
         is bool_accepted
     )

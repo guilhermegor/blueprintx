@@ -1203,6 +1203,11 @@ _RE_NOTICE_REVIEWED_SHA = re.compile(
 )
 
 
+_RE_NOTICE_REVIEW_DONE = re.compile(
+    r'"coveredCommitId"\s*:\s*"[^"]*"\s*,\s*"kind"\s*:\s*"reviewed"'
+)
+
+
 def _notice_states_head(str_body: str, *, str_head_oid: str) -> bool | None:
     """Return whether the commit the notice says it reviewed is the head.
 
@@ -1271,15 +1276,15 @@ def reviewer_declared_completion(
             a push time: a push of older commits carries an older date than the notice that
             described the previous head. Empty means unknown, and unknown fails closed.
     str_head_oid : str, optional
-        The head commit SHA. A notice that states the commit it reviewed is judged by that
-            alone, whatever its date, because CodeRabbit edits one comment in place. Otherwise a
-            7-40 hex sha in it must prefix-match the head, and a notice without one is judged by
-            time alone.
+        The head commit SHA. Every commit the notice states as reviewed must equal it. Without
+            one, any 7-40 hex sha in the notice must prefix-match it. The date is skipped only
+            for a finished-review marker of the head, because CodeRabbit edits one comment in
+            place; the reviewed range alone also appears in a refused review.
 
     Returns
     -------
     bool
-        ``True`` when a roster-authored comment carries a completion phrase AND states the
+        ``True`` when a roster-authored comment carries a completion phrase AND marks the
             head as reviewed or postdates its push. ⚠️ Evidence that a review HAPPENED and never
             that a thread was answered — see the COMPLETION block above.
     """
@@ -1288,13 +1293,18 @@ def reviewer_declared_completion(
     str_raw = newest_roster_notice(list_notices, set_roster=set_roster)
     if not any(str_phrase in str_raw.casefold() for str_phrase in _TUPLE_COMPLETION_PHRASES):
         return False
-    bool_states_head = _notice_states_head(
-        _newest_roster_body(list_notices, set_roster=set_roster), str_head_oid=str_head_oid
-    )
-    if bool_states_head is not None:
-        return bool_states_head
-    if _notice_names_other_head(str_raw, str_head_oid=str_head_oid):
+    str_body = _newest_roster_body(list_notices, set_roster=set_roster)
+    bool_states_head = _notice_states_head(str_body, str_head_oid=str_head_oid)
+    if bool_states_head is False:
         return False
+    if bool_states_head is None and _notice_names_other_head(str_raw, str_head_oid=str_head_oid):
+        return False
+    if (
+        bool_states_head
+        and _RE_NOTICE_REVIEW_DONE.search(str_body)
+        and classify_reviewer_notice(str_raw) == NOTICE_OK
+    ):
+        return True
     str_when = newest_roster_notice_date(list_notices, set_roster=set_roster)
     return bool(str_when) and str_when >= str_push_time
 
@@ -1587,8 +1597,9 @@ def _push_note(
     bool_states_head = _notice_states_head(
         _newest_roster_body(list_notices, set_roster=set_roster), str_head_oid=str_head_oid
     )
-    if bool_states_head is False or _notice_names_other_head(
-        str_newest, str_head_oid=str_head_oid
+    if bool_states_head is False or (
+        bool_states_head is None
+        and _notice_names_other_head(str_newest, str_head_oid=str_head_oid)
     ):
         return f"\nThe notice names a commit other than {str_head_oid[:7]}."
     return f"\nThe notice predates the push of {str_head_oid[:7]}."
