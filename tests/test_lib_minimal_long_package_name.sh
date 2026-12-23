@@ -29,7 +29,6 @@ stub_poetry() {
     chmod +x "$WORK_DIR/stub/poetry"
 }
 
-# Answers: zero_dependency=n, logs=y, otel=y (every rewritten module), defaults after.
 scaffold_lib() {
     {
         printf 'n\ny\ny\n'
