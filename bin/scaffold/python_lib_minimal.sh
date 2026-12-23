@@ -1022,6 +1022,8 @@ main() {
     fi
 
     print_status "success" "Lib-minimal scaffold complete!"
+
+    scaffold_report_hooks "$PROJECT_PATH" "bash bin/venv.sh"
     print_status "info" "Project path: $PROJECT_PATH"
 }
 

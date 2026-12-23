@@ -645,6 +645,8 @@ main() {
     fi
 
     print_status "success" "React SPA scaffold complete!"
+
+    scaffold_report_hooks "$PROJECT_PATH" "npm install"
     print_status "info" "Project path: $PROJECT_PATH"
     print_status "info" "Run 'npm install && npm start' to begin development"
 }

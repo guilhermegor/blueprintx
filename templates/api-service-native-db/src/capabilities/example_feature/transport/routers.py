@@ -32,15 +32,41 @@ class _ExampleFeatureEndpoints(metaclass=TypeChecker):
         fn_create_note: Callable[[NoteCreateDTO], NoteResponseDTO],
         fn_list_notes: Callable[[], list[NoteResponseDTO]],
     ) -> None:
+        """Keep the application callables the endpoints delegate to.
+
+        Parameters
+        ----------
+        fn_create_note : Callable[[NoteCreateDTO], NoteResponseDTO]
+            Application entry point that creates and persists a note.
+        fn_list_notes : Callable[[], list[NoteResponseDTO]]
+            Application entry point that lists all notes.
+        """
         self._fn_create_note = fn_create_note
         self._fn_list_notes = fn_list_notes
 
     def create_note(self, cls_dto: NoteCreateDTO) -> NoteResponseDTO:
-        """Create a note from the request body and return the stored representation."""
+        """Create a note from the request body and return the stored representation.
+
+        Parameters
+        ----------
+        cls_dto : NoteCreateDTO
+            The validated request body.
+
+        Returns
+        -------
+        NoteResponseDTO
+            The stored note.
+        """
         return self._fn_create_note(cls_dto)
 
     def list_notes(self) -> list[NoteResponseDTO]:
-        """Return every stored note."""
+        """Return every stored note.
+
+        Returns
+        -------
+        list of NoteResponseDTO
+            Every stored note.
+        """
         return self._fn_list_notes()
 
 
