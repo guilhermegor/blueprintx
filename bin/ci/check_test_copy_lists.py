@@ -487,7 +487,11 @@ def tier_test_problems(path_scaffold: pathlib.Path, *, str_source: str) -> list:
             not list_tests
             or re.search(rf"\bcp\b[^\n]*templates/{str_tier}/tests/\." + str_dest, str_run)
             or bool_helper_copies
-            and re.search(rf"^[^\S\n]*scaffold_copy_tier_tests\s+{str_tier}\s", str_run, re.M)
+            and re.search(
+                rf'^[^\S\n]*scaffold_copy_tier_tests\s+{str_tier}\s+"\$PROJECT_PATH"\s*$',
+                str_run,
+                re.M,
+            )
         ):
             return []
         return [
