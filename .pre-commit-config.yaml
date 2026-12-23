@@ -79,12 +79,12 @@ repos:
         files: ^(\.github/workflows/.*|templates/.*/\.github/workflows/.*|bin/ci/check_workflow_python_pins\.sh|tests/test_check_workflow_python_pins\.sh)$
 
       - id: shellcheck
-        name: shellcheck (bin/**/*.sh)
+        name: shellcheck (bin/ and shared template bin/ scripts)
         entry: bash bin/ci/check_shell.sh
         language: python
         additional_dependencies: [shellcheck-py==0.12.0.1]
         pass_filenames: false
-        files: ^(bin|templates/common)/.*\.sh$|^templates/common/\.editorconfig$
+        files: ^(bin|templates/(common|python-common|ts-common)/bin)/.*\.sh$|^templates/common/\.editorconfig$
 
       - id: sed-portability
         name: sed portability (no bare sed -i, blueprintx#459)
