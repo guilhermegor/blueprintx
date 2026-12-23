@@ -14,11 +14,21 @@ rewritten to ``utils.typing`` on copy (mirrors the webhook seam).
 
 from __future__ import annotations
 
-from chassis.typing.abc_type_checker import ABCTypeCheckerMeta
-from chassis.typing.decorators import type_checker
-from chassis.typing.protocol_type_checker import ProtocolTypeCheckerMeta
-from chassis.typing.type_checker import TypeChecker
-from chassis.typing.validate import validate_type
+from chassis.typing.abc_type_checker import (
+    ABCTypeCheckerMeta,
+)
+from chassis.typing.decorators import (
+    type_checker,
+)
+from chassis.typing.protocol_type_checker import (
+    ProtocolTypeCheckerMeta,
+)
+from chassis.typing.type_checker import (
+    TypeChecker,
+)
+from chassis.typing.validate import (
+    validate_type,
+)
 
 
 __all__ = [
