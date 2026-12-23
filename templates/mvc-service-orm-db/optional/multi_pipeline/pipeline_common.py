@@ -1,11 +1,10 @@
 """Shared lifecycle helpers and ports for the multi-intent controller (ORM).
 
-When this service runs several distinct purposes off one codebase (selected by the
-``PIPELINE_INTENT`` env key — see ``pipeline_dispatch``), each ``controller/pipeline_<intent>.py``
-orchestrator composes the intent-agnostic phases defined here as plain functions — composition
-over a shared base class. The optional e-mail and webhook ports live here too, since every
-intent shares them. Business logic stays in the model; these helpers only log, render, persist
-and notify.
+When this service runs several distinct purposes off one codebase (selected by the ``poe run
+<intent>`` argument — see ``pipeline_dispatch``), each ``controller/pipeline_<intent>.py``
+orchestrator composes the intent-agnostic phases defined here as plain functions — composition over
+a shared base class. The optional e-mail and webhook ports live here too, since every intent shares
+them. Business logic stays in the model; these helpers only log, render, persist and notify.
 """
 
 from __future__ import annotations
