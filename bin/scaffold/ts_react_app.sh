@@ -156,10 +156,10 @@ copy_skeleton_files() {
 
     print_status "info" "Copying React SPA skeleton files..."
 
-    cp -r "$SKELETON_TEMPLATE_ROOT/src/." "$project_path/src"
-    cp -r "$SKELETON_TEMPLATE_ROOT/public/." "$project_path/public"
+    cp -R "$SKELETON_TEMPLATE_ROOT/src/." "$project_path/src"
+    cp -R "$SKELETON_TEMPLATE_ROOT/public/." "$project_path/public"
     mkdir -p "$project_path/tests/e2e"
-    cp -r "$SKELETON_TEMPLATE_ROOT/tests/." "$project_path/tests"
+    cp -R "$SKELETON_TEMPLATE_ROOT/tests/." "$project_path/tests"
     cp "$SKELETON_TEMPLATE_ROOT/.babelrc" "$project_path/.babelrc"
     cp "$SKELETON_TEMPLATE_ROOT/eslint.config.js" "$project_path/eslint.config.js"
     cp "$SKELETON_TEMPLATE_ROOT/.prettierrc.js" "$project_path/.prettierrc.js"
@@ -308,7 +308,7 @@ copy_deploy_target() {
 copy_shared_ts_source() {
     local project_path="$1"
     mkdir -p "$project_path/src/shared/utils"
-    cp -r "$COMMON_TEMPLATE_ROOT/src/." "$project_path/src/shared"
+    cp -R "$COMMON_TEMPLATE_ROOT/src/." "$project_path/src/shared"
 }
 
 wire_otel_composition_root() {
@@ -364,10 +364,10 @@ copy_static_ts_common_files() {
     cp "$COMMON_TEMPLATE_ROOT/playwright.config.ts" "$project_path/playwright.config.ts"
     cp "$COMMON_TEMPLATE_ROOT/CONTRIBUTING.md" "$project_path/CONTRIBUTING.md"
     mkdir -p "$project_path/.husky"
-    cp -r "$COMMON_TEMPLATE_ROOT/.husky/." "$project_path/.husky"
+    cp -R "$COMMON_TEMPLATE_ROOT/.husky/." "$project_path/.husky"
     chmod +x "$project_path/.husky/pre-commit" "$project_path/.husky/pre-push" 2>/dev/null || true
-    cp -r "$COMMON_TEMPLATE_ROOT/.vscode/." "$project_path/.vscode"
-    cp -r "$COMMON_TEMPLATE_ROOT/.github/." "$project_path/.github"
+    cp -R "$COMMON_TEMPLATE_ROOT/.vscode/." "$project_path/.vscode"
+    cp -R "$COMMON_TEMPLATE_ROOT/.github/." "$project_path/.github"
     cp "$SHARED_TEMPLATE_ROOT/.editorconfig" "$project_path/.editorconfig"
     cp "$SHARED_TEMPLATE_ROOT/.gitattributes" "$project_path/.gitattributes"
     cp "$SHARED_TEMPLATE_ROOT/.coderabbit.yaml" "$project_path/.coderabbit.yaml"
@@ -379,7 +379,7 @@ copy_static_ts_common_files() {
     mkdir -p "$project_path/.github/ISSUE_TEMPLATE" && cp "$SHARED_TEMPLATE_ROOT/.github/ISSUE_TEMPLATE/feature_or_fix.md" "$project_path/.github/ISSUE_TEMPLATE/feature_or_fix.md"
     GITHUB_USERNAME="$GITHUB_USERNAME" envsubst '${GITHUB_USERNAME}' < "$COMMON_TEMPLATE_ROOT/dependabot.yml" > "$project_path/.github/dependabot.yml"
     copy_repo_policy_workflows "$project_path"
-    cp -r "$SHARED_TEMPLATE_ROOT/.specs" "$project_path/.specs"
+    cp -R "$SHARED_TEMPLATE_ROOT/.specs" "$project_path/.specs"
 }
 
 refresh_lockfile_for_variants() {
@@ -426,7 +426,7 @@ copy_common_templates() {
 
     copy_static_ts_common_files "$project_path"
     if [ -d "$SKELETON_TEMPLATE_ROOT/.github" ]; then
-        cp -r "$SKELETON_TEMPLATE_ROOT/.github/." "$project_path/.github"
+        cp -R "$SKELETON_TEMPLATE_ROOT/.github/." "$project_path/.github"
     fi
     copy_deploy_target "$project_path"
     envsubst < "$LICENSES_TEMPLATE_ROOT/${LICENSE_CHOICE}" > "$project_path/LICENSE"

@@ -58,8 +58,9 @@ def doc_files(path_root: pathlib.Path) -> list:
 
     Returns
     -------
-    list of pathlib.Path
+    list
         Root ``README*.md`` and ``CONTRIBUTING*.md`` plus every page under ``docs/``.
+        Items: ``pathlib.Path``.
     """
     list_files = sorted(path_root.glob("README*.md")) + sorted(path_root.glob("CONTRIBUTING*.md"))
     list_files += sorted(path_root.glob("docs/**/*.md"))
@@ -101,8 +102,9 @@ def code_segments(str_text: str) -> list:
 
     Returns
     -------
-    list of str
+    list
         One entry per fenced line or inline code span; prose is never included.
+        Items: ``str``.
     """
     list_segments = []
     list_block = []
@@ -131,8 +133,9 @@ def cited_tasks(str_text: str) -> set:
 
     Returns
     -------
-    set of str
+    set
         Every name following ``poe`` inside a fence or an inline span.
+        Items: ``str``.
     """
     return {
         str_name for str_seg in code_segments(str_text) for str_name in RE_POE.findall(str_seg)
@@ -149,8 +152,9 @@ def defined_tasks(path_root: pathlib.Path) -> set:
 
     Returns
     -------
-    set of str
+    set
         Task names across ``poe_tasks.toml`` and its fragments.
+        Items: ``str``.
     """
     set_names = set()
     for path_toml in sorted(path_root.glob("poe_tasks*.toml")):
@@ -166,13 +170,15 @@ def poe_problems(path_root: pathlib.Path, *, list_docs: list) -> list:
     ----------
     path_root : pathlib.Path
         The project root.
-    list_docs : list of pathlib.Path
+    list_docs : list
         The pages to read.
+        Items: ``pathlib.Path``.
 
     Returns
     -------
-    list of str
+    list
         ``<page>: poe <task> is not defined`` per drifted citation.
+        Items: ``str``.
     """
     set_defined = defined_tasks(path_root)
     list_problems = []
@@ -217,8 +223,9 @@ def declared_all(path_init: pathlib.Path) -> list:
 
     Returns
     -------
-    list of str
+    list
         The entries, empty when the module declares no ``__all__``.
+        Items: ``str``.
     """
     for cls_node in ast.parse(path_init.read_text(encoding="utf-8")).body:
         cls_value = all_value(cls_node)
@@ -241,8 +248,9 @@ def exported_names(path_root: pathlib.Path) -> list:
 
     Returns
     -------
-    list of str
+    list
         Non-dunder names from each ``src/<package>/__init__.py``.
+        Items: ``str``.
     """
     return [
         str_name
@@ -262,8 +270,9 @@ def all_problems(path_root: pathlib.Path) -> list:
 
     Returns
     -------
-    list of str
+    list
         One message per undocumented name, or one when the reference page is missing.
+        Items: ``str``.
     """
     list_names = exported_names(path_root)
     if not list_names:
@@ -286,13 +295,15 @@ def git_lines(path_root: pathlib.Path, *, list_args: list) -> list | None:
     ----------
     path_root : pathlib.Path
         The repository root.
-    list_args : list of str
+    list_args : list
         Arguments after ``git``.
+        Items: ``str``.
 
     Returns
     -------
-    list of str or None
+    list or None
         Output lines, or None when git fails, so a failed query differs from an empty one.
+        Items: ``str``.
     """
     cls_run = subprocess.run(  # noqa: S603 -- constant argv, no shell
         ["git", "-C", str(path_root), *list_args],  # noqa: S607 -- git on PATH
@@ -393,8 +404,9 @@ def coupling_problems(path_root: pathlib.Path, *, str_base: str) -> list:
 
     Returns
     -------
-    list of str
+    list
         One message per warning, or per source glob changed while none of its docs was.
+        Items: ``str``.
     """
     path_map = path_root / STR_COUPLING
     if not path_map.is_file():
@@ -424,8 +436,9 @@ def option(list_argv: list, *, str_flag: str, str_default: str) -> str:
 
     Parameters
     ----------
-    list_argv : list of str
+    list_argv : list
         Arguments after the program name.
+        Items: ``str``.
     str_flag : str
         The flag to look up.
     str_default : str
@@ -444,8 +457,9 @@ def main(list_argv: list) -> int:
 
     Parameters
     ----------
-    list_argv : list of str
+    list_argv : list
         Arguments after the program name.
+        Items: ``str``.
 
     Returns
     -------

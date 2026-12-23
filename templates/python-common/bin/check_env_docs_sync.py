@@ -40,8 +40,9 @@ def env_keys(str_text: str) -> set:
 
     Returns
     -------
-    set of str
+    set
         Every key on a ``KEY=value`` line.
+        Items: ``str``.
     """
     set_keys = set()
     for str_line in str_text.splitlines():
@@ -61,8 +62,9 @@ def split_cells(str_line: str) -> list:
 
     Returns
     -------
-    list of str
+    list
         The cell texts without the outer pipes.
+        Items: ``str``.
     """
     return [str_cell.strip() for str_cell in str_line.strip().strip("|").split("|")]
 
@@ -72,8 +74,9 @@ def seeded_name(list_cells: list, *, int_column: int) -> str:
 
     Parameters
     ----------
-    list_cells : list of str
+    list_cells : list
         The row's cells.
+        Items: ``str``.
     int_column : int
         Index of the ``In .env.example`` column, -1 outside such a table.
 
@@ -98,8 +101,9 @@ def seeded_rows(str_text: str) -> set:
 
     Returns
     -------
-    set of str
+    set
         Names in the first cell of rows whose ``In .env.example`` cell reads ``yes``.
+        Items: ``str``.
     """
     set_names = set()
     int_column = -1
@@ -127,8 +131,9 @@ def project_problems(path_root: pathlib.Path) -> list:
 
     Returns
     -------
-    list of str
+    list
         One message per variable on only one side, or per missing file.
+        Items: ``str``.
     """
     path_env = path_root / STR_ENV_NAME
     path_doc = path_root / STR_DOC_NAME
@@ -154,14 +159,16 @@ def project_roots(list_argv: list) -> list:
 
     Parameters
     ----------
-    list_argv : list of str
+    list_argv : list
         Arguments after the program name.
+        Items: ``str``.
 
     Returns
     -------
-    list of pathlib.Path
+    list
         ``--each-under DIR`` yields every child of ``DIR`` holding a ``.env.example``;
         ``--root DIR`` yields ``DIR``; no flag yields the project this script lives in.
+        Items: ``pathlib.Path``.
     """
     if STR_EACH_FLAG in list_argv:
         path_parent = pathlib.Path(list_argv[list_argv.index(STR_EACH_FLAG) + 1])
@@ -176,8 +183,9 @@ def main(list_argv: list) -> int:
 
     Parameters
     ----------
-    list_argv : list of str
+    list_argv : list
         Arguments after the program name.
+        Items: ``str``.
 
     Returns
     -------

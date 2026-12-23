@@ -14,3 +14,9 @@ scaffold_enable_delete_branch_on_merge() {
 		"Could not confirm delete_branch_on_merge on ${str_slug} - enable it in the repo settings"
 	return 0
 }
+
+scaffold_allow_pull_request_target() {
+	local str_script="$1/bin/enable_repo_rules.sh"
+	[ -f "$str_script" ] && [ -d "$1/.github/workflows" ] || return 0
+	GITHUB_REPOSITORY="$2" bash "$str_script" actions_policy || true
+}

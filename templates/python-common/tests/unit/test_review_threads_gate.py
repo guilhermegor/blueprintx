@@ -5075,18 +5075,39 @@ _LIST_WORKFLOWS = (
 _LIST_ROOTS = list(Path(__file__).resolve().parents[4:5])
 
 
+_RE_GATE_RUN = re.compile(
+    r"^[^#\n]*\bpython[\d.]*\s(?:\\\n|[^#;&|\n])*check_review_threads\.py", re.MULTILINE
+)
+
+
+def _read_gate_minutes(str_rel: str) -> int:
+    """Return the shortest timeout bounding the gate run in one workflow.
+
+    A workflow with no step running the gate raises ``ValueError`` from ``min``.
+    """
+    str_text = (_LIST_ROOTS[0] / str_rel).read_text("utf-8")
+    dict_jobs = pytest.importorskip("yaml").safe_load(str_text)["jobs"]
+    return min(
+        min(
+            dict_job["timeout-minutes"],
+            dict_step.get("timeout-minutes", dict_job["timeout-minutes"]),
+        )
+        for dict_job in dict_jobs.values()
+        for dict_step in dict_job.get("steps", [])
+        if _RE_GATE_RUN.search(dict_step.get("run", ""))
+    )
+
+
 @pytest.mark.skipif(
     not _LIST_ROOTS or not (_LIST_ROOTS[0] / "templates").is_dir(),
     reason="workflows are not shipped in a generated project",
 )
 def test_pinned_job_minutes_do_not_exceed_any_workflow() -> None:
-    """A workflow shortened below the pinned cap fails here instead of timing out in CI.
+    """A gate job shortened below the pinned cap fails here instead of timing out in CI.
 
     A missing workflow raises ``FileNotFoundError``, so the test cannot pass by finding none.
     """
-    list_texts = [(_LIST_ROOTS[0] / str_rel).read_text("utf-8") for str_rel in _LIST_WORKFLOWS]
-    list_minutes = [int(m) for t in list_texts for m in re.findall(r"timeout-minutes:\s*(\d+)", t)]
-    assert min(list_minutes) >= _INT_SHORTEST_JOB_MINUTES
+    assert min(map(_read_gate_minutes, _LIST_WORKFLOWS)) >= _INT_SHORTEST_JOB_MINUTES
 
 
 def test_carry_forward_worst_case_fits_half_the_shortest_job_timeout() -> None:

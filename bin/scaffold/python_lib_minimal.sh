@@ -42,6 +42,7 @@ validate_inputs() {
     if ! is_valid_project_name "$PROJECT_NAME"; then
         exit_error "Invalid project name '$PROJECT_NAME'. Use a letter or underscore first, then letters, digits, '-' or '_'."
     fi
+    require_name_fits_skeleton lib-minimal "$PROJECT_NAME"
     print_status "success" "Input validation passed"
 }
 
@@ -205,9 +206,9 @@ copy_internal_utils() {
     local package
     for package in "${packages[@]}"; do
         mkdir -p "$internal_dir/utils/$package"
-        cp -r "$utils_src/$package/." "$internal_dir/utils/$package/"
+        cp -R "$utils_src/$package/." "$internal_dir/utils/$package/"
     done
-    cp -r "$COMMON_TEMPLATE_ROOT/optional/typing/." "$internal_dir/utils/typing"
+    cp -R "$COMMON_TEMPLATE_ROOT/optional/typing/." "$internal_dir/utils/typing"
     copy_internal_otel "$internal_dir" "$project_path"
     cp "$BLUEPRINTX_ROOT/templates/lib-minimal/utils_CLAUDE.md" "$internal_dir/utils/CLAUDE.md"
     cp "$BLUEPRINTX_ROOT/templates/lib-minimal/utils_AGENTS.md" "$internal_dir/utils/AGENTS.md"
@@ -485,7 +486,7 @@ lib_minimal_copy_project_scaffolding() {
     local project_path="$1"
 
     cp "$COMMON_TEMPLATE_ROOT/.gitlint" "$project_path/.gitlint"
-    cp -r "$COMMON_TEMPLATE_ROOT/bin/." "$project_path/bin"
+    cp -R "$COMMON_TEMPLATE_ROOT/bin/." "$project_path/bin"
     rm -f "$project_path"/bin/{db.sh,run.sh,build_wheelhouse.sh,fix_playwright.sh}
     mkdir -p "$project_path/tests/integration"
     cp "$COMMON_TEMPLATE_ROOT/tests/integration/test_bin_scripts.py" \
@@ -513,7 +514,7 @@ lib_minimal_copy_project_scaffolding() {
     chmod +x "$project_path/bin/export_repo_content.sh" "$project_path/bin/commit.sh"
     cp "$SHARED_TEMPLATE_ROOT/bin/check_review_threads.py" "$project_path/bin/check_review_threads.py"
     cp "$SHARED_TEMPLATE_ROOT/bin/check_release_gate.py" "$project_path/bin/check_release_gate.py"
-    cp -r "$SHARED_TEMPLATE_ROOT/.specs" "$project_path/.specs"
+    cp -R "$SHARED_TEMPLATE_ROOT/.specs" "$project_path/.specs"
     mkdir -p "$project_path/.specs/backlog"
     touch "$project_path/.specs/backlog/.gitkeep"
     cp "$BLUEPRINTX_ROOT"/bin/ci/{check_specs_structure.sh,check_docs_boundary.sh,check_required_checks_sync.py} "$project_path/bin/"

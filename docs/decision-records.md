@@ -2921,3 +2921,39 @@ branch is checked since #1339, so its approval takes the same path.
 > **Test.** `test_no_bin_script_names_the_deleted_stale_run_rerunner` fails if the script or a
 > mention of it returns to `bin/`; `tests/test_review_app_token.sh` still fails any workflow
 > that calls it.
+
+## `pull_request_target` allowed by an Actions policy for exact files (blueprintx#1417)
+
+> **Decision** (owner, 2026-12-23). A repository Actions policy allows `pull_request_target`, plus
+> the `pull_request_review`, `pull_request_review_comment` and `issue_comment` events the listed
+> files also declare, for exact workflow files. Never a wildcard. The scaffolder creates it for
+> public repos, and `enable_repo_rules.sh actions_policy` backfills existing ones.
+>
+> **Why not `workflow_run` relays.** A relay runs the same default-branch code with the same token
+> and secrets for the same PRs, so it removes no risk, and it lets a PR silence the listener that
+> starts the gate. Plain `pull_request` would let a PR edit the gate that judges it.
+>
+> **Risk.** The policy lifts GitHub's safety default for the listed files. A listed workflow must
+> never check out or run PR code: that code would run with the write token and secrets.
+>
+> **Test.** `tests/test_enable_repo_rules.sh` (exact files, skips, stale policy, failures),
+> `tests/test_scaffold_git_remote.sh` (the scaffold calls it) and
+> `tests/test_actions_policy_workflows.sh` (over the real templates: the allowed events cover
+> every listed file, every skeleton that ships one ships the script, and no workflow text checks
+> out PR code; it does not see code inside called scripts or actions).
+
+## Dependabot PRs are merged by hand in this repository (blueprintx#1438)
+
+> **Decision** (owner, 2026-12-23). The four CodeQL `Analyze (...)` checks stay required, and the
+> owner merges Dependabot PRs by hand after updating the branch. The steps are in
+> [Dependabot auto-merge](dependabot-auto-merge.md).
+>
+> **Why.** CodeQL default setup does not run on a PR that holds only Dependabot commits (0 of 165
+> runs since 2026-11-27), so the PR stays blocked with nothing red. Updating the branch starts
+> CodeQL, but it is a human push, which voids auto-merge and the review exemption.
+>
+> **Why not drop the four checks.** A PR could merge before a slow analysis finishes, and the
+> code-scanning rule may still block a head with no analysis (#967).
+>
+> **Why not treat a merge of `main` as neutral in the disarm rule.** It adds code to a security
+> rule, and somebody still has to update the branch.

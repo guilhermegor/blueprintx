@@ -193,7 +193,7 @@ scaffold_copy_executables_and_vscode() {
 	local str_tier="$1"
 	local str_project_path="$2"
 
-	cp -r "$COMMON_TEMPLATE_ROOT/bin/." "$str_project_path/bin"
+	cp -R "$COMMON_TEMPLATE_ROOT/bin/." "$str_project_path/bin"
 	cp "$SHARED_TEMPLATE_ROOT/bin/export_repo_content.sh" \
 		"$str_project_path/bin/export_repo_content.sh"
 	cp "$SHARED_TEMPLATE_ROOT/bin/ship.sh" "$str_project_path/bin/ship.sh"
@@ -202,7 +202,7 @@ scaffold_copy_executables_and_vscode() {
 		"$str_project_path/bin/ship.sh" "$str_project_path/bin/commit.sh"
 	cp "$SHARED_TEMPLATE_ROOT/bin/check_review_threads.py" \
 		"$str_project_path/bin/check_review_threads.py"
-	cp -r "$SHARED_TEMPLATE_ROOT/.specs" "$str_project_path/.specs"
+	cp -R "$SHARED_TEMPLATE_ROOT/.specs" "$str_project_path/.specs"
 	mkdir -p "$str_project_path/.specs/backlog"
 	touch "$str_project_path/.specs/backlog/.gitkeep"
 	cp "$BLUEPRINTX_ROOT/bin/ci/check_specs_structure.sh" \
@@ -271,7 +271,7 @@ scaffold_copy_tier_tests() {
 
 	[[ -d "$str_tests_dir" ]] || return 0
 	print_status "info" "Copying $str_tier tests..."
-	cp -r "$str_tests_dir/." "$str_project_path/tests"
+	cp -R "$str_tests_dir/." "$str_project_path/tests"
 	rm -f "$str_project_path/tests/unit/.keep"
 	print_status "success" "$str_tier tests copied"
 }

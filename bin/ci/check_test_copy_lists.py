@@ -476,7 +476,7 @@ def tier_test_problems(path_scaffold: pathlib.Path, *, str_source: str) -> list:
     str_active = re.sub(r"^[^\S\n]*#[^\n]*", "", str_source, flags=re.M)
     str_run = code_run_by_main(str_active)
     str_dest = r'"\s+"\$\w*project_path/tests/?"'
-    bool_helper_copies = re.search(r'\bcp -r "\$str_tests_dir/\.' + str_dest, str_run) is not None
+    bool_helper_copies = re.search(r'\bcp -R "\$str_tests_dir/\.' + str_dest, str_run) is not None
     for path_meta in sorted((_ROOT / "templates").glob("*/skeleton.meta")):
         list_meta = [str_line.strip() for str_line in path_meta.read_text("utf-8").splitlines()]
         if f"scaffold=bin/scaffold/{path_scaffold.name}" not in list_meta:

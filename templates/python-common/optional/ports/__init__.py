@@ -7,7 +7,9 @@ API — consumers import the concrete adapters, never these ports. Re-export eac
 callers use one import: ``from <pkg>._internal.config.ports import ExamplePort``.
 """
 
-from ports.example_port import ExamplePort
+from ports.example_port import (
+    ExamplePort,
+)
 
 
 __all__ = [

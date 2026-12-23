@@ -206,8 +206,8 @@ while IFS='|' read -r str_label str_sed str_file str_scaffold; do
 		fail "tier-tests" "$str_label was not caught"
 	fi
 done <<'CASES'
-helper cp removed|/cp -r "$str_tests_dir/d|lib/scaffold_python_templates.sh|python_api_service.sh
-helper copies elsewhere|/cp -r "$str_tests_dir/s#/tests"$#/assets"#|lib/scaffold_python_templates.sh|python_api_service.sh
+helper cp removed|/cp -R "$str_tests_dir/d|lib/scaffold_python_templates.sh|python_api_service.sh
+helper copies elsewhere|/cp -R "$str_tests_dir/s#/tests"$#/assets"#|lib/scaffold_python_templates.sh|python_api_service.sh
 helper called on a subdirectory|/scaffold_copy_tier_tests/s#"$PROJECT_PATH"#"$PROJECT_PATH/assets"#|scaffold/python_api_service.sh|python_api_service.sh
 MVC copies elsewhere|/mvc-service-native-db.tests/s#/tests"$#/assets"#|scaffold/python_mvc_service.sh|python_mvc_service.sh
 CASES

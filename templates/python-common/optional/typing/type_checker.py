@@ -8,7 +8,9 @@ argument.
 
 from __future__ import annotations
 
-from chassis.typing.validate import create_type_checked_method
+from chassis.typing.validate import (
+    create_type_checked_method,
+)
 
 
 class TypeChecker(type):

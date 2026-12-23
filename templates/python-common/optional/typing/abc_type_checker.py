@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from abc import ABCMeta
 
-from chassis.typing.type_checker import TypeChecker
+from chassis.typing.type_checker import (
+    TypeChecker,
+)
 
 
 class ABCTypeCheckerMeta(ABCMeta, TypeChecker):
