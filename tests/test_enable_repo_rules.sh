@@ -371,6 +371,7 @@ run_policy() {
         "$REPO_ROOT/templates/python-common/.github/workflows/pr-gate-late-rerun.yml" "$str_dir/proj/.github/workflows/"
     cat >"$str_dir/gh" <<'STUB'
 #!/bin/bash
+set -f
 [ "$1 $2" = "auth status" ] && exit 0
 case "$*" in
 *"-X POST"*"/actions/policies"*)

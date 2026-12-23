@@ -72,8 +72,8 @@ An existing policy of the same name is never changed. A wildcard include counts 
 workflow; delete the policy (Settings, then Actions, then Policies) and rerun.
 
 `tests/test_actions_policy_workflows.sh` accepts in the shipped listed workflows only a checkout
-of the base commit or the default branch, four known actions, and no `git` command that brings in
-a ref. It reads the workflow text only: it does not see code inside the scripts those workflows
+of the base commit or the default branch, four known actions, and none of a fixed list of commands
+that bring in a ref (such as `git fetch`, `git checkout`, `gh pr checkout`). It reads the workflow text only: it does not see code inside the scripts those workflows
 call, or inside the actions, and it does not check a project's own edited copies.
 
 ## Arming auto-merge from `pr-gate.yml` (blueprintx#1148)

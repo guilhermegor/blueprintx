@@ -591,7 +591,7 @@ main() {
 		return 0
 	fi
 
-	local str_repo
+	local str_repo str_branch
 	if ! str_repo="$(resolve_repo enable_repo_rules)"; then
 		return 0
 	fi
@@ -603,7 +603,6 @@ main() {
 	apply_ruleset "$str_repo"
 	report_stranded_prs "$str_repo"
 
-	local str_branch
 	str_branch="$(gh api "repos/$str_repo" --jq .default_branch 2>/dev/null || echo main)"
 	report_blocking_checks "$str_repo" "$str_branch" || true
 	assert_branch_protection_strict "$str_repo" "$str_branch" || true
