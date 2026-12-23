@@ -4,30 +4,30 @@ Hash: SHA512
 Architectures: all
 Codename: stable
 Components: main
-Date: Wed, 23 Dec 2026 20:45:58 +0000
+Date: Wed, 23 Dec 2026 21:37:03 +0000
 Label: blueprintx
 Origin: blueprintx
 Suite: stable
 MD5Sum:
- 8aa2bd3ceb7807d637330b18c8ce6ab6              142 Release
- e4807b98d6fd4c903cc2aa0b53392d68              669 main/binary-all/Packages
- bcd11e628153114fa078cea20ab83d19              480 main/binary-all/Packages.gz
+ 2eda412daf835b43c63886906ea62197              142 Release
+ 30f18865e82b6a9e098acd89a04bc660              669 main/binary-all/Packages
+ 549f4543abead123242b5b4bf21edf07              480 main/binary-all/Packages.gz
 SHA1:
- d4877774af777a29feecfd79dacdbf6107740b0b              142 Release
- 6d48f2ffeb4c4153a5fb1df645e473676030f396              669 main/binary-all/Packages
- 17dd614cdddc142306d811154a2454c8d18e2ff4              480 main/binary-all/Packages.gz
+ 3790e4266b281aee236edc464d8e6abafa947fe9              142 Release
+ 02249ad7011bbdc71e886e9e73ee8a9616a9f96d              669 main/binary-all/Packages
+ 86db47eecbbaa4f5b79d74d2b23b333e6f69ea2c              480 main/binary-all/Packages.gz
 SHA256:
- 70ec0ed7cbea112501612150b5425ca0b475259ed65a395672654d5551fedf67              142 Release
- f9a8ab8f2b7cb1ec8ef51246de776b38f0bdcc0a5a9f26166df45a70cd6c778f              669 main/binary-all/Packages
- 2fe40dfc2786f8c2f0eb4cf31727eebbd36d66190a00fd6ba44956c34c770747              480 main/binary-all/Packages.gz
+ 76e7ac023dddb514c6679885777db313d5b41dcad041954cb5fca13d87471cdc              142 Release
+ 0d7fd052b7af56be7d00940caf11fc713841b01b3a88a1a3875f537c014c87a6              669 main/binary-all/Packages
+ b5eb8a016ba6979f856968d7dd0a1466746db2260d4dd67eb81da1311926798e              480 main/binary-all/Packages.gz
 SHA512:
- df070ce3ea3ac89aa2dd6f3c3ac3e7d8095c37bd0f6f9f6ce88109116ab1a302776282a8d50fa512976dc7ce8e0e0eebc49ad83344a53bfccba7cf25b40f0164              142 Release
- d5c0e4b492de5fa4d89091d7f8974c813681ba6a06bf0785d713c880d0ce19d0ad4895ad02cad38e126dc7dd62ccf7edfd6c9482bb3fe0cf0e5654463288ebfa              669 main/binary-all/Packages
- 1b0f01503c0de9e710e449861820fc605635a46ea1f194e5d49761f394f7f90bd9fee9fd0de4401c6b1501479326bc447a71e2e19a4ad2383e8086ff29d4d2be              480 main/binary-all/Packages.gz
+ de1a83408734a8a96622e4346ad197bde6543c5b77a41fe58d4bd10699475c5198314b55f50e92dbea896a7d155829661bd3356d81379f5753da122fcdfea734              142 Release
+ ff136f0478409f3e32b4b33e264c274fdcccb9e1733175160946223dc30c636371eb4c7b7e545724d35b12fe67e1615ead59fec1de3897ce4eec676c9c6bade7              669 main/binary-all/Packages
+ 39094e9f139acd26404bce43621de8e5150d1403a615df25182967ccbbd0a9e2c57ab5e64c833ce30caedc3e108ec8cd89b46272e4e87f36aca85e9e05fb264a              480 main/binary-all/Packages.gz
 -----BEGIN PGP SIGNATURE-----
 
-iHUEARYKAB0WIQTqd9qg++ShoaHw2V2MdtoB/lK0RAUCaywzBgAKCRCMdtoB/lK0
-RHVsAP9wjBCn316mLdxw/k/iklYdf264UTrM4bTDEuKjMdb3swEA3ELrlUhXH+Qd
-Jlo7QdaNuGXoKR96xJ9u901+w0YYqw8=
-=F2I0
+iHUEARYKAB0WIQTqd9qg++ShoaHw2V2MdtoB/lK0RAUCayw+/wAKCRCMdtoB/lK0
+RAmzAQCm446oUsT78XqcUYQnNtGbpzM7l8Tv6ooa8/WORaaWnwEAvQbOQLbRc7xL
+JB1l6aYUbpWQwO31Z08Oatd/TL7n6ws=
+=rDlo
 -----END PGP SIGNATURE-----
