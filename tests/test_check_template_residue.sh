@@ -179,6 +179,66 @@ test_empty_src_fails() {
     rm -rf "$str_root"
 }
 
+make_agents() {
+    printf '# A\n\n```\n    main.py                # library core / entry point — rename\n```\n\n- Do not dump everything into `main.py`.\n\n## Placeholder files (remove before 1.0.0)\n' \
+        > "$1/AGENTS.md"
+}
+
+drop_main() {
+    rm "$1/src/pkg/main.py"
+    printf 'from ._internal.utils.used import used\n' > "$1/src/pkg/__init__.py"
+}
+
+test_stale_agents_md_fails_strict_after_main_removed() {
+    local str_root
+    str_root="$(make_project)"
+    drop_main "$str_root"
+    make_agents "$str_root"
+    expect "layout line named" fail "$str_root" "AGENTS.md:4" --strict
+    expect "bullet named" fail "$str_root" "AGENTS.md:7" --strict
+    expect "placeholder heading named" fail "$str_root" "AGENTS.md:9" --strict
+    rm -rf "$str_root"
+}
+
+test_agents_md_with_real_main_passes() {
+    local str_root
+    str_root="$(make_project)"
+    make_agents "$str_root"
+    expect "main.py present, AGENTS.md untouched" pass "$str_root" "0 unreachable" --strict
+    rm -rf "$str_root"
+}
+
+test_unrelated_main_mention_passes() {
+    local str_root
+    str_root="$(make_project)"
+    drop_main "$str_root"
+    printf '# A\n\nRun the app through `main.py` at the repo root.\n' > "$str_root/AGENTS.md"
+    expect "unrelated main.py mention" pass "$str_root" "0 unreachable" --strict
+    rm -rf "$str_root"
+}
+
+test_other_package_main_does_not_hide_stale_agents_md() {
+    local str_root
+    str_root="$(make_project)"
+    drop_main "$str_root"
+    printf '[tool.poetry]\npackages = [{ include = "pkg", from = "src" }]\n' >> "$str_root/pyproject.toml"
+    mkdir -p "$str_root/src/cli"
+    : > "$str_root/src/cli/__init__.py"
+    printf 'def main() -> None:\n    return None\n' > "$str_root/src/cli/main.py"
+    make_agents "$str_root"
+    expect "unrelated cli/main.py, stale AGENTS.md" fail "$str_root" "AGENTS.md:4" --strict
+    rm -rf "$str_root"
+}
+
+test_path_include_still_finds_the_kept_main() {
+    local str_root
+    str_root="$(make_project)"
+    printf '[tool.poetry]\npackages = [{ include = "pkg/**/*.py", from = "src" }]\n' >> "$str_root/pyproject.toml"
+    make_agents "$str_root"
+    expect "glob include, pkg/main.py kept" pass "$str_root" "" --strict
+    rm -rf "$str_root"
+}
+
 main() {
     local str_fn
     for str_fn in $(declare -F | awk '$3 ~ /^test_/ {print $3}'); do

@@ -2377,6 +2377,7 @@ def _stage_venv_project(path_root: Path) -> tuple[Path, Path, Path]:
         yet created).
     """
     path_script = _materialise_gate_tree(path_root, str_script="venv.sh")
+    shutil.copy(_bin_script("ensure_env.sh"), path_script.parent / "ensure_env.sh")
     return path_script, _stage_tools_dir(path_root), path_root / ".venv" / "bin"
 
 
@@ -2475,6 +2476,12 @@ def test_venv_sh_from_inside_the_project_venv_fails_instead_of_reporting_success
     cls_result, _, _, _ = tuple_inside_venv_with_base
 
     assert cls_result.returncode != 0
+
+
+def test_venv_sh_seeds_env_before_bootstrap_init() -> None:
+    """``main`` must seed ``.env`` first: the pip fallback prunes DB drivers by it."""
+    str_main = _bin_script("venv.sh").read_text(encoding="utf-8").split("\nmain() {", 1)[1]
+    assert str_main.index("ensure_env.sh") < str_main.index("bootstrap_init")
 
 
 def test_venv_sh_from_inside_the_project_venv_keeps_the_venv(
@@ -3216,3 +3223,171 @@ def test_unparseable_dependency_never_reaches_the_success_message(tmp_path: Path
     assert cls_result.returncode != 0
     assert "Unsupported dependency type for pip fallback: broken -> git" in str_output
     assert "installed with pip fallback" not in str_output
+
+
+def test_venv_sh_installs_git_hooks_on_both_success_branches() -> None:
+    """``venv.sh`` must reach ``precommit.sh`` after the Poetry and the pip-fallback env."""
+    str_text = _bin_script("venv.sh").read_text(encoding="utf-8")
+    assert str_text.count("\n\t\tinstall_git_hooks\n") == 2
+
+
+_PATH_MERGE_SCRIPT = next(
+    (
+        path_candidate
+        for path_candidate in (
+            _bin_script("git_merge_to_main.sh"),
+            Path(__file__).resolve().parents[3] / "common" / "bin" / "git_merge_to_main.sh",
+        )
+        if path_candidate.exists()
+    ),
+    None,
+)
+_STR_MSG_HOOK = (
+    "#!/usr/bin/env bash\n"
+    'str_title="$(head -n1 "$1")"\n'
+    '[ "${#str_title}" -le 72 ] || { echo "T1 title too long"; exit 1; }\n'
+    '[ -n "$(sed -n \'3,$p\' "$1" | tr -d \'[:space:]\')" ] || { echo "B6 no body"; exit 1; }\n'
+    'awk \'length > 80 { exit 1 }\' "$1" || { echo "B1 line over 80"; exit 1; }\n'
+)
+
+
+def _clean_git_env() -> dict[str, str]:  # complexity-ok: dropping inherited GIT_* needs a filter
+    """Return ``os.environ`` without git's own variables and with global config disabled.
+
+    Returns
+    -------
+    dict[str, str]
+        Environment that cannot see the developer's repository, index or global config.
+    """
+    dict_env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    dict_env["GIT_CONFIG_GLOBAL"] = os.devnull
+    dict_env["GIT_CONFIG_NOSYSTEM"] = "1"
+    return dict_env
+
+
+def _git_as_tester(path_repo: Path, *tuple_args: str) -> None:
+    """Run one git command in ``path_repo`` with a throwaway identity.
+
+    Parameters
+    ----------
+    path_repo : pathlib.Path
+        Repository to run in.
+    *tuple_args : str
+        Arguments passed to git.
+    """
+    subprocess.run(  # noqa: S603
+        [_STR_GIT, "-c", "user.name=t", "-c", "user.email=t@t", *tuple_args],
+        cwd=path_repo,
+        check=True,
+        env=_clean_git_env(),
+    )
+
+
+def _merge_repo(path_root: Path, *, str_branch: str, str_hook_name: str, str_hook: str) -> Path:
+    """Create a repo on ``main`` plus a committed feature branch, with one hook installed.
+
+    Parameters
+    ----------
+    path_root : pathlib.Path
+        Scratch directory; the repo is created in ``path_root / "repo"``.
+    str_branch : str
+        Name of the feature branch, left checked out.
+    str_hook_name : str
+        Hook file name under ``.git/hooks``.
+    str_hook : str
+        Hook script body.
+
+    Returns
+    -------
+    pathlib.Path
+        The repository directory.
+    """
+    path_repo = path_root / "repo"
+    path_repo.mkdir()
+    _git_as_tester(path_repo, "init", "-q", "-b", "main")
+    _git_as_tester(path_repo, "commit", "-q", "--allow-empty", "-m", "init")
+    _git_as_tester(path_repo, "checkout", "-q", "-b", str_branch)
+    _git_as_tester(path_repo, "commit", "-q", "--allow-empty", "-m", "work")
+    path_hook = path_repo / ".git" / "hooks" / str_hook_name
+    path_hook.write_text(str_hook, encoding="utf-8")
+    path_hook.chmod(0o755)
+    return path_repo
+
+
+def _run_merge(path_root: Path, *, path_repo: Path) -> subprocess.CompletedProcess[str]:
+    """Run ``git_merge_to_main.sh`` against ``path_repo`` from a staged copy outside it.
+
+    Parameters
+    ----------
+    path_root : pathlib.Path
+        Scratch directory that receives the staged ``bin`` tree.
+    path_repo : pathlib.Path
+        The repository the script operates on.
+
+    Returns
+    -------
+    subprocess.CompletedProcess
+        The completed run.
+    """
+    path_bin = path_root / "tools" / "bin"
+    path_bin.mkdir(parents=True)
+    shutil.copy(_PATH_MERGE_SCRIPT, path_bin / "git_merge_to_main.sh")
+    shutil.copytree(_PATH_MERGE_SCRIPT.parent / "lib", path_bin / "lib")
+    dict_env = {
+        **_clean_git_env(),
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@t",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@t",
+    }
+    return subprocess.run(  # noqa: S603
+        [_STR_BASH, str(path_bin / "git_merge_to_main.sh"), "main"],
+        cwd=path_repo,
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+        timeout=60,
+        env=dict_env,
+    )
+
+
+@pytest.mark.skipif(_PATH_MERGE_SCRIPT is None, reason="git_merge_to_main.sh ships offline only")
+def test_merge_checkpoint_passes_gitlint_for_a_long_branch_name(tmp_path: Path) -> None:
+    """A 40+ character branch must not push the checkpoint title past 72 or drop its body."""
+    path_repo = _merge_repo(
+        tmp_path,
+        str_branch="feat/layouts-anbima-integration-with-a-long-name",
+        str_hook_name="commit-msg",
+        str_hook=_STR_MSG_HOOK,
+    )
+
+    cls_result = _run_merge(tmp_path, path_repo=path_repo)
+
+    assert cls_result.returncode == 0, cls_result.stdout + cls_result.stderr
+    assert (path_repo / "docs" / "checkpoints.md").exists()
+
+
+@pytest.mark.skipif(_PATH_MERGE_SCRIPT is None, reason="git_merge_to_main.sh ships offline only")
+def test_merge_rejected_first_checkpoint_leaves_no_checkpoints_file(tmp_path: Path) -> None:
+    """A rejected first-merge checkpoint commit must restore the tree to its pre-run state."""
+    path_repo = _merge_repo(
+        tmp_path,
+        str_branch="feat/x",
+        str_hook_name="pre-commit",
+        str_hook="#!/usr/bin/env bash\nexit 1\n",
+    )
+
+    cls_result = _run_merge(tmp_path, path_repo=path_repo)
+
+    cls_status = subprocess.run(  # noqa: S603
+        [_STR_GIT, "status", "--porcelain"],
+        cwd=path_repo,
+        capture_output=True,
+        encoding="utf-8",
+        check=True,
+        env=_clean_git_env(),
+    )
+
+    assert cls_result.returncode != 0
+    assert "Checkpoint commit failed" in cls_result.stdout + cls_result.stderr
+    assert cls_status.stdout == ""

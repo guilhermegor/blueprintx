@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 import os
 from pathlib import Path
-from urllib.parse import quote_plus
+from urllib.parse import quote
 
 from dotenv import load_dotenv
 
@@ -21,7 +21,21 @@ from chassis.db_schema.infrastructure import (
 
 
 def _compose_dsn(str_backend: str) -> str:  # complexity-ok: DSN assembly per backend
-    """Build a connection DSN from generic environment variables."""
+    """Build a connection DSN from generic environment variables.
+
+    Parameters
+    ----------
+    str_backend : str
+        One of ``postgresql``, ``mariadb``, ``mysql``, ``mssql`` or ``oracle``.
+
+    Returns
+    -------
+    str
+        A SQLAlchemy-style URL with percent-quoted credentials for ``postgresql``, ``mariadb``
+        and ``mysql``; an ODBC connection string with brace-escaped credentials for ``mssql``;
+        ``host:port/service`` for ``oracle``. Values come from the ``DB_USER``,
+        ``DB_PASSWORD``, ``DB_HOST``, ``DB_PORT`` and ``DB_NAME`` variables.
+    """
     str_user = os.getenv("DB_USER", "user")
     str_password = os.getenv("DB_PASSWORD", "password")
     str_host = os.getenv("DB_HOST", "localhost")
@@ -46,19 +60,26 @@ def _compose_dsn(str_backend: str) -> str:  # complexity-ok: DSN assembly per ba
         return f"{str_host}:{str_port}/{str_service}"
     if str_backend == "mssql":
         str_driver = os.getenv("DB_ODBC_DRIVER", "ODBC Driver 17 for SQL Server")
+        str_uid = "{" + str_user.replace("}", "}}") + "}"
+        str_pwd = "{" + str_password.replace("}", "}}") + "}"
         return (
             f"DRIVER={{{str_driver}}};SERVER={str_host},{str_port};"
-            f"DATABASE={str_name};UID={str_user};PWD={str_password}"
+            f"DATABASE={str_name};UID={str_uid};PWD={str_pwd}"
         )
     str_scheme = dict_schemes[str_backend]
-    return (
-        f"{str_scheme}://{quote_plus(str_user)}:{quote_plus(str_password)}"
-        f"@{str_host}:{str_port}/{str_name}"
-    )
+    str_user_url = quote(str_user, safe="")
+    str_password_url = quote(str_password, safe="")
+    return f"{str_scheme}://{str_user_url}:{str_password_url}@{str_host}:{str_port}/{str_name}"
 
 
 def _sqlite() -> SQLiteDatabaseHandler:
-    """Open a SQLite handler at ``DB_PATH``, creating the parent directory."""
+    """Open a SQLite handler at ``DB_PATH``, creating the parent directory.
+
+    Returns
+    -------
+    SQLiteDatabaseHandler
+        A handler bound to the database file.
+    """
     path_db = Path(os.getenv("DB_PATH", "./data/app.db"))
     path_db.parent.mkdir(parents=True, exist_ok=True)
     return SQLiteDatabaseHandler(db_path=path_db)

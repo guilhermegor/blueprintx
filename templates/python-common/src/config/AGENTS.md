@@ -101,7 +101,7 @@ a one-line `.sqlfluff` naming its dialect. Adding an engine is adding a folder â
 second `--dialect` pass in `bin/lint_sql.sh`.
 
 This shape applies to any `.env` key selecting a **behaviour** rather than a credential â€”
-`EMAIL_BACKEND`, `ENV`, `PIPELINE_INTENT`, `STORAGE_BACKEND`. A wrong password fails loudly at
+`EMAIL_BACKEND`, `ENV`, `STORAGE_BACKEND`. A wrong password fails loudly at
 connect; a wrong *mode* runs the wrong code path and fails somewhere unrelated, or worse,
 succeeds against the wrong target.
 

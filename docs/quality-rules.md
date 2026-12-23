@@ -85,13 +85,20 @@ shape used by Fastify/NestJS (`{ statusCode: 201 }`) is silent, which is the fra
 **Prohibits:** a test whose failure message does not say which of several unrelated behaviours
 broke.
 
-Neither language enforces this mechanically **today** — both entries carry `status:
-not-implemented`, which is the point of the field: an unimplemented rule with no entry silently
-ages into "forgotten", where an explicit `not-implemented` with a reason stays visible and
-trackable (blueprintx#431). Python's complexity-1 ceiling on `tests/` catches a *branching*
-test but not a straight-line test carrying several sequential `assert` statements — a genuinely
-different shape. `eslint-plugin-jest` is already a devDependency (for `jest/no-export`,
-blueprintx#442) but its `max-expects` rule is not yet wired into `eslint.config.js`.
+Python and TypeScript both enforce it, at one assertion per unit test and at least one:
+
+- **Python:** `bin/check_one_assert.py` (blueprintx#544). Python's complexity-1 ceiling on
+  `tests/` catches a *branching* test but not a straight-line test carrying several sequential
+  `assert` statements — a genuinely different shape.
+- **TypeScript:** `eslint-plugin-jest`'s `jest/max-expects` with `max: 1`, plus
+  `jest/expect-expect`, in both `ts-lib` and `react-spa-webpack` (blueprintx#1374). They apply
+  to `src/**/*.{test,spec}.*` only, so the Playwright specs under `tests/e2e/` are out, as
+  `tests/integration/` is in Python. Reaching one `expect` by splitting a test is the intended
+  fix; a single `toMatchObject` or `toEqual` over the whole result is the alternative when the
+  fields are one behaviour.
+- **Bash:** excluded on purpose. In bats, checking `status` and `output` of one command is a
+  single behaviour, and splitting it only repeats the run. The entry is `overridden_by:
+  deliberate-exclusion` rather than `not-implemented`, so it reads as a decision, not a debt.
 
 ## Keyword-only parameters
 
