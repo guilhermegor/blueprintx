@@ -77,7 +77,9 @@ Further rules:
   serves no all-time total. `static.pepy.tech` stays banned (404 until indexed,
   blueprintx#948) and so does `pypi/dm` (wrong figure). The order is a review convention, not a gate.
 - README images use absolute `raw.githubusercontent.com` URLs (logo, coverage badge), because
-  `readme = "README.md"` ships to PyPI where relative paths break. `scaffold_render_readme` fills
+  `readme = "README.md"` ships to PyPI where relative paths break. `check_logo_sync.sh` also accepts
+  a scheme-less repo-relative logo `src` (`assets/logo.jpg`), resolved against the repo root; use it
+  when the project has no GitHub remote, where the raw URL never resolves. `scaffold_render_readme` fills
   them from `GITHUB_USERNAME` and `PROJECT_NAME`.
 - A footer closes every README, template-owned or rendered: a rule, then `<sub>` text, no heading (so no
   slug), reading "Generated from the <tier> template via

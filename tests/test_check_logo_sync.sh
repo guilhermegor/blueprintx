@@ -77,4 +77,41 @@ make_project "$WORK_DIR/nomkdocs"
 rm "$WORK_DIR/nomkdocs/mkdocs.yml"
 expect "absent mkdocs.yml fails" 1 "$WORK_DIR/nomkdocs" "mkdocs.yml theme.logo: no logo reference found"
 
+make_project "$WORK_DIR/relative"
+printf '<img src="assets/logo_lorem_ipsum.png" width="200">\n' >"$WORK_DIR/relative/README.md"
+expect "relative README path passes" 0 "$WORK_DIR/relative" "same image"
+
+make_project "$WORK_DIR/relative_dot"
+printf '<img src="./assets/logo_lorem_ipsum.png">\n' >"$WORK_DIR/relative_dot/README.md"
+expect "dot-relative README path passes" 0 "$WORK_DIR/relative_dot" "same image"
+
+make_project "$WORK_DIR/relative_diff"
+printf 'emblem' >"$WORK_DIR/relative_diff/assets/other.png"
+printf '<img src="assets/other.png">\n' >"$WORK_DIR/relative_diff/README.md"
+expect "relative path to a different image fails" 1 "$WORK_DIR/relative_diff" "differs from"
+
+make_project "$WORK_DIR/relative_missing"
+printf '<img src="assets/nope.png">\n' >"$WORK_DIR/relative_missing/README.md"
+expect "relative path to a missing file fails" 1 "$WORK_DIR/relative_missing" "assets/nope.png does not exist"
+
+make_project "$WORK_DIR/other_host"
+printf '<img src="https://example.com/assets/logo_lorem_ipsum.png">\n' >"$WORK_DIR/other_host/README.md"
+expect "absolute URL to another host fails" 1 "$WORK_DIR/other_host" "no logo reference found"
+
+make_project "$WORK_DIR/refs_heads"
+printf '<img src="https://raw.githubusercontent.com/me/proj/refs/heads/main/assets/logo_lorem_ipsum.png">\n' >"$WORK_DIR/refs_heads/README.md"
+expect "refs/heads/main raw URL passes" 0 "$WORK_DIR/refs_heads" "same image"
+
+make_project "$WORK_DIR/multi_line"
+printf '<img\n  src="https://raw.githubusercontent.com/me/proj/main/assets/logo_lorem_ipsum.png"\n  width="200">\n' >"$WORK_DIR/multi_line/README.md"
+expect "multi-line img tag passes" 0 "$WORK_DIR/multi_line" "same image"
+
+make_project "$WORK_DIR/protocol_relative"
+printf '<img src="//example.com/assets/logo_lorem_ipsum.png">\n' >"$WORK_DIR/protocol_relative/README.md"
+expect "protocol-relative URL fails" 1 "$WORK_DIR/protocol_relative" "no logo reference found"
+
+make_project "$WORK_DIR/no_readme"
+rm "$WORK_DIR/no_readme/README.md"
+expect "absent README fails with the gate's own message" 1 "$WORK_DIR/no_readme" "README.md image: no logo reference found"
+
 exit "$int_failures"
