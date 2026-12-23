@@ -2081,7 +2081,7 @@ def _review_id(dict_review: dict) -> str:
     Returns
     -------
     str
-        The ``fullDatabaseId`` as a string.
+        The ``fullDatabaseId`` as a string, ``""`` when the node has none.
     """
     return str(dict_review.get("fullDatabaseId") or "")
 
@@ -2815,7 +2815,8 @@ def _gh_api_text(list_args: list[str]) -> str | None:
     Returns
     -------
     str | None
-        Response text, never empty on success.
+        Response text, never empty on success; ``""`` on a confirmed 404; ``None`` on any
+        other failure.
     """
     try:
         cls_run = subprocess.run(  # noqa: S603
@@ -3148,7 +3149,12 @@ def _parse_time(str_time: str) -> datetime.datetime:
     Returns
     -------
     datetime.datetime
-        The timezone-aware instant.
+        The instant, timezone-aware when the timestamp carries an offset, as GitHub's do.
+
+    Raises
+    ------
+    ValueError
+        When the timestamp is missing or malformed.
     """
     return datetime.datetime.fromisoformat(str_time.replace("Z", "+00:00"))
 
@@ -3251,6 +3257,11 @@ def _review_times(
     -------
     list[datetime.datetime]
         Submission instants, in the order the reviews came.
+
+    Raises
+    ------
+    ValueError
+        When a kept review has a missing or malformed ``submittedAt``.
     """
     return [
         _parse_time(dict_review.get("submittedAt") or "")
@@ -3451,7 +3462,8 @@ def fetch_head_push_time(str_repo_full: str, *, str_head_oid: str, str_number: s
     Returns
     -------
     str
-        ISO-8601 ``created_at`` of that run.
+        ISO-8601 ``created_at`` of that run, ``""`` when an argument is empty, no run matches
+        or a time is unreadable.
     """
     if not str_head_oid or not str_number:
         return ""
