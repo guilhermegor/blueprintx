@@ -345,6 +345,13 @@ repos:
         pass_filenames: false
         files: ^(bin/ci/(scaffold_lint_test|check_review_config_shipped)\.sh|bin/lib/no_background_git\.sh|tests/test_scaffold_lint_test_cleanup\.sh)$
 
+      - id: no-global-git-config
+        name: no script writes the global git config (blueprintx#1427)
+        entry: bash tests/test_no_global_git_config.sh
+        language: system
+        pass_filenames: false
+        files: ^(bin|tests)/
+
       - id: check-final-tree-tests
         name: check_final_tree.sh should-fail tests (blueprintx#1077)
         entry: bash tests/test_check_final_tree.sh
