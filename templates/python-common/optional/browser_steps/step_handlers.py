@@ -18,12 +18,32 @@ from .secrets import resolve_placeholders
 
 
 async def _navigate(cls_page: BrowserPage, *, dict_step: BrowserStep, path_root: Path) -> None:
-    """Load ``url`` in the page."""
+    """Load ``url`` in the page.
+
+    Parameters
+    ----------
+    cls_page : BrowserPage
+        The page the step drives.
+    dict_step : BrowserStep
+        The recorded step; ``url`` is read.
+    path_root : Path
+        Directory a download must stay under, unused here.
+    """
     await cls_page.goto(resolve_placeholders(dict_step["url"]))
 
 
 async def _fill(cls_page: BrowserPage, *, dict_step: BrowserStep, path_root: Path) -> None:
-    """Type ``value`` into the element at ``selector``."""
+    """Type ``value`` into the element at ``selector``.
+
+    Parameters
+    ----------
+    cls_page : BrowserPage
+        The page the step drives.
+    dict_step : BrowserStep
+        The recorded step; ``selector`` and ``value`` are read.
+    path_root : Path
+        Directory a download must stay under, unused here.
+    """
     await cls_page.fill(
         selector=dict_step["selector"], value=resolve_placeholders(dict_step["value"])
     )
@@ -34,6 +54,15 @@ async def _fill_date(cls_page: BrowserPage, *, dict_step: BrowserStep, path_root
 
     Kept distinct from ``datepicker`` because a masked text input and a vendor calendar
     widget need different interactions, not the same ``fill``.
+
+    Parameters
+    ----------
+    cls_page : BrowserPage
+        The page the step drives.
+    dict_step : BrowserStep
+        The recorded step; ``selector`` and ``value`` are read.
+    path_root : Path
+        Directory a download must stay under, unused here.
     """
     await cls_page.fill(
         selector=dict_step["selector"], value=resolve_placeholders(dict_step["value"])
@@ -41,17 +70,47 @@ async def _fill_date(cls_page: BrowserPage, *, dict_step: BrowserStep, path_root
 
 
 async def _click(cls_page: BrowserPage, *, dict_step: BrowserStep, path_root: Path) -> None:
-    """Click the element at ``selector``."""
+    """Click the element at ``selector``.
+
+    Parameters
+    ----------
+    cls_page : BrowserPage
+        The page the step drives.
+    dict_step : BrowserStep
+        The recorded step; ``selector`` is read.
+    path_root : Path
+        Directory a download must stay under, unused here.
+    """
     await cls_page.click(dict_step["selector"])
 
 
 async def _select(cls_page: BrowserPage, *, dict_step: BrowserStep, path_root: Path) -> None:
-    """Choose ``option`` from the ``<select>`` at ``selector``."""
+    """Choose ``option`` from the ``<select>`` at ``selector``.
+
+    Parameters
+    ----------
+    cls_page : BrowserPage
+        The page the step drives.
+    dict_step : BrowserStep
+        The recorded step; ``selector`` and ``option`` are read.
+    path_root : Path
+        Directory a download must stay under, unused here.
+    """
     await cls_page.select_option(selector=dict_step["selector"], value=dict_step["option"])
 
 
 async def _wait(cls_page: BrowserPage, *, dict_step: BrowserStep, path_root: Path) -> None:
-    """Pause for ``timeout_ms`` milliseconds (use only when no selector settles the wait)."""
+    """Pause for ``timeout_ms`` milliseconds (use only when no selector settles the wait).
+
+    Parameters
+    ----------
+    cls_page : BrowserPage
+        The page the step drives.
+    dict_step : BrowserStep
+        The recorded step; ``timeout_ms`` is read.
+    path_root : Path
+        Directory a download must stay under, unused here.
+    """
     await cls_page.wait_for_timeout(dict_step["timeout_ms"])
 
 
@@ -60,13 +119,32 @@ async def _datepicker(cls_page: BrowserPage, *, dict_step: BrowserStep, path_roo
 
     The widget-specific mechanics (which selector reaches which day cell) live in the
     recording, not in this handler — a re-record after a vendor UI change is the fix.
+
+    Parameters
+    ----------
+    cls_page : BrowserPage
+        The page the step drives.
+    dict_step : BrowserStep
+        The recorded step; ``selector`` and ``value`` are read.
+    path_root : Path
+        Directory a download must stay under, unused here.
     """
     await cls_page.click(dict_step["selector"])
     await cls_page.click(resolve_placeholders(dict_step["value"]))
 
 
 async def _download(cls_page: BrowserPage, *, dict_step: BrowserStep, path_root: Path) -> None:
-    """Click ``trigger_selector`` and save the resulting download to ``save_path``."""
+    """Click ``trigger_selector`` and save the resulting download to ``save_path``.
+
+    Parameters
+    ----------
+    cls_page : BrowserPage
+        The page the step drives.
+    dict_step : BrowserStep
+        The recorded step; ``trigger_selector`` and ``save_path`` are read.
+    path_root : Path
+        Directory a download must stay under.
+    """
     async with cls_page.expect_download() as cls_download_info:
         await cls_page.click(dict_step["trigger_selector"])
     cls_download = await cls_download_info.value

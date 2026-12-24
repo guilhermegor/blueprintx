@@ -1365,7 +1365,7 @@ def test_docstrings_gate_fires_on_a_keyword_only_param_type_mismatch(tmp_path: P
 
 
 def test_docstrings_gate_refuses_to_report_success_on_zero_discovery(tmp_path: Path) -> None:
-    """⚠️ Neither ``src/`` nor ``tests/`` present means a wrong cwd, not a clean tree.
+    """⚠️ No ``src/`` means a wrong cwd or a renamed layout, not a clean tree.
 
     Same measured defect as check_provenance: silent exit 0 over an empty glob.
     """

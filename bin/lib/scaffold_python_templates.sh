@@ -123,6 +123,8 @@ scaffold_copy_shared_tests() {
 scaffold_copy_shared_test_gates() {
 	local str_project_path="$1"
 
+	cp "$COMMON_TEMPLATE_ROOT/tests/unit/test_check_docstrings.py" \
+		"$str_project_path/tests/unit/test_check_docstrings.py"
 	cp "$COMMON_TEMPLATE_ROOT/tests/unit/test_coverage_floor_gate.py" \
 		"$str_project_path/tests/unit/test_coverage_floor_gate.py"
 	cp "$COMMON_TEMPLATE_ROOT/tests/unit/test_pip_requirements.py" \

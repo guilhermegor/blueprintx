@@ -491,7 +491,7 @@ def _revision(dict_pr: dict) -> tuple:
     -------
     tuple
         Head and base commit SHAs, each ``None`` when the payload lacks it.
-        Items: ``str or None``.
+        Shape: ``(str or None, str or None)``.
     """
     return (dict_pr.get("head") or {}).get("sha"), (dict_pr.get("base") or {}).get("sha")
 

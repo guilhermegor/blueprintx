@@ -23,6 +23,15 @@ class JSONDatabaseHandler(DatabaseHandler):
     """
 
     def __init__(self, *, file_path: str | Path, id_field: str = "id") -> None:
+        """Open the store, creating it on first use.
+
+        Parameters
+        ----------
+        file_path : str or Path
+            Location of the JSON file.
+        id_field : str, optional
+            Identifier field name, by default ``"id"``.
+        """
         self.file_path = Path(file_path)
         self.file_path.parent.mkdir(parents=True, exist_ok=True)
         self.id_field = id_field
@@ -106,7 +115,18 @@ class JSONDatabaseHandler(DatabaseHandler):
         return True
 
     def backup(self, target_path: str | Path) -> Path:
-        """Create a file copy as a backup artifact."""
+        """Create a file copy as a backup artifact.
+
+        Parameters
+        ----------
+        target_path : str or Path
+            Where to copy the store.
+
+        Returns
+        -------
+        Path
+            The copy's path.
+        """
         path_target = Path(target_path)
         path_target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(self.file_path, path_target)
