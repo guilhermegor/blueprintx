@@ -109,16 +109,20 @@ bash bin/venv.sh
 ```
 
 When Poetry cannot build the environment, `bin/venv.sh` looks for
-`../_wheels/<repo-name>/manifest.json` (or `WHEELHOUSE_DIR`). If it is there, the script assembles
-the payload and installs the **main** group with `--no-index`, so this install never contacts an
-index. The `dev` and `docs` groups are skipped, because the wheelhouse does not carry them.
+`../_wheels/<repo-name>/manifest.json` (or `WHEELHOUSE_DIR`). If it is there and its wheels fit this
+operating system (see below), the script assembles the payload and installs the **main** group with
+`--no-index`, so this install never contacts an index. A dependency declared by URL is installed by
+name from the wheelhouse. The `dev` and `docs` groups are skipped, because the wheelhouse does not
+carry them.
 
 Poetry is still tried first, and that attempt may wait on the network. A machine that built its own
 wheelhouse has one beside the project too, and must keep getting the full Poetry environment.
 
-The manifest authenticates the archive: when every part is present, each checksum is verified and
-the wheels are extracted again. When parts are missing but `wheels/` already holds files with the
-names the manifest lists, those files are used and their contents are **not** checked.
+The manifest detects a damaged transfer: when every part is present, each checksum is verified and
+the wheels are extracted again. It does not prove where the payload came from, because someone who
+replaces the archive can replace the manifest too. When parts are missing but `wheels/` already
+holds files with the names the manifest lists, those files are used and their contents are **not**
+checked.
 
 `poe` is a main dependency of the five service tiers, so this step installs it in `.venv`. Run tasks
 with `bash bin/poe_exec.sh <task>`, which finds it there; `bin/venv.sh` does not change your `PATH`.
@@ -128,7 +132,8 @@ everyone who installs the published library; offline, call the `bin/` scripts di
 Two checks apply to this offline install, and never to the Poetry attempt before it:
 
 - **Python version.** Compiled wheels fit one Python minor. `bin/venv.sh` and `bin/run.sh` look for
-  that minor (`py -3.x`, `python3.x`, `python3`, `python`) and stop, naming the version to install, when it is missing.
+  that minor (`py -3.x`, `python3.x`, `python3`, `python`), never inside a virtualenv, and stop,
+  naming the version to install, when it is missing.
 - **Operating system.** A wheelhouse whose compiled wheels are all for another system is ignored, so
   a Linux machine that built a Windows payload keeps installing from the index.
 

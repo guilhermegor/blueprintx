@@ -67,7 +67,7 @@ resolve_python() {
 }
 
 python_in_venv() {
-	"$1" -c 'import sys; sys.exit(sys.prefix == sys.base_prefix)' >/dev/null 2>&1
+	"$@" -c 'import sys; sys.exit(sys.prefix == sys.base_prefix)' >/dev/null 2>&1
 }
 
 running_inside_project_venv() {
@@ -254,16 +254,20 @@ select_wheelhouse_python() {
 	local str_current
 	local str_spec
 	local str_path
+	local str_path_clean
 	local -a arr_cmd
 
 	str_wanted="$(wheelhouse_python_minor)"
 	str_current="$(python_minor "$PYTHON")"
 	[[ -z "$str_wanted" || "$str_current" == "$str_wanted" ]] && return 0
 
+	str_path_clean="$(path_without_active_venvs)"
+	local PATH="$str_path_clean"
 	for str_spec in "py -$str_wanted" "python$str_wanted" python3 python; do
 		read -ra arr_cmd <<<"$str_spec"
 		command -v "${arr_cmd[0]}" >/dev/null 2>&1 || continue
 		[[ "$(python_minor "${arr_cmd[@]}")" == "$str_wanted" ]] || continue
+		python_in_venv "${arr_cmd[@]}" && continue
 		str_path="$("${arr_cmd[@]}" -c 'import sys; print(sys.executable)' | tr -d '\r')"
 		[[ -n "$str_path" ]] || continue
 		PYTHON="${str_path//\\//}"

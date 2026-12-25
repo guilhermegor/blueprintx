@@ -392,6 +392,52 @@ def test_the_wheelhouse_decides_which_python_is_accepted(
     assert cls_result.returncode == int_code
 
 
+def test_the_wheelhouse_python_is_never_taken_from_the_project_venv(tmp_path: Path) -> None:
+    """The fallback deletes ``.venv``, so an interpreter inside it must not be chosen.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Project root whose ``.venv`` holds the only Python of the wanted minor.
+    """
+    path_bin = tmp_path / ".venv" / "bin"
+    path_bin.mkdir(parents=True)
+    path_python = path_bin / "python3.99"
+    path_python.write_text(
+        f'#!/bin/sh\n[ "$1" = --version ] && echo "Python 3.99.0" || echo "{path_python}"\n',
+        encoding="utf-8",
+    )
+    path_python.chmod(0o755)
+    cls_result = _run_with_wheelhouse(
+        tmp_path,
+        str_wheel="numpy-2.0-cp399-cp399-manylinux2014_x86_64.whl",
+        str_commands=f'PATH="{path_bin}:$PATH"; PYTHON=fake_python; select_wheelhouse_python',
+    )
+    assert cls_result.returncode == 1
+
+
+def test_an_offline_install_does_not_follow_a_dependency_url(tmp_path: Path) -> None:
+    """``--no-index`` does not stop pip from opening a URL, so none may reach it.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Holds the manifest and a copy of the requirements pip was given.
+    """
+    _run_with_wheelhouse(
+        tmp_path,
+        str_wheel="widget-1.0-py3-none-any.whl",
+        str_commands=(
+            "pip_fallback_write_requirements_file() { "
+            'echo "widget[x] @ https://example.invalid/w.whl ; extra" >"$2"; }; '
+            f'fake_python() {{ [ "$2" != pip ] || cat "${{@: -1}}" >"{tmp_path}/given.txt"; }}; '
+            "pip_fallback_install_groups_in_venv fake_python main"
+        ),
+    )
+    str_given = (tmp_path / "given.txt").read_text(encoding="utf-8")
+    assert str_given == "widget[x] ; extra\n"
+
+
 def test_prune_drops_every_db_driver_for_sqlite(tmp_path: Path) -> None:
     """A SQLite project asks the index for no DB driver at all.
 

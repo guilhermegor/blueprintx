@@ -300,6 +300,7 @@ pip_fallback_install_from_wheelhouse() {
 
 	str_req_file="$(mktemp "${TMPDIR:-/tmp}/bx_pip_wheelhouse.XXXXXX.txt")"
 	if pip_fallback_write_requirements_file "main" "$str_req_file" &&
+		sed -E -i.bak 's/ @ [^ ]+//' "$str_req_file" && rm -f "$str_req_file.bak" &&
 		"$str_venv_python" -m pip install --no-index --find-links="$dir_wheels" -r "$str_req_file" &&
 		pip_fallback_verify_importable "$str_venv_python" "$str_req_file"; then
 		rm -f "$str_req_file"

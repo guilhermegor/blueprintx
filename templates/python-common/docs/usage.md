@@ -19,8 +19,9 @@ poe lint            # run a task
 
 ### Getting `poe`
 
-Poe is a **main dependency**, so `bash bin/venv.sh` (or `poetry install --only main`) puts it at
-`.venv/bin/poe` (`.venv/Scripts/poe.exe` on Windows), also after an offline install.
+Poe is a **main dependency**, so `bash bin/venv.sh` (or `poetry install --with dev`) puts it at
+`.venv/bin/poe` (`.venv/Scripts/poe.exe` on Windows). An offline install brings Poe too, but not
+the dev tools: `poe lint` and `poe unit_tests` need the `dev` group.
 
 | Route | Comes from | Use it when |
 |---|---|---|
