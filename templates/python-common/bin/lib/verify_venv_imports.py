@@ -20,9 +20,11 @@ is not a failure.
 
 from __future__ import annotations
 
+import importlib
 import importlib.metadata
 import re
 import sys
+from types import ModuleType
 
 
 _RE_LEADING_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -131,6 +133,22 @@ def top_level_imports(str_name: str) -> list[str]:
     return list_from_files or [str_name.replace("-", "_")]
 
 
+def _markers_module() -> ModuleType | None:
+    """Return the first PEP 508 marker module this interpreter can import.
+
+    Returns
+    -------
+    ModuleType or None
+        ``packaging.markers``, pip's vendored copy of it, or ``None``.
+    """
+    for str_module in ("packaging.markers", "pip._vendor.packaging.markers"):
+        try:
+            return importlib.import_module(str_module)
+        except ImportError:
+            continue
+    return None
+
+
 def requirement_is_active(str_line: str) -> bool:
     """Return whether this requirement's PEP 508 marker applies to THIS interpreter.
 
@@ -152,20 +170,19 @@ def requirement_is_active(str_line: str) -> bool:
     fallback on a correct install.
 
     The evaluation happens in the TARGET interpreter (this script runs under
-    ``$str_venv_python``), which is the only environment the marker is about. ``packaging``
-    ships with the setuptools this venv already upgraded, but the import is guarded: an
-    unevaluatable marker is reported on stderr rather than silently skipped, since a silent
-    skip is indistinguishable from a requirement that verified.
+    ``$str_venv_python``), which is the only environment the marker is about. An offline venv
+    may lack ``packaging``, so pip's own copy is the second choice. When neither imports, the
+    marker is reported on stderr rather than silently skipped, since a silent skip is
+    indistinguishable from a requirement that verified.
     """
     str_marker = str_line.split(";", 1)[1].strip() if ";" in str_line else ""
     if not str_marker:
         return True
-    try:
-        from packaging.markers import Marker  # noqa: PLC0415 -- lazy optional dependency
-    except ImportError:
+    cls_module = _markers_module()
+    if cls_module is None:
         print(f"warning: cannot evaluate marker for {str_line.strip()!r}", file=sys.stderr)
         return True
-    return bool(Marker(str_marker).evaluate())
+    return bool(cls_module.Marker(str_marker).evaluate())
 
 
 def _import_error(str_module: str) -> str | None:

@@ -67,7 +67,7 @@ resolve_python() {
 }
 
 python_in_venv() {
-	"$1" -c 'import sys; sys.exit(sys.prefix == sys.base_prefix)' >/dev/null 2>&1
+	"$@" -c 'import sys; sys.exit(sys.prefix == sys.base_prefix)' >/dev/null 2>&1
 }
 
 running_inside_project_venv() {
@@ -216,6 +216,69 @@ bootstrap_init() {
 
 	PY_VERSION="$(cat "$PROJECT_ROOT/.python-version" 2>/dev/null || echo "3.12.2")"
 	export PY_VERSION
+}
+
+python_minor() {
+	"$@" --version 2>&1 | grep -oE '[0-9]+\.[0-9]+' | head -n1 || true
+}
+
+wheelhouse_root() {
+	echo "${WHEELHOUSE_DIR:-$PROJECT_ROOT/../_wheels/$(basename "$PROJECT_ROOT")}"
+}
+
+wheelhouse_usable() {
+	local str_manifest
+	local str_platform
+	local str_built
+
+	str_manifest="$(wheelhouse_root)/manifest.json"
+	[[ -f "$str_manifest" ]] || return 1
+
+	case "$OS_TYPE" in
+	windows) str_platform='-win' ;;
+	macos) str_platform='-macosx' ;;
+	*) str_platform='linux' ;;
+	esac
+	str_built="$(grep -oE -- '-(win|macosx|[a-z]*linux)[a-z0-9_.]*\.whl' "$str_manifest" || true)"
+	[[ -z "$str_built" ]] || grep -qE -- "$str_platform" <<<"$str_built"
+}
+
+wheelhouse_python_minor() {
+	wheelhouse_usable || return 0
+	grep -oE -- '-cp3[0-9]+-cp3[0-9]+-' "$(wheelhouse_root)/manifest.json" |
+		head -n1 | sed -E 's/^-cp3([0-9]+)-.*/3.\1/' || true
+}
+
+select_wheelhouse_python() {
+	local str_wanted
+	local str_current
+	local str_spec
+	local str_path
+	local str_path_clean
+	local -a arr_cmd
+
+	str_wanted="$(wheelhouse_python_minor)"
+	str_current="$(python_minor "$PYTHON")"
+	[[ -z "$str_wanted" || "$str_current" == "$str_wanted" ]] && return 0
+
+	str_path_clean="$(path_without_active_venvs)"
+	local PATH="$str_path_clean"
+	for str_spec in "py -$str_wanted" "python$str_wanted" python3 python; do
+		read -ra arr_cmd <<<"$str_spec"
+		command -v "${arr_cmd[0]}" >/dev/null 2>&1 || continue
+		[[ "$(python_minor "${arr_cmd[@]}")" == "$str_wanted" ]] || continue
+		python_in_venv "${arr_cmd[@]}" && continue
+		str_path="$("${arr_cmd[@]}" -c 'import sys; print(sys.executable)' | tr -d '\r')"
+		[[ -n "$str_path" ]] || continue
+		PYTHON="${str_path//\\//}"
+		export PYTHON
+		print_status "success" "Python ${str_current:-unknown} does not match the wheelhouse — switched to $PYTHON"
+		return 0
+	done
+
+	print_status "error" "Python $str_wanted is required: the offline wheelhouse at $(wheelhouse_root) only has wheels for it (default is ${str_current:-unknown})"
+	print_status "error" "Install Python $str_wanted (64-bit, with the 'py' launcher on Windows), or rebuild the wheelhouse for the Python you have"
+	return 1
 }
 
 ensure_python_version() {
