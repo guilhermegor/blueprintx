@@ -416,26 +416,54 @@ def test_the_wheelhouse_python_is_never_taken_from_the_project_venv(tmp_path: Pa
     assert cls_result.returncode == 1
 
 
-def test_an_offline_install_does_not_follow_a_dependency_url(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "str_separator",
+    [" @ ", "@", " @", "@ ", "  @  "],
+    ids=["spaced", "none", "left", "right", "wide"],
+)
+def test_an_offline_install_does_not_follow_a_dependency_url(
+    tmp_path: Path, *, str_separator: str
+) -> None:
     """``--no-index`` does not stop pip from opening a URL, so none may reach it.
 
     Parameters
     ----------
     tmp_path : pathlib.Path
         Holds the manifest and a copy of the requirements pip was given.
+    str_separator : str
+        What stands between the name and the URL.
     """
     _run_with_wheelhouse(
         tmp_path,
         str_wheel="widget-1.0-py3-none-any.whl",
         str_commands=(
             "pip_fallback_write_requirements_file() { "
-            'echo "widget[x] @ https://example.invalid/w.whl ; extra" >"$2"; }; '
+            f'echo "widget[x]{str_separator}https://example.invalid/w.whl ; extra" >"$2"; }}; '
             f'fake_python() {{ [ "$2" != pip ] || cat "${{@: -1}}" >"{tmp_path}/given.txt"; }}; '
             "pip_fallback_install_groups_in_venv fake_python main"
         ),
     )
     str_given = (tmp_path / "given.txt").read_text(encoding="utf-8")
     assert str_given == "widget[x] ; extra\n"
+
+
+def test_an_offline_install_refuses_a_bare_url(tmp_path: Path) -> None:
+    """A URL with no dependency name cannot be installed by name, so pip must not see it.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Holds the manifest and the recorded interpreter calls.
+    """
+    _run_with_wheelhouse(
+        tmp_path,
+        str_wheel="widget-1.0-py3-none-any.whl",
+        str_commands=(
+            'pip_fallback_write_requirements_file() { echo https://example.invalid/w >"$2"; }; '
+            "pip_fallback_install_groups_in_venv fake_python main"
+        ),
+    )
+    assert "-m pip" not in (tmp_path / "calls.txt").read_text(encoding="utf-8")
 
 
 def test_prune_drops_every_db_driver_for_sqlite(tmp_path: Path) -> None:

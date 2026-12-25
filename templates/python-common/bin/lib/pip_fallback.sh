@@ -285,6 +285,17 @@ pip_fallback_verify_importable() {
 	return 1
 }
 
+pip_fallback_drop_dependency_urls() {
+	local str_req_file="$1"
+
+	sed -E -i.bak 's/^([[:space:]]*[A-Za-z0-9._-]+[[:space:]]*(\[[^]]*\])?)[[:space:]]*@[[:space:]]*[^[:space:]]+/\1/' "$str_req_file"
+	rm -f "$str_req_file.bak"
+	if grep -nE '://|file:' "$str_req_file"; then
+		print_status "error" "The requirement above still points to a URL, which an offline install must not open"
+		return 1
+	fi
+}
+
 pip_fallback_install_from_wheelhouse() {
 	local str_venv_python="$1"
 	local dir_root dir_wheels str_req_file
@@ -300,7 +311,7 @@ pip_fallback_install_from_wheelhouse() {
 
 	str_req_file="$(mktemp "${TMPDIR:-/tmp}/bx_pip_wheelhouse.XXXXXX.txt")"
 	if pip_fallback_write_requirements_file "main" "$str_req_file" &&
-		sed -E -i.bak 's/ @ [^ ]+//' "$str_req_file" && rm -f "$str_req_file.bak" &&
+		pip_fallback_drop_dependency_urls "$str_req_file" &&
 		"$str_venv_python" -m pip install --no-index --find-links="$dir_wheels" -r "$str_req_file" &&
 		pip_fallback_verify_importable "$str_venv_python" "$str_req_file"; then
 		rm -f "$str_req_file"
