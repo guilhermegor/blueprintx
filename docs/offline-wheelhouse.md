@@ -111,7 +111,9 @@ bash bin/venv.sh
 When Poetry cannot build the environment, `bin/venv.sh` looks for
 `../_wheels/<repo-name>/manifest.json` (or `WHEELHOUSE_DIR`). If it is there, the script assembles
 the payload, checks it against the manifest and installs the **main** group with `--no-index`, so
-pip never contacts an index. The `dev` and `docs` groups are skipped, because the wheelhouse does
+this install never contacts an index. Poetry is still tried first, and that attempt may wait on
+the network: a machine that built its own wheelhouse has one beside the project too, and must
+keep getting the full Poetry environment. The `dev` and `docs` groups are skipped, because the wheelhouse does
 not carry them. `poe` is a main dependency of the five service tiers, so it works after this step.
 In `lib-minimal` it stays a dev dependency, because a main dependency there would be installed by
 everyone who installs the published library; offline, call the `bin/` scripts directly.

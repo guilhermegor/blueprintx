@@ -292,7 +292,7 @@ pip_fallback_install_from_wheelhouse() {
 	dir_root="$(wheelhouse_root)"
 	dir_wheels="$dir_root/wheels"
 	print_status "info" "Offline wheelhouse found at $dir_root — installing main dependencies without the network"
-	if ! "$str_venv_python" "$PIP_FALLBACK_LIB_DIR/wheelhouse_select.py" assemble \
+	if ! "$str_venv_python" "$PIP_FALLBACK_LIB_DIR/wheelhouse_select.py" assemble --verified \
 		--source "$dir_root" --wheels-out "$dir_wheels" --manifest "$dir_root/manifest.json"; then
 		print_status "error" "Could not assemble the wheelhouse at $dir_root (missing or corrupt part?)"
 		return 1

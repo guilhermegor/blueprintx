@@ -632,13 +632,34 @@ def _loose_wheels_match_manifest(path_manifest: Path, *, list_loose: list[str]) 
     return int_expected is None or int_expected == len(list_loose)
 
 
+def _has_every_part(path_manifest: Path) -> bool:
+    """Return whether every archive part the manifest names sits beside it.
+
+    Parameters
+    ----------
+    path_manifest : Path
+        The payload manifest.
+
+    Returns
+    -------
+    bool
+        False when the manifest or any part is absent, so loose wheels are all there is.
+    """
+    if not path_manifest.is_file():
+        return False
+    list_parts = json.loads(path_manifest.read_text(encoding="utf-8")).get("parts") or []
+    return bool(list_parts) and all(
+        (path_manifest.parent / Path(dict_part["name"]).name).is_file() for dict_part in list_parts
+    )
+
+
 def assemble_wheelhouse(args: argparse.Namespace) -> int:
     """Assemble an installable wheels dir from loose wheels, a zip, or split parts.
 
     Parameters
     ----------
     args : argparse.Namespace
-        Parsed ``assemble`` arguments (``source``, ``wheels_out``, ``manifest``).
+        Parsed ``assemble`` arguments (``source``, ``wheels_out``, ``manifest``, ``verified``).
 
     Returns
     -------
@@ -663,7 +684,12 @@ def assemble_wheelhouse(args: argparse.Namespace) -> int:
     path_manifest = Path(args.manifest)
     list_loose = [path_wheel.name for path_wheel in dir_out.glob("*.whl")]
     int_count = len(list_loose)
-    if int_count and _loose_wheels_match_manifest(path_manifest, list_loose=list_loose):
+    bool_reusable = not (args.verified and _has_every_part(path_manifest))
+    if (
+        int_count
+        and bool_reusable
+        and _loose_wheels_match_manifest(path_manifest, list_loose=list_loose)
+    ):
         print(f"{int_count} wheel(s) already loose in {dir_out} — nothing to assemble")
         return 0
 
@@ -746,6 +772,11 @@ def build_parser() -> argparse.ArgumentParser:
     obj_assemble.add_argument("--source", required=True)
     obj_assemble.add_argument("--wheels-out", required=True)
     obj_assemble.add_argument("--manifest", required=True)
+    obj_assemble.add_argument(
+        "--verified",
+        action="store_true",
+        help="extract the checked archive again instead of reusing loose wheels",
+    )
     obj_assemble.set_defaults(func=assemble_wheelhouse)
 
     return obj_parser
