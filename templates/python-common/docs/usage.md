@@ -19,12 +19,12 @@ poe lint            # run a task
 
 ### Getting `poe`
 
-Poe is a **dev dependency**, so `bash bin/venv.sh` (or `poetry install --with dev`) puts it at
-`.venv/bin/poe`.
+Poe is a **main dependency**, so `bash bin/venv.sh` (or `poetry install --only main`) puts it at
+`.venv/bin/poe` (`.venv/Scripts/poe.exe` on Windows), also after an offline install.
 
 | Route | Comes from | Use it when |
 |---|---|---|
-| `poe <task>` | the dev dependency, or a `pipx install poethepoet` | normal day-to-day work |
+| `poe <task>` | the main dependency, or a `pipx install poethepoet` | normal day-to-day work |
 | `python -m poethepoet <task>` | any interpreter that has it installed | `poe` is installed but not on `PATH` |
 | `poetry poe <task>` | the Poetry plugin, if you added it yourself | optional, supported, not required |
 
@@ -64,7 +64,7 @@ bash bin/venv.sh    # create the Poetry venv + install deps (this is what `poe v
 bash bin/ensure_env.sh && bash bin/precommit.sh   # the other two halves of `init`
 ```
 
-⚠️ **Bootstrap runs the shell scripts directly, not `poe`.** Poe is a dev dependency, so it
+⚠️ **Bootstrap runs the shell scripts directly, not `poe`.** Poe is a main dependency, so it
 lives inside the venv these commands *create* — it cannot be the thing that builds it. Once the
 venv exists, `poe init` and `poe venv` work and do exactly the same thing; they are listed as
 tasks so the command list is complete and discoverable.

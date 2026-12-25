@@ -46,8 +46,8 @@ report_unresolved() {
 	print_status "info" "  bash bin/venv.sh                             # usual fix: build the venv"
 	print_status "info" "  pipx install poethepoet                      # standalone, on PATH"
 	print_status "info" "  poetry self add 'poethepoet[poetry_plugin]'  # optional Poetry plugin"
-	print_status "info" "Poe is a dev dependency, so 'bash bin/venv.sh' (or 'poetry install"
-	print_status "info" "--with dev') normally supplies it at .venv/bin/poe."
+	print_status "info" "Poe is a project dependency, so 'bash bin/venv.sh' (or 'poetry install"
+	print_status "info" "--with dev') supplies it at .venv/bin/poe (.venv/Scripts/poe.exe on Windows)."
 }
 
 main() {

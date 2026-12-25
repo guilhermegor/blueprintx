@@ -285,11 +285,42 @@ pip_fallback_verify_importable() {
 	return 1
 }
 
+pip_fallback_install_from_wheelhouse() {
+	local str_venv_python="$1"
+	local dir_root dir_wheels str_req_file
+
+	dir_root="$(wheelhouse_root)"
+	dir_wheels="$dir_root/wheels"
+	print_status "info" "Offline wheelhouse found at $dir_root — installing main dependencies without the network"
+	if ! "$str_venv_python" "$PIP_FALLBACK_LIB_DIR/wheelhouse_select.py" assemble \
+		--source "$dir_root" --wheels-out "$dir_wheels" --manifest "$dir_root/manifest.json"; then
+		print_status "error" "Could not assemble the wheelhouse at $dir_root (missing or corrupt part?)"
+		return 1
+	fi
+
+	str_req_file="$(mktemp "${TMPDIR:-/tmp}/bx_pip_wheelhouse.XXXXXX.txt")"
+	if pip_fallback_write_requirements_file "main" "$str_req_file" &&
+		"$str_venv_python" -m pip install --no-index --find-links="$dir_wheels" -r "$str_req_file" &&
+		pip_fallback_verify_importable "$str_venv_python" "$str_req_file"; then
+		rm -f "$str_req_file"
+		print_status "success" "Main dependencies installed from the offline wheelhouse (dev and docs groups skipped)"
+		return 0
+	fi
+	rm -f "$str_req_file"
+	print_status "error" "Offline install from $dir_wheels failed"
+	return 1
+}
+
 pip_fallback_install_groups_in_venv() {
 	local str_venv_python="$1"
 	local str_groups_csv="$2"
 	local str_label="${3:-dependencies}"
 	local str_req_file
+
+	if wheelhouse_usable; then
+		pip_fallback_install_from_wheelhouse "$str_venv_python"
+		return
+	fi
 
 	pip_fallback_populate_pip_args
 	str_req_file="$(mktemp "${TMPDIR:-/tmp}/bx_pip_fallback.XXXXXX.txt")"

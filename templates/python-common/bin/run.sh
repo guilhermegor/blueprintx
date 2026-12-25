@@ -130,7 +130,7 @@ ensure_runtime_env() {
 		return 0
 	fi
 
-	ensure_python_version
+	ensure_python_version || return 1
 
 	if pip_fallback_ensure_project_poetry; then
 		if bootstrap_runtime_with_poetry; then

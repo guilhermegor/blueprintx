@@ -9,7 +9,7 @@ Everything you need to develop, test, and ship changes to this service.
 
 ## Setting up for development
 
-`poe` is a dev dependency, so it exists only once the virtualenv does. Bootstrap with the shell
+`poe` is a main dependency, so it exists only once the virtualenv does. Bootstrap with the shell
 entry point first, then use `poetry run poe` for the rest:
 
 ```bash
@@ -22,7 +22,7 @@ If `poetry` is not on `PATH`, `bash bin/poe_exec.sh <task>` does the same: it fi
 exists. See the README's "`poetry run poe` or `bash bin/poe_exec.sh`?" table.
 
 
-⚠️ **Bootstrap is shell, not `poe`.** Poe is a dev dependency, so it lives inside the venv these
+⚠️ **Bootstrap is shell, not `poe`.** Poe is a main dependency, so it lives inside the venv these
 commands create and cannot be the thing that builds it. After bootstrap, everything is a poe
 task — run bare `poe` to list them. See [Usage](usage.md).
 

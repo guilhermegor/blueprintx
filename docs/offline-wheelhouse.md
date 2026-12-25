@@ -102,7 +102,31 @@ Copy `../_wheels/<repo-name>/` (USB drive, internal file share, whatever the cor
 network policy allows) so it sits **beside** the offline clone of the project — the same
 sibling relationship it was built in.
 
-## Assembling and installing (on the OFFLINE target)
+## Installing (on the OFFLINE target)
+
+```bash
+bash bin/venv.sh
+```
+
+When Poetry cannot build the environment, `bin/venv.sh` looks for
+`../_wheels/<repo-name>/manifest.json` (or `WHEELHOUSE_DIR`). If it is there, the script assembles
+the payload, checks it against the manifest and installs the **main** group with `--no-index`, so
+pip never contacts an index. The `dev` and `docs` groups are skipped, because the wheelhouse does
+not carry them. `poe` is a main dependency of the five service tiers, so it works after this step.
+In `lib-minimal` it stays a dev dependency, because a main dependency there would be installed by
+everyone who installs the published library; offline, call the `bin/` scripts directly.
+
+Two checks apply while a wheelhouse is present:
+
+- **Python version.** Compiled wheels fit one Python minor. `bin/venv.sh` and `bin/run.sh` look for
+  that minor (`py -3.x`, `python3.x`) and stop, naming the version to install, when it is missing.
+- **Operating system.** A wheelhouse whose compiled wheels are all for another system is ignored, so
+  a Linux machine that built a Windows payload keeps installing from the index.
+
+Without a wheelhouse nothing changes: the pip fallback uses the index and tolerates another Python
+version with a warning.
+
+### Installing by hand
 
 ```bash
 poe wheelhouse_assemble

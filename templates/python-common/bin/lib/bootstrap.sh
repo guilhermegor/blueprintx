@@ -218,7 +218,72 @@ bootstrap_init() {
 	export PY_VERSION
 }
 
+python_minor() {
+	"$@" --version 2>&1 | grep -oE '[0-9]+\.[0-9]+' | head -n1 || true
+}
+
+wheelhouse_root() {
+	echo "${WHEELHOUSE_DIR:-$PROJECT_ROOT/../_wheels/$(basename "$PROJECT_ROOT")}"
+}
+
+wheelhouse_usable() {
+	local str_manifest
+	local str_platform
+	local str_built
+
+	str_manifest="$(wheelhouse_root)/manifest.json"
+	[[ -f "$str_manifest" ]] || return 1
+
+	case "$OS_TYPE" in
+	windows) str_platform='-win' ;;
+	macos) str_platform='-macosx' ;;
+	*) str_platform='linux' ;;
+	esac
+	str_built="$(grep -oE -- '-(win|macosx|[a-z]*linux)[a-z0-9_.]*\.whl' "$str_manifest" || true)"
+	[[ -z "$str_built" ]] || grep -qE -- "$str_platform" <<<"$str_built"
+}
+
+wheelhouse_python_minor() {
+	wheelhouse_usable || return 0
+	grep -oE -- '-cp3[0-9]+-cp3[0-9]+-' "$(wheelhouse_root)/manifest.json" |
+		head -n1 | sed -E 's/^-cp3([0-9]+)-.*/3.\1/' || true
+}
+
+select_wheelhouse_python() {
+	local str_wanted="$1"
+	local str_current
+	local str_spec
+	local str_path
+	local -a arr_cmd
+
+	str_current="$(python_minor "$PYTHON")"
+	[[ "$str_current" == "$str_wanted" ]] && return 0
+
+	for str_spec in "py -$str_wanted" "python$str_wanted"; do
+		read -ra arr_cmd <<<"$str_spec"
+		command -v "${arr_cmd[0]}" >/dev/null 2>&1 || continue
+		[[ "$(python_minor "${arr_cmd[@]}")" == "$str_wanted" ]] || continue
+		str_path="$("${arr_cmd[@]}" -c 'import sys; print(sys.executable)' | tr -d '\r')"
+		[[ -n "$str_path" ]] || continue
+		PYTHON="${str_path//\\//}"
+		export PYTHON
+		print_status "success" "Python ${str_current:-unknown} does not match the wheelhouse — switched to $PYTHON"
+		return 0
+	done
+
+	print_status "error" "Python $str_wanted is required: the offline wheelhouse at $(wheelhouse_root) only has wheels for it (default is ${str_current:-unknown})"
+	print_status "error" "Install Python $str_wanted (64-bit, with the 'py' launcher on Windows), or rebuild the wheelhouse for the Python you have"
+	return 1
+}
+
 ensure_python_version() {
+	local str_wheelhouse
+	str_wheelhouse="$(wheelhouse_python_minor)"
+	if [[ -n "$str_wheelhouse" ]]; then
+		select_wheelhouse_python "$str_wheelhouse"
+		return
+	fi
+
 	if command -v pyenv >/dev/null 2>&1; then
 		print_status "info" "pyenv found — pinning Python $PY_VERSION"
 		pyenv install "$PY_VERSION" -s
