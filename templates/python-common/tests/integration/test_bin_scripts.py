@@ -387,7 +387,7 @@ def test_the_wheelhouse_decides_which_python_is_accepted(
     cls_result = _run_with_wheelhouse(
         tmp_path,
         str_wheel=f"numpy-2.0-{str_tag}-manylinux2014_x86_64.whl",
-        str_commands="PYTHON=fake_python; ensure_python_version",
+        str_commands="PYTHON=fake_python; select_wheelhouse_python",
     )
     assert cls_result.returncode == int_code
 

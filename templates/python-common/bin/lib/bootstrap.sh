@@ -250,16 +250,17 @@ wheelhouse_python_minor() {
 }
 
 select_wheelhouse_python() {
-	local str_wanted="$1"
+	local str_wanted
 	local str_current
 	local str_spec
 	local str_path
 	local -a arr_cmd
 
+	str_wanted="$(wheelhouse_python_minor)"
 	str_current="$(python_minor "$PYTHON")"
-	[[ "$str_current" == "$str_wanted" ]] && return 0
+	[[ -z "$str_wanted" || "$str_current" == "$str_wanted" ]] && return 0
 
-	for str_spec in "py -$str_wanted" "python$str_wanted"; do
+	for str_spec in "py -$str_wanted" "python$str_wanted" python3 python; do
 		read -ra arr_cmd <<<"$str_spec"
 		command -v "${arr_cmd[0]}" >/dev/null 2>&1 || continue
 		[[ "$(python_minor "${arr_cmd[@]}")" == "$str_wanted" ]] || continue
@@ -277,13 +278,6 @@ select_wheelhouse_python() {
 }
 
 ensure_python_version() {
-	local str_wheelhouse
-	str_wheelhouse="$(wheelhouse_python_minor)"
-	if [[ -n "$str_wheelhouse" ]]; then
-		select_wheelhouse_python "$str_wheelhouse"
-		return
-	fi
-
 	if command -v pyenv >/dev/null 2>&1; then
 		print_status "info" "pyenv found — pinning Python $PY_VERSION"
 		pyenv install "$PY_VERSION" -s
