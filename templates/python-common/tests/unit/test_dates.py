@@ -16,7 +16,7 @@ import pytest
 from src.utils import dates
 
 
-_INT_FAKE_WORKING_DAYS = 5  # the fake calendar's answer
+_INT_FAKE_WORKING_DAYS = 5
 
 
 class _FakeCalendar:

@@ -34,7 +34,7 @@ import yaml
 _STR_GIT = shutil.which("git")
 _STR_BASH = shutil.which("bash") or "bash"
 _INT_USAGE_ERROR_EXIT = 2
-_INT_VENV_SUCCESS_BRANCHES = 2  # the Poetry env and the pip-fallback env
+_INT_VENV_SUCCESS_BRANCHES = 2
 
 _MAPPING_NO_EXTRA_ENV: Mapping[str, str] = MappingProxyType({})
 

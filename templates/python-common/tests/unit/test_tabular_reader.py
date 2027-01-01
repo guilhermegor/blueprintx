@@ -274,7 +274,7 @@ def test_empty_contract_constrains_nothing(tmp_path: Path) -> None:
     assert len(df_out) == len(path_csv.read_text(encoding="utf-8").splitlines()[1:])
 
 
-_INT_MALFORMED_CSV_ROWS = 3  # data rows the malformed CSV below holds
+_INT_MALFORMED_CSV_ROWS = 3
 
 
 def _write_malformed_quote_csv(path_dir: Path) -> Path:

@@ -209,7 +209,7 @@ def test_download_daily_reuses_the_file_on_a_second_call(tmp_path: Path) -> None
     assert len(list_calls) == 1
 
 
-_INT_ONE_FETCH_PER_CALL = 2  # two calls, none served from the cache
+_INT_ONE_FETCH_PER_CALL = 2
 
 
 def test_download_daily_refetches_for_a_different_reference_date(tmp_path: Path) -> None:

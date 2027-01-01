@@ -11,9 +11,10 @@ import ${PROJECT_PKG_NAME}
 
 
 _STR_PACKAGE = ${PROJECT_PKG_NAME}.__name__
+_LIST_PATH = ${PROJECT_PKG_NAME}.__path__
 _LIST_MODULES = [${PROJECT_PKG_NAME}] + [
     importlib.import_module(info_module.name)
-    for info_module in pkgutil.walk_packages(${PROJECT_PKG_NAME}.__path__, f"{_STR_PACKAGE}.")
+    for info_module in pkgutil.walk_packages(_LIST_PATH, f"{_STR_PACKAGE}.")
     if "._" not in info_module.name
 ]
 _SET_EXPORTED = {
@@ -85,7 +86,6 @@ def _named_types(obj_hint: object) -> set[type]:
     set of type
         The classes.
     """
-    # ``Callable[[A], B]`` carries its parameters as a list.
     tuple_args = tuple(obj_hint) if isinstance(obj_hint, list) else typing.get_args(obj_hint)
     set_inner = {cls_type for obj_arg in tuple_args for cls_type in _named_types(obj_arg)}
     return set_inner | ({obj_hint} if inspect.isclass(obj_hint) else set())

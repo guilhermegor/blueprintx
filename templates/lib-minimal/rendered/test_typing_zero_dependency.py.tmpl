@@ -572,7 +572,7 @@ class _Adder(metaclass=TypeChecker):
 
 def test_metaclass_accepts_right_type() -> None:
     """A well-typed call to a metaclass-wrapped method goes through."""
-    int_base, int_value = 10, 1  # 10 is the default base of _Adder
+    int_base, int_value = 10, 1
     assert _Adder().add(value=int_value) == int_base + int_value
 
 

@@ -170,7 +170,7 @@ def test_to_html_body_tag_lookalike_is_escaped_as_plain_text_literal(
     assert to_html_body(str_text) == str_expected
 
 
-_FLOAT_LINEAR_BUDGET_SECONDS = 0.5  # generous, so a slow CI runner does not flake
+_FLOAT_LINEAR_BUDGET_SECONDS = 0.5
 
 
 @pytest.mark.parametrize(

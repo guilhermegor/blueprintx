@@ -2563,7 +2563,7 @@ def test_workflow_concurrency_group_with_a_multiline_expression_matches_the_inli
 
 
 _LIST_LEAF_COMPARISONS: list = []
-_INT_LINEAR_COMPARISON_BUDGET = 50  # far below the 4096 of a plain ==
+_INT_LINEAR_COMPARISON_BUDGET = 50
 
 
 class _CountedLeaf(str):

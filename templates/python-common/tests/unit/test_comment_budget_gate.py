@@ -456,7 +456,7 @@ def test_a_lone_rule_line_inside_an_oversized_run_is_flagged_as_a_banner(
     assert any("decorative banner" in str_problem for str_problem in list_split_run_problems)
 
 
-_INT_RUN_AND_BANNER_FINDINGS = 2  # one oversized run, one banner line
+_INT_RUN_AND_BANNER_FINDINGS = 2
 
 
 def test_an_oversized_run_split_by_a_rule_line_yields_exactly_two_findings(

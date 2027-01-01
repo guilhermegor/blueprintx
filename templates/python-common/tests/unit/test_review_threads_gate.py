@@ -5872,7 +5872,7 @@ def test_two_findings_sharing_one_key_are_not_carried_by_one_answer() -> None:
     assert len(_body_problems(list_reviews, list_notices=list_notices)) == 1
 
 
-_INT_ORIGINAL_AND_APPENDED = 2  # the first block and the one appended to it
+_INT_ORIGINAL_AND_APPENDED = 2
 
 
 def test_the_duplicate_key_body_really_parses_two_blocks() -> None:

@@ -96,7 +96,7 @@ def _http_error(int_code: int) -> error.HTTPError:
     return error.HTTPError("http://example.test/x", int_code, "boom", None, None)  # type: ignore[arg-type]
 
 
-_INT_DEFAULT_ATTEMPTS = 3  # download_file's default attempt limit
+_INT_DEFAULT_ATTEMPTS = 3
 
 
 def _count_download_calls(
