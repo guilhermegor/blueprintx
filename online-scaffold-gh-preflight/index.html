@@ -2912,13 +2912,18 @@ guessing.</p>
    preflight then says the scopes are "not verified" and continues, because
    there is nothing to compare.
    The <code>workflow</code> scope depends on how the first push authenticates. The
-   scaffold adds the remote as <code>git@github.com:&lt;slug&gt;.git</code>, so its push uses
-   SSH and does not need it. <code>bin/promote_offline_to_online.sh</code> runs
-   <code>gh repo create --source=.</code>, which follows the <code>git_protocol</code> gh setting;
-   over HTTPS, GitHub rejects a push that adds <code>.github/workflows/*</code> without
-   <code>workflow</code>, so the promoter requires <code>repo</code> and <code>workflow</code> unless
-   <code>gh config get git_protocol -h github.com</code> is <code>ssh</code> (the per-host value gh
-   itself uses). The promoter never sets up a board, so it does not require
+   scaffold adds <code>origin</code> in the form <code>gh config get git_protocol -h github.com</code>
+   names (the per-host value gh itself uses): <code>git@github.com:&lt;slug&gt;.git</code> when
+   it says <code>ssh</code>, otherwise <code>https://github.com/&lt;slug&gt;.git</code>. Without <code>gh</code>
+   installed it adds the SSH form.
+   <code>bin/promote_offline_to_online.sh</code> runs <code>gh repo create --source=.</code>, which
+   follows the same setting. Over HTTPS, GitHub rejects a push that adds
+   <code>.github/workflows/*</code> without <code>workflow</code>. The promoter requires it unless the
+   protocol is <code>ssh</code>. The scaffold looks at the push URL of <code>origin</code>, because it
+   keeps an <code>origin</code> that already points at the repository (and skips this when
+   <code>SCAFFOLD_GH_REQUIRED_SCOPES</code> is empty). An HTTPS push also needs git to
+   have the token: run <code>gh auth setup-git</code> once if the push asks for a
+   password. The promoter never sets up a board, so it does not require
    <code>project</code>.
    <code>project</code> is required by the scaffold even if you later decline the board:
    the board prompt comes after <code>gh repo create</code>, and a token that cannot
