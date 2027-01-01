@@ -52,8 +52,9 @@ that do have one.
 ## Databricks
 
 `DB_BACKEND=databricks` opens `DSN=<DATABRICKS_DSN>` through `pyodbc` with `autocommit=True`,
-because the driver has no transactions. The DSN holds the host, HTTP path and token, so no secret
-goes into `.env`.
+because the driver has no transactions. Each statement is final: if a later one fails, the earlier
+ones stay applied and `rollback()` cannot undo them. The DSN holds the host, HTTP path and token, so
+no secret goes into `.env`.
 
 Create a **64-bit** DSN with the Simba Spark (Databricks) ODBC driver:
 
@@ -69,8 +70,8 @@ Create a **64-bit** DSN with the Simba Spark (Databricks) ODBC driver:
 | SSL | enabled |
 | Use Native Query | off |
 
-**Do not use `TRY_CAST` in a query that binds a `?`.** Observed with the Simba driver: a
-parameterised query with `CAST` works, and the same query with `TRY_CAST` fails with
+**Do not use `TRY_CAST`, or its operator `?::`, in a query that binds a `?`.** Observed with the
+Simba driver for the function form: a parameterised query with `CAST` works, and the same query with `TRY_CAST` fails with
 `UNBOUND_SQL_PARAMETER`, because the driver sends the text to the server with the `?` unbound. The
 number in `Found the unbound parameter: _177` is the offset of the `?` in the query.
 `bin/check_sql_guards.py` refuses this combination under `queries/databricks/`.

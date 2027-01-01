@@ -628,6 +628,7 @@ def _sql_file(path_root: Path, *, str_engine: str, str_sql: str) -> Path:
         """SELECT "it's -- text", TRY_CAST(a AS INT) FROM t WHERE b = ?;""",
         "SELECT 'it''s -- text', TRY_CAST(a AS INT) FROM t WHERE b = ?;",
         "SELECT/* x */TRY_CAST(a AS INT) FROM t WHERE b = ?;",
+        "SELECT a?::INT FROM t WHERE b = ?;",
         "SELECT `client's id`, TRY_CAST(a AS INT) FROM t WHERE b = ? AND c = 'x';",
     ],
     ids=[
@@ -636,6 +637,7 @@ def _sql_file(path_root: Path, *, str_engine: str, str_sql: str) -> Path:
         "double-quoted",
         "doubled-quote",
         "glued-comment",
+        "operator",
         "backtick-apostrophe",
     ],
 )
@@ -664,9 +666,18 @@ def test_try_cast_with_a_bound_parameter_is_reported_for_databricks(
         ("databricks", "SELECT TRY_CAST(amount AS INT) FROM t;\n"),
         ("databricks", "-- why?\nSELECT TRY_CAST(a AS INT) FROM t WHERE b = '?';\n"),
         ("databricks", "SELECT TRY_CAST(a AS INT) FROM t WHERE `active?` = 1;\n"),
+        ("databricks", "SELECT TRY_CAST(a AS INT), b?::INT FROM t;\n"),
         ("databricks", "SELECT TRY_CAST(a AS INT) FROM t WHERE b = ?; -- sql-guard-ok: x\n"),
     ],
-    ids=["other-engine", "cast", "no-parameter", "not-a-parameter", "backtick-name", "hatch"],
+    ids=[
+        "other-engine",
+        "cast",
+        "no-parameter",
+        "not-a-parameter",
+        "backtick-name",
+        "operator",
+        "hatch",
+    ],
 )
 def test_try_cast_is_allowed_where_it_cannot_fail(
     tmp_path: Path, *, str_engine: str, str_sql: str

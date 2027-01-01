@@ -26,9 +26,9 @@ guessing:
    Scanned in Python string/f-string literals (AST) and in raw ``.sql`` files (text) — one
    keyword, two surfaces, since SQL reaches this codebase both ways.
 
-3. **``TRY_CAST`` with a ``?``** in ``queries/databricks/*.sql``. The Simba Spark ODBC driver
-   then sends the ``?`` unbound and the query fails with ``UNBOUND_SQL_PARAMETER``; ``CAST``
-   works. Comments and string literals are ignored.
+3. **``TRY_CAST``, or its operator ``?::``, with a ``?``** in ``queries/databricks/*.sql``. The
+   Simba Spark ODBC driver then sends the ``?`` unbound and the query fails with
+   ``UNBOUND_SQL_PARAMETER``; ``CAST`` works. Comments and string literals are ignored.
 
 **Escape hatch**, same shape as ``dtype-ok:``/``complexity-ok:`` elsewhere in this tree::
 
@@ -63,7 +63,7 @@ _SRC_ROOT = "src"
 
 _RE_NOLOCK = re.compile(r"with\s*\(\s*nolock\s*\)", re.IGNORECASE)
 
-_RE_TRY_CAST = re.compile(r"\btry_cast\s*\(", re.IGNORECASE)
+_RE_TRY_CAST = re.compile(r"\btry_cast\s*\(|\?::", re.IGNORECASE)
 _RE_SQL_NOISE = re.compile(
     r"""--[^\n]*|/\*.*?\*/|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`[^`]*`""", re.DOTALL
 )
@@ -439,15 +439,15 @@ def _try_cast_problems(path_file: pathlib.Path) -> list[str]:
         return []
     str_text = path_file.read_text(encoding="utf-8")
     str_code = _RE_SQL_NOISE.sub(lambda m: " " + "\n" * m.group().count("\n"), str_text)
-    if "?" not in str_code:
+    if "?" not in str_code.replace("?::", ""):
         return []
     list_lines = str_text.splitlines()
     list_numbers = [
         str_code.count("\n", 0, m.start()) + 1 for m in _RE_TRY_CAST.finditer(str_code)
     ]
     return [
-        f"{path_file}:{int_no}: TRY_CAST in a query that binds a ?. The Databricks ODBC driver "
-        f"leaves the ? unbound (UNBOUND_SQL_PARAMETER). Use CAST, or annotate the line: "
+        f"{path_file}:{int_no}: TRY_CAST or ?:: in a query that binds a ?. The Databricks ODBC "
+        f"driver leaves the ? unbound (UNBOUND_SQL_PARAMETER). Use CAST, or annotate the line: "
         f"-- {_ALLOW_MARKER} <reason>"
         for int_no in list_numbers
         if not _line_allowed(list_lines, int_line=int_no)
@@ -455,7 +455,7 @@ def _try_cast_problems(path_file: pathlib.Path) -> list[str]:
 
 
 def check_python_file(path_file: pathlib.Path) -> list[str]:
-    """Run both guards against one Python source file.
+    """Run the mutation and ``NOLOCK`` guards against one Python source file.
 
     Parameters
     ----------

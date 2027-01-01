@@ -218,11 +218,12 @@ def _connect_databricks() -> object:
     ValueError
         If ``DATABRICKS_DSN`` is empty or holds a connection string.
     """
-    import pyodbc  # noqa: PLC0415 -- optional dependency, imported lazily
-
     str_dsn = os.getenv("DATABRICKS_DSN", "").strip()
     if not str_dsn or set(str_dsn) & set(";="):
         raise ValueError("DATABRICKS_DSN must be the name of a DSN. See docs/configuration.md.")
+
+    import pyodbc  # noqa: PLC0415 -- optional dependency, imported lazily
+
     return pyodbc.connect(f"DSN={str_dsn}", autocommit=True)
 
 
