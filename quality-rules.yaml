@@ -49,7 +49,7 @@
     note: "check_function_length.py already measures shell (name() { to the column-0 }), but bash-cli does not ship it or wire it into its pre-commit/CI, so a bash-cli project has no function-length gate."
 
 - id: magic-numbers
-  intent: "A bare numeric/string literal standing in for a meaning (a status code, a threshold) is forbidden; name it instead (TypeScript tests keep their own exemption)."
+  intent: "A bare numeric/string literal standing in for a meaning (a status code, a threshold) is forbidden; name it instead."
   docs: docs/quality-rules.md#magic-numbers
   python:
     tool: ruff

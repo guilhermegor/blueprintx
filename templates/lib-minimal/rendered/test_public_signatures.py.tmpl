@@ -1,5 +1,6 @@
 """The types that public signatures name are public too."""
 
+import functools
 import importlib
 import inspect
 import pkgutil
@@ -36,13 +37,76 @@ _DICT_PUBLIC = {
 }
 
 
-def _class_hints(cls_public: type) -> list[object]:
+_T = typing.TypeVar("_T")
+
+
+class _Box(typing.Generic[_T]):
+    """Stand in for a private class that an annotation hides."""
+
+
+class _ForwardReference:
+    """Name a class by a string inside a container."""
+
+    list_boxes: list["_Box"]
+
+
+class _Setter:
+    """Name a class in a property setter only."""
+
+    @property
+    def box(self) -> object:
+        """The probe itself."""
+        return self
+
+    @box.setter
+    def box(self, cls_box: _Box) -> None:
+        """Discard the value."""
+
+
+class _Cached:
+    """Name a class in a cached property only."""
+
+    @functools.cached_property
+    def box(self) -> _Box:
+        """Build a box."""
+        return _Box()
+
+
+def _attribute_hints(cls_base: type) -> list[object]:
+    """Return the public annotations of one class body, nested forward references resolved.
+
+    A copy of the class with no bases keeps ``get_type_hints`` away from third-party bases,
+    which may name types that exist only for a type checker.
+
+    Parameters
+    ----------
+    cls_base : type
+        A class of this package.
+
+    Returns
+    -------
+    list of object
+        The resolved annotations.
+    """
+    dict_public = {
+        str_name: obj_hint
+        for str_name, obj_hint in inspect.get_annotations(cls_base).items()
+        if not str_name.startswith("_")
+    }
+    dict_namespace = {"__module__": cls_base.__module__, "__annotations__": dict_public}
+    cls_alone = type(cls_base.__name__, (), dict_namespace)
+    return list(typing.get_type_hints(cls_alone, localns=dict(vars(cls_base))).values())
+
+
+def _class_hints(cls_public: type, *, str_package: str = _STR_PACKAGE) -> list[object]:
     """Return the annotations of a class: its public attributes and methods.
 
     Parameters
     ----------
     cls_public : type
         A public class.
+    str_package : str
+        The package whose bases and methods count.
 
     Returns
     -------
@@ -52,23 +116,23 @@ def _class_hints(cls_public: type) -> list[object]:
     list_attributes = [
         obj_hint
         for cls_base in cls_public.__mro__
-        if cls_base.__module__.startswith(_STR_PACKAGE)
-        for str_name, obj_hint in inspect.get_annotations(cls_base, eval_str=True).items()
-        if not str_name.startswith("_")
+        if cls_base.__module__.startswith(str_package)
+        for obj_hint in _attribute_hints(cls_base)
     ]
     list_members = [
         inspect.getattr_static(cls_public, str_name)
         for str_name in dir(cls_public)
         if str_name in {"__init__", "__call__"} or not str_name.startswith("_")
     ]
-    list_functions = [
-        getattr(obj_member, "__func__", getattr(obj_member, "fget", obj_member))
+    list_functions = list_members + [
+        getattr(obj_member, str_accessor, None)
         for obj_member in list_members
+        for str_accessor in ("__func__", "fget", "fset", "fdel", "func")
     ]
     return list_attributes + [
         obj_hint
         for fn_member in list_functions
-        if inspect.isfunction(fn_member) and fn_member.__module__.startswith(_STR_PACKAGE)
+        if inspect.isfunction(fn_member) and fn_member.__module__.startswith(str_package)
         for obj_hint in typing.get_type_hints(fn_member).values()
     ]
 
@@ -88,7 +152,25 @@ def _named_types(obj_hint: object) -> set[type]:
     """
     tuple_args = tuple(obj_hint) if isinstance(obj_hint, list) else typing.get_args(obj_hint)
     set_inner = {cls_type for obj_arg in tuple_args for cls_type in _named_types(obj_arg)}
-    return set_inner | ({obj_hint} if inspect.isclass(obj_hint) else set())
+    tuple_own = (obj_hint, typing.get_origin(obj_hint))
+    return set_inner | {obj_own for obj_own in tuple_own if inspect.isclass(obj_own)}
+
+
+def test_a_parameterized_generic_names_its_class() -> None:
+    """``Box[int]`` names ``Box``, not only ``int``."""
+    assert _Box in _named_types(_Box[int])
+
+
+@pytest.mark.parametrize("cls_probe", [_ForwardReference, _Setter, _Cached])
+def test_a_class_annotation_form_reaches_the_check(cls_probe: type) -> None:
+    """A nested forward reference, a setter and a cached property expose their class.
+
+    Parameters
+    ----------
+    cls_probe : type
+        A class that names ``_Box`` in one form only.
+    """
+    assert _Box in _named_types(_class_hints(cls_probe, str_package=__name__))
 
 
 def test_there_is_a_public_signature_to_check() -> None:
