@@ -97,8 +97,9 @@ def heading_slugs(path_md: pathlib.Path) -> set:
 
     Returns
     -------
-    set of str
+    set
         Empty when the file does not exist.
+        Items: ``str``.
     """
     if not path_md.is_file():
         return set()
@@ -146,8 +147,9 @@ def _meaningful_lines(path_yaml: pathlib.Path) -> list:
 
     Returns
     -------
-    list of str
+    list
         Lines in original order, indentation preserved.
+        Items: ``str``.
     """
     return [
         str_line
@@ -213,9 +215,10 @@ def parse_registry(path_yaml: pathlib.Path) -> list:
 
     Returns
     -------
-    list of dict
+    list
         Each dict carries ``id`` plus whatever top-level and nested-language keys the
         file declared. Empty when the file has no ``- id:`` entries.
+        Items: ``dict``.
     """
     list_rules = []
     dict_rule = None
@@ -248,9 +251,10 @@ def discovered_languages(path_root: pathlib.Path) -> set:
 
     Returns
     -------
-    set of str
+    set
         Empty when no skeleton is discoverable at this root — a generated project, for
         instance, which is not a defect (see the module docstring).
+        Items: ``str``.
     """
     set_languages = set()
     for path_meta in sorted(path_root.glob("templates/*/skeleton.meta")):
@@ -265,15 +269,18 @@ def language_coverage_problems(list_rules: list, *, set_languages: set) -> list:
 
     Parameters
     ----------
-    list_rules : list of dict
+    list_rules : list
         Parsed registry entries.
-    set_languages : set of str
+        Items: ``dict``.
+    set_languages : set
         Every language a rule must cover (:func:`discovered_languages`).
+        Items: ``str``.
 
     Returns
     -------
-    list of str
+    list
         One message per rule/language combination with no usable entry.
+        Items: ``str``.
     """
     list_problems = []
     for dict_rule in list_rules:
@@ -300,15 +307,17 @@ def reason_required_problems(list_rules: list) -> list:
 
     Parameters
     ----------
-    list_rules : list of dict
+    list_rules : list
         Parsed registry entries.
+        Items: ``dict``.
 
     Returns
     -------
-    list of str
+    list
         One message per language entry declaring an escape hatch with no reason —
         matching this repo's ``# complexity-ok: <reason>`` convention: the reason is
         required, never a bare marker.
+        Items: ``str``.
     """
     list_problems = []
     for dict_rule in list_rules:
@@ -336,9 +345,10 @@ def _declared_patterns(dict_entry: dict) -> list:
 
     Returns
     -------
-    list of str
+    list
         ``patterns:`` items plus any single ``pattern:``; empty when the entry declares
         a file but no assertion, which checks only that the file exists.
+        Items: ``str``.
     """
     list_patterns = [str_p for str_p in dict_entry.get("patterns", []) if str_p]
     str_single = dict_entry.get("pattern", "")
@@ -352,16 +362,18 @@ def config_pattern_problems(list_rules: list, *, path_root: pathlib.Path) -> lis
 
     Parameters
     ----------
-    list_rules : list of dict
+    list_rules : list
         Parsed registry entries.
+        Items: ``dict``.
     path_root : pathlib.Path
         The BlueprintX repo root — ``file`` is resolved relative to it.
 
     Returns
     -------
-    list of str
+    list
         One message per missing file or absent pattern — the check that stops this
         table from lying about a config it claims to describe.
+        Items: ``str``.
     """
     list_problems = []
     for dict_rule in list_rules:
@@ -390,16 +402,18 @@ def docs_anchor_problems(list_rules: list, *, path_root: pathlib.Path) -> list:
 
     Parameters
     ----------
-    list_rules : list of dict
+    list_rules : list
         Parsed registry entries.
+        Items: ``dict``.
     path_root : pathlib.Path
         The BlueprintX repo root.
 
     Returns
     -------
-    list of str
+    list
         One message per rule with a missing/malformed ``docs:`` field or an anchor
         absent from the target file's headings.
+        Items: ``str``.
     """
     list_problems = []
     dict_cache = {}
@@ -422,14 +436,16 @@ def structure_problems(list_rules: list) -> list:
 
     Parameters
     ----------
-    list_rules : list of dict
+    list_rules : list
         Parsed registry entries.
+        Items: ``dict``.
 
     Returns
     -------
-    list of str
+    list
         One message per rule with an empty ``intent`` — the field the issue names as
         "what makes the file worth it": the prohibited construct, not a number to copy.
+        Items: ``str``.
     """
     return [
         f"{dict_rule.get('id', '?')}: empty or missing 'intent'"
@@ -443,8 +459,9 @@ def apply_root_flag(list_argv: list) -> bool:
 
     Parameters
     ----------
-    list_argv : list of str
+    list_argv : list
         The raw argv tail.
+        Items: ``str``.
 
     Returns
     -------
@@ -466,8 +483,9 @@ def main(list_argv: list) -> int:
 
     Parameters
     ----------
-    list_argv : list of str
+    list_argv : list
         ``["--root", <dir>]`` to check a tree other than this file's own project, else empty.
+        Items: ``str``.
 
     Returns
     -------

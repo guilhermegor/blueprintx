@@ -68,8 +68,9 @@ def _split_flags(list_argv: list) -> tuple:
 
     Parameters
     ----------
-    list_argv : list of str
+    list_argv : list
         The raw argv tail.
+        Items: ``str``.
 
     Returns
     -------
@@ -93,8 +94,9 @@ def parse_args(list_argv: list) -> tuple:
 
     Parameters
     ----------
-    list_argv : list of str
+    list_argv : list
         The raw argv tail.
+        Items: ``str``.
 
     Returns
     -------
@@ -125,8 +127,9 @@ def _test_files(path_root: pathlib.Path) -> list:
 
     Returns
     -------
-    list of pathlib.Path
+    list
         Sorted matches, empty when ``tests/`` holds none.
+        Items: ``pathlib.Path``.
     """
     path_tests = path_root / "tests"
     if not path_tests.is_dir():
@@ -251,10 +254,11 @@ def _assertion_sites(node_fn: ast.FunctionDef | ast.AsyncFunctionDef) -> list:
 
     Returns
     -------
-    list of ast.AST
+    list
         One entry per ``assert`` statement, ``assert*()`` call, or ``raises``/``warns``
         ``with`` block. Does not descend into a nested function/lambda — that is its own
         unit (mirrors ``check_assertion_weakening.py``'s identical walk).
+        Items: ``ast.AST``.
     """
     list_sites: list = []
 
@@ -288,9 +292,10 @@ def _index_test_functions(cls_tree: ast.AST) -> dict:
 
     Returns
     -------
-    dict of str to ast.FunctionDef or ast.AsyncFunctionDef
+    dict
         Qualified name (``ClassName.test_x`` or bare ``test_x``) to its node — qualified so
         two classes sharing a method name are tracked separately.
+        Maps ``str`` to ``ast.FunctionDef or ast.AsyncFunctionDef``.
     """
     dict_funcs: dict = {}
 
@@ -423,8 +428,9 @@ def distribution_table(list_counts: list) -> str:
 
     Parameters
     ----------
-    list_counts : list of int
+    list_counts : list
         Per-function assertion-site counts across every checked file.
+        Items: ``int``.
 
     Returns
     -------
@@ -448,9 +454,10 @@ def main(list_argv: list) -> int:
 
     Parameters
     ----------
-    list_argv : list of str
+    list_argv : list
         Any of ``--root <dir>``, ``--max-per-test <int>``, ``--unit-dir <relpath>``, in any
         order.
+        Items: ``str``.
 
     Returns
     -------

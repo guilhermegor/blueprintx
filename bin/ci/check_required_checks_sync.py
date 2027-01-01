@@ -43,7 +43,18 @@ RE_EVENT_CLAUSE = re.compile(r"^github\.event_name\s*(==|!=)\s*'([a-z_]+)'$")
 
 
 def event_clause_true(str_clause: str) -> bool:
-    """Whether a bare `github.event_name ==/!= 'x'` clause holds for a pull_request event."""
+    """Whether a bare `github.event_name ==/!= 'x'` clause holds for a pull_request event.
+
+    Parameters
+    ----------
+    str_clause : str
+        One ``||`` alternative of a job ``if:``.
+
+    Returns
+    -------
+    bool
+        ``False`` also for any clause that is not an ``event_name`` comparison.
+    """
     match = RE_EVENT_CLAUSE.match(str_clause.strip())
     if not match:
         return False
@@ -51,7 +62,18 @@ def event_clause_true(str_clause: str) -> bool:
 
 
 def if_always_true(str_if: object) -> bool:
-    """Return whether a job `if:` holds on a pull_request (a true `||` alternative)."""
+    """Return whether a job `if:` holds on a pull_request (a true `||` alternative).
+
+    Parameters
+    ----------
+    str_if : object
+        The job's ``if:`` value, ``None`` when it has none.
+
+    Returns
+    -------
+    bool
+        ``True`` when the job is certain to run on a pull request.
+    """
     if str_if is None:
         return True
     str_expr = re.sub(r"^\$\{\{\s*(.*?)\s*\}\}$", r"\1", str(str_if).strip(), flags=re.S)
@@ -63,7 +85,18 @@ class UnsupportedError(Exception):
 
 
 def pr_event_keys(dict_on: object) -> list:
-    """Return the pull_request / pull_request_target keys a workflow's `on:` carries."""
+    """Return the pull_request / pull_request_target keys a workflow's `on:` carries.
+
+    Parameters
+    ----------
+    dict_on : object
+        A workflow's ``on:`` value: a string, a list or a mapping.
+
+    Returns
+    -------
+    list
+        The pull request event names present, empty for any other shape.
+    """
     if isinstance(dict_on, str):
         dict_on = {dict_on: None}
     elif isinstance(dict_on, list):
@@ -78,6 +111,16 @@ def pr_trigger_unfiltered(dict_on: object) -> bool:
 
     A workflow that only `pull_request_target` triggers is judged but conditional: its checks
     may not attach to the PR head, so it is never classed as running on every PR.
+
+    Parameters
+    ----------
+    dict_on : object
+        A workflow's ``on:`` value, already known to carry a PR event.
+
+    Returns
+    -------
+    bool
+        ``True`` when every PR into the base runs the workflow.
     """
     if isinstance(dict_on, str):
         dict_on = {dict_on: None}
@@ -91,6 +134,16 @@ def branches_cover_base(branches: object) -> bool:
 
     Anything but a string or a list of strings, or any `!` entry, stays conditional (the safe
     direction) instead of raising or being misread.
+
+    Parameters
+    ----------
+    branches : object
+        The event's ``branches:`` value, of any YAML type.
+
+    Returns
+    -------
+    bool
+        ``True`` only for a string or list naming the base branch with no ``!`` entry.
     """
     list_branches = [branches] if isinstance(branches, str) else branches
     if not isinstance(list_branches, list) or not all(isinstance(b, str) for b in list_branches):
@@ -99,7 +152,18 @@ def branches_cover_base(branches: object) -> bool:
 
 
 def event_unfiltered(dict_event: dict | None) -> bool:
-    """One event's config: no filter, and `types:` (a scalar counts as a list) complete."""
+    """One event's config: no filter, and `types:` (a scalar counts as a list) complete.
+
+    Parameters
+    ----------
+    dict_event : dict or None
+        The event's configuration, ``None`` for a bare key.
+
+    Returns
+    -------
+    bool
+        ``True`` when nothing narrows which PRs or pushes trigger it.
+    """
     dict_event = dict_event or {}
     set_filters = {k for k in FILTERS if k in dict_event}
     if branches_cover_base(dict_event.get("branches")):
@@ -114,12 +178,41 @@ def event_unfiltered(dict_event: dict | None) -> bool:
 
 
 def matrix_text(value: object) -> str:
-    """Render a matrix value as GitHub renders it (booleans lowercase)."""
+    """Render a matrix value as GitHub renders it (booleans lowercase).
+
+    Parameters
+    ----------
+    value : object
+        One matrix value as YAML loaded it.
+
+    Returns
+    -------
+    str
+        The text GitHub puts in the check name.
+    """
     return str(value).lower() if isinstance(value, bool) else str(value)
 
 
 def expand_name(str_name: str, *, dict_job: dict) -> list:
-    """Job check names; interpolates `${{ matrix.k }}` or appends GitHub's `(v1, v2)`."""
+    """Job check names; interpolates `${{ matrix.k }}` or appends GitHub's `(v1, v2)`.
+
+    Parameters
+    ----------
+    str_name : str
+        The job's ``name:``, or its id.
+    dict_job : dict
+        The job's mapping, for its ``strategy.matrix``.
+
+    Returns
+    -------
+    list
+        One check name per matrix combination, or just ``str_name``.
+
+    Raises
+    ------
+    UnsupportedError
+        When the matrix is dynamic, not a list, or uses include/exclude.
+    """
     dict_strategy = dict_job.get("strategy") or {}
     dict_matrix = dict_strategy.get("matrix") if isinstance(dict_strategy, dict) else None
     if dict_matrix is None:
@@ -150,7 +243,27 @@ def expand_name(str_name: str, *, dict_job: dict) -> list:
 
 
 def job_flags(str_file: str, *, dict_job_map: dict, flag_wf: bool) -> dict:
-    """{job id: unconditional}; a job that `needs` a conditional job is conditional too."""
+    """{job id: unconditional}; a job that `needs` a conditional job is conditional too.
+
+    Parameters
+    ----------
+    str_file : str
+        The workflow's file name.
+    dict_job_map : dict
+        The workflow's ``jobs:`` mapping.
+    flag_wf : bool
+        Whether the workflow itself runs on every PR.
+
+    Returns
+    -------
+    dict
+        Job id to whether that job runs on every PR.
+
+    Raises
+    ------
+    UnsupportedError
+        When a job calls a reusable workflow.
+    """
     dict_flag = {}
     for str_id, dict_job in dict_job_map.items():
         if "uses" in dict_job:
@@ -172,18 +285,54 @@ def job_flags(str_file: str, *, dict_job_map: dict, flag_wf: bool) -> dict:
 
 
 def load_workflow(path_file: pathlib.Path) -> dict:
-    """Parse one workflow file into a dict (empty for an empty file)."""
+    """Parse one workflow file into a dict (empty for an empty file).
+
+    Parameters
+    ----------
+    path_file : pathlib.Path
+        The workflow file.
+
+    Returns
+    -------
+    dict
+        The parsed workflow, empty for an empty file.
+    """
     return yaml.safe_load(path_file.read_text(encoding="utf-8")) or {}
 
 
 def job_names(dict_job_map: dict, *, str_id: str) -> list:
-    """Check names one job emits."""
+    """Check names one job emits.
+
+    Parameters
+    ----------
+    dict_job_map : dict
+        The workflow's ``jobs:`` mapping.
+    str_id : str
+        The job to name.
+
+    Returns
+    -------
+    list
+        The check names, several when the job has a matrix.
+    """
     dict_job = dict_job_map[str_id]
     return expand_name(str(dict_job.get("name", str_id)), dict_job=dict_job)
 
 
 def pr_jobs(path_dir: pathlib.Path) -> tuple:
-    """Return ({emitted name: unconditional on every PR}, [per-workflow problems])."""
+    """Return ({emitted name: unconditional on every PR}, [per-workflow problems]).
+
+    Parameters
+    ----------
+    path_dir : pathlib.Path
+        The workflows directory.
+
+    Returns
+    -------
+    tuple
+        Check name to whether it runs on every PR, then one message per
+        workflow that could not be expanded.
+    """
     dict_jobs, list_problems = {}, []
     for path_file in sorted(path_dir.glob("*.y*ml")):
         dict_wf = load_workflow(path_file)
@@ -204,7 +353,20 @@ def pr_jobs(path_dir: pathlib.Path) -> tuple:
 
 
 def posts_check_run(path_file: pathlib.Path, *, str_name: str) -> bool:
-    """Return True when a PR or workflow_run workflow posts check-run `str_name`."""
+    """Return True when a PR or workflow_run workflow posts check-run `str_name`.
+
+    Parameters
+    ----------
+    path_file : pathlib.Path
+        The workflow file.
+    str_name : str
+        The check-run name looked for.
+
+    Returns
+    -------
+    bool
+        ``False`` also when no PR or ``workflow_run`` event triggers it.
+    """
     dict_wf = load_workflow(path_file)
     set_events = trigger_events(dict_wf.get("on", dict_wf.get(True)))
     if not set_events & {"pull_request", "pull_request_target", "workflow_run"}:
@@ -218,7 +380,20 @@ def posts_check_run(path_file: pathlib.Path, *, str_name: str) -> bool:
 
 
 def step_posts_check_run(dict_step: dict, *, str_name: str) -> bool:
-    """Return True when one step's `run:` calls the check-runs API naming `str_name`."""
+    """Return True when one step's `run:` calls the check-runs API naming `str_name`.
+
+    Parameters
+    ----------
+    dict_step : dict
+        One workflow step.
+    str_name : str
+        The check-run name looked for.
+
+    Returns
+    -------
+    bool
+        ``True`` when a non-comment command both posts and names it.
+    """
     str_run = "\n".join(
         s for s in str(dict_step.get("run", "")).splitlines() if not s.lstrip().startswith("#")
     )
@@ -231,7 +406,18 @@ def step_posts_check_run(dict_step: dict, *, str_name: str) -> bool:
 
 
 def trigger_events(obj_on: object) -> set:
-    """Return the event names a workflow's `on:` value listens to."""
+    """Return the event names a workflow's `on:` value listens to.
+
+    Parameters
+    ----------
+    obj_on : object
+        A workflow's ``on:`` value.
+
+    Returns
+    -------
+    set
+        Event names, empty for any other shape.
+    """
     if isinstance(obj_on, str):
         return {obj_on}
     if isinstance(obj_on, (list, dict)):
@@ -240,7 +426,19 @@ def trigger_events(obj_on: object) -> set:
 
 
 def emitting_files(path_dir: pathlib.Path) -> tuple:
-    """Return ({emitted name: {file}}, [per-workflow problems]) over every workflow."""
+    """Return ({emitted name: {file}}, [per-workflow problems]) over every workflow.
+
+    Parameters
+    ----------
+    path_dir : pathlib.Path
+        The workflows directory.
+
+    Returns
+    -------
+    tuple
+        Check name to the file names emitting it, then one message per
+        workflow that could not be expanded.
+    """
     dict_files, list_problems = {}, []
     for path_file in sorted(path_dir.glob("*.y*ml")):
         dict_job_map = load_workflow(path_file).get("jobs") or {}
@@ -259,7 +457,22 @@ def emitting_files(path_dir: pathlib.Path) -> tuple:
 
 
 def inactive_emitters(set_req: set, *, dict_files: dict, dict_states: dict) -> list:
-    """List required contexts whose emitting workflow file is not `active` in the Actions UI."""
+    """List required contexts whose emitting workflow file is not `active` in the Actions UI.
+
+    Parameters
+    ----------
+    set_req : set
+        The required check names.
+    dict_files : dict
+        Check name to emitting file names.
+    dict_states : dict
+        Workflow file name to its Actions state.
+
+    Returns
+    -------
+    list
+        One message per emitter that is not ``active``.
+    """
     list_err = []
     for str_name in sorted(set_req & set(dict_files)):
         for str_file in sorted(dict_files[str_name]):
@@ -272,7 +485,18 @@ def inactive_emitters(set_req: set, *, dict_files: dict, dict_states: dict) -> l
 
 
 def read_policy(path_file: pathlib.Path) -> dict:
-    """{kind: {name: reason}}; a malformed or reason-less line aborts."""
+    """{kind: {name: reason}}; a malformed or reason-less line aborts.
+
+    Parameters
+    ----------
+    path_file : pathlib.Path
+        The policy file.
+
+    Returns
+    -------
+    dict
+        ``optional`` and ``external``, each mapping a check name to its reason.
+    """
     dict_policy = {"optional": {}, "external": {}}
     for int_no, str_line in enumerate(path_file.read_text(encoding="utf-8").splitlines(), 1):
         if not str_line.strip() or str_line.lstrip().startswith("#"):
@@ -296,7 +520,18 @@ def read_policy(path_file: pathlib.Path) -> dict:
 
 
 def gh_json(str_path: str) -> object:
-    """Return the parsed JSON of one `gh api` call."""
+    """Return the parsed JSON of one `gh api` call.
+
+    Parameters
+    ----------
+    str_path : str
+        The API endpoint.
+
+    Returns
+    -------
+    object
+        The decoded response.
+    """
     str_out = subprocess.run(  # noqa: S603 - fixed argv, no shell; str_path is a repo-controlled endpoint
         ["gh", "api", str_path],  # noqa: S607 - gh is resolved from PATH on purpose
         capture_output=True,
@@ -309,14 +544,26 @@ def gh_json(str_path: str) -> object:
 
 @functools.cache
 def current_repo() -> str:
-    """Return the `owner/name` to read: `GITHUB_REPOSITORY`, else the checkout's remote."""
+    """Return the `owner/name` to read: `GITHUB_REPOSITORY`, else the checkout's remote.
+
+    Returns
+    -------
+    str
+        The ``owner/name`` slug, cached for the process.
+    """
     if str_repo := os.environ.get("GITHUB_REPOSITORY", ""):
         return str_repo
     return gh_json("repos/{owner}/{repo}")["full_name"]
 
 
 def classic_required() -> set:
-    """Read classic contexts from the public branch view; an unreadable one raises."""
+    """Read classic contexts from the public branch view; an unreadable one raises.
+
+    Returns
+    -------
+    set
+        Contexts required by classic protection, empty when it is disabled.
+    """
     dict_prot = gh_json(f"repos/{current_repo()}/branches/main")["protection"]
     if not dict_prot["enabled"]:
         return set()
@@ -324,7 +571,13 @@ def classic_required() -> set:
 
 
 def live_required() -> dict:
-    """{"classic": set, "ruleset": set} read from the API (the rules in effect on main)."""
+    """{"classic": set, "ruleset": set} read from the API (the rules in effect on main).
+
+    Returns
+    -------
+    dict
+        ``classic`` and ``ruleset``, each the set of required contexts.
+    """
     dict_live = {"classic": classic_required(), "ruleset": set()}
     for dict_rule in gh_json(f"repos/{current_repo()}/rules/branches/main"):
         if dict_rule["type"] == "required_status_checks":
@@ -334,7 +587,13 @@ def live_required() -> dict:
 
 
 def live_workflow_states() -> dict:
-    """{workflow file name: state} as the Actions API reports it, every page."""
+    """{workflow file name: state} as the Actions API reports it, every page.
+
+    Returns
+    -------
+    dict
+        Workflow file name to its state.
+    """
     dict_states = {}
     int_page = 1
     while list_wf := gh_json(
@@ -347,7 +606,18 @@ def live_workflow_states() -> dict:
 
 
 def read_expected(path_file: pathlib.Path) -> dict:
-    """Read the committed {"classic": set, "ruleset": set}; any other shape aborts."""
+    """Read the committed {"classic": set, "ruleset": set}; any other shape aborts.
+
+    Parameters
+    ----------
+    path_file : pathlib.Path
+        The committed JSON file.
+
+    Returns
+    -------
+    dict
+        ``classic`` and ``ruleset``, each a set of contexts.
+    """
     dict_raw = json.loads(path_file.read_text(encoding="utf-8"))
     if set(dict_raw) != {"classic", "ruleset"}:
         sys.exit(f"::error file={path_file}::need exactly the keys classic and ruleset")
@@ -355,7 +625,20 @@ def read_expected(path_file: pathlib.Path) -> dict:
 
 
 def compare_live(dict_exp: dict, *, dict_live: dict) -> list:
-    """Per layer, the contexts the JSON and the live settings disagree on."""
+    """Per layer, the contexts the JSON and the live settings disagree on.
+
+    Parameters
+    ----------
+    dict_exp : dict
+        The committed contexts per layer.
+    dict_live : dict
+        The live contexts per layer.
+
+    Returns
+    -------
+    list
+        One message per context present on only one side.
+    """
     list_err = []
     for str_layer in ("classic", "ruleset"):
         for str_name in sorted(dict_exp[str_layer] - dict_live[str_layer]):
@@ -366,7 +649,22 @@ def compare_live(dict_exp: dict, *, dict_live: dict) -> list:
 
 
 def compare(set_req: set, *, dict_jobs: dict, dict_policy: dict) -> list:
-    """Every finding, as a message; empty means in sync."""
+    """Every finding, as a message; empty means in sync.
+
+    Parameters
+    ----------
+    set_req : set
+        The required check names.
+    dict_jobs : dict
+        Check name to whether it runs on every PR.
+    dict_policy : dict
+        The ``optional`` and ``external`` entries.
+
+    Returns
+    -------
+    list
+        One message per disagreement.
+    """
     list_err = []
     set_always = {n for n, f in dict_jobs.items() if f}
     for str_name in sorted(set_req - set_always - set(dict_policy["external"])):
@@ -381,14 +679,32 @@ def compare(set_req: set, *, dict_jobs: dict, dict_policy: dict) -> list:
 
 
 def live_read() -> dict:
-    """Live layers plus the workflow states, under one key each."""
+    """Live layers plus the workflow states, under one key each.
+
+    Returns
+    -------
+    dict
+        The two live layers, plus ``states`` for the workflows.
+    """
     dict_live = live_required()
     dict_live["states"] = live_workflow_states()
     return dict_live
 
 
 def read_or_skip(args: argparse.Namespace) -> tuple:
-    """Return (expected, live-or-None, exit code or None); the API is read only under --live."""
+    """Return (expected, live-or-None, exit code or None); the API is read only under --live.
+
+    Parameters
+    ----------
+    args : argparse.Namespace
+        The parsed command line.
+
+    Returns
+    -------
+    tuple
+        Expected contexts, live data (``None`` without ``--live``) and an exit
+        code that is set only when reading failed.
+    """
     try:
         if yaml is None:
             raise ValueError("PyYAML is not installed")
@@ -403,7 +719,20 @@ def read_or_skip(args: argparse.Namespace) -> tuple:
 
 
 def check_run_producers(set_req: set, *, path_workflows: pathlib.Path) -> list:
-    """Fail each required check-run context that no workflow posts (it would block forever)."""
+    """Fail each required check-run context that no workflow posts (it would block forever).
+
+    Parameters
+    ----------
+    set_req : set
+        The required check names.
+    path_workflows : pathlib.Path
+        The workflows directory.
+
+    Returns
+    -------
+    list
+        One message per required check-run that no workflow posts.
+    """
     list_files = [*path_workflows.glob("*.yml"), *path_workflows.glob("*.yaml")]
     return [
         f"required check-run '{n}' is posted by no workflow in {path_workflows}"
@@ -413,7 +742,18 @@ def check_run_producers(set_req: set, *, path_workflows: pathlib.Path) -> list:
 
 
 def check_required_list(args: argparse.Namespace) -> int:
-    """Generated-project mode: every name in a plain list must be emitted unconditionally."""
+    """Generated-project mode: every name in a plain list must be emitted unconditionally.
+
+    Parameters
+    ----------
+    args : argparse.Namespace
+        The parsed command line, with ``required_list``.
+
+    Returns
+    -------
+    int
+        1 on a finding or without PyYAML, else 0.
+    """
     if yaml is None:
         print("::error::PyYAML is not installed", file=sys.stderr)
         return 1
@@ -436,7 +776,13 @@ def check_required_list(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
-    """Entry point."""
+    """Entry point.
+
+    Returns
+    -------
+    int
+        The exit code: 0 in sync or skipped, 1 otherwise.
+    """
     parser = argparse.ArgumentParser()
     parser.add_argument("--workflows", default=".github/workflows")
     parser.add_argument("--policy", default="bin/ci/required_checks_policy.txt")

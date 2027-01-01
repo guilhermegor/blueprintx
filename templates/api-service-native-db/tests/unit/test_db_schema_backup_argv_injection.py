@@ -63,7 +63,7 @@ def test_dashed_dbname_rejected_at_construction(str_target: str, *, str_dsn: str
         DSN whose database segment would be read as a dump-tool option flag.
     """
     with patch("subprocess.run"), pytest.raises(ValueError, match="database name"):
-        _handler_type(str_target)(str_dsn)
+        _handler_type(str_target)(dsn=str_dsn)
 
 
 @pytest.mark.parametrize(("str_target", "str_dsn"), sorted(DICT_MALICIOUS_DSN.items()))
@@ -78,5 +78,5 @@ def test_dashed_dbname_never_reaches_subprocess_run(str_target: str, *, str_dsn:
         DSN whose database segment would be read as a dump-tool option flag.
     """
     with patch("subprocess.run") as mock_run, contextlib.suppress(ValueError):
-        _handler_type(str_target)(str_dsn)
+        _handler_type(str_target)(dsn=str_dsn)
     assert mock_run.call_count == 0

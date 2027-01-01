@@ -147,7 +147,7 @@ def python_functions(path_file: pathlib.Path) -> list:
 
     Returns
     -------
-    list of tuple
+    list
         ``(name, lineno, length)`` per function, including nested ones and methods.
     """
     try:
@@ -178,7 +178,7 @@ def shell_functions(path_file: pathlib.Path) -> list:
 
     Returns
     -------
-    list of tuple
+    list
         ``(name, lineno, length)`` per function.
     """
     list_lines = path_file.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -211,8 +211,9 @@ def file_problems(path_file: pathlib.Path) -> list:
 
     Returns
     -------
-    list of str
+    list
         Human-readable findings; empty when every function fits.
+        Items: ``str``.
     """
     if path_file.suffix not in {".py", ".sh"}:
         return []
@@ -245,8 +246,9 @@ def audit_paths() -> list:
 
     Returns
     -------
-    list of pathlib.Path
+    list
         Sorted ``.py`` and ``.sh`` paths, skipping vendored and generated trees.
+        Items: ``pathlib.Path``.
     """
     list_paths = []
     for str_suffix in ("*.py", "*.sh"):
@@ -267,8 +269,9 @@ def main(list_argv: list) -> int:
 
     Parameters
     ----------
-    list_argv : list of str
+    list_argv : list
         Filenames, as pre-commit passes them. Empty means audit the whole repository.
+        Items: ``str``.
 
     Returns
     -------

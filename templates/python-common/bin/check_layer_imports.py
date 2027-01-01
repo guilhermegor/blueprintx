@@ -255,8 +255,9 @@ def resolve_layer(tuple_rel: tuple, *, dict_policy: dict) -> str:
 
     Parameters
     ----------
-    tuple_rel : tuple of str
+    tuple_rel : tuple
         The file's path components below the source root, filename last.
+        Items: ``str``.
     dict_policy : dict
         The parsed policy.
 
@@ -316,7 +317,7 @@ def function_line_spans(cls_tree: ast.AST) -> list:
 
     Returns
     -------
-    list of tuple
+    list
         One ``(int_first, int_last)`` pair per function, used only to phrase the message —
         an import deferred into a function is judged exactly like a top-level one.
     """
@@ -449,8 +450,9 @@ def annotation_only_misuse_problems(
 
     Returns
     -------
-    list of str
+    list
         Human-readable problems; empty when every use is an annotation.
+        Items: ``str``.
     """
     set_annotation_ids = annotation_node_ids(cls_tree)
     list_problems: list[str] = []
@@ -490,11 +492,13 @@ def find_file_problems(
         The parsed ``.layer-policy.yaml``.
     set_first_party : set of str
         Top-level package names that belong to this project.
-    tuple_pkg_parts : tuple of str, optional
+    tuple_pkg_parts : tuple, optional
         The file's package path below the layer root, e.g. ``("utils", "sub")``. Needed only
         to resolve RELATIVE imports for ``deny_layers``; empty means a file at the layer root.
-    tuple_module_roots : tuple of pathlib.Path, optional
+        Items: ``str``.
+    tuple_module_roots : tuple, optional
         Directories a first-party submodule named in a from-import is looked up under.
+        Items: ``pathlib.Path``.
 
     Returns
     -------
@@ -547,10 +551,11 @@ def relative_import_target(tuple_pkg_parts: tuple, *, cls_node: ast.ImportFrom) 
 
     Parameters
     ----------
-    tuple_pkg_parts : tuple of str
+    tuple_pkg_parts : tuple
         The file's package path below the layer root, e.g. ``("utils", "sub")``. Empty for a
         file directly at the layer root, where ``from .x import y`` reaches ``x`` and a
         two-dot import climbs past the root and resolves to nothing.
+        Items: ``str``.
     cls_node : ast.ImportFrom
         The relative import statement (``level`` >= 1).
 
@@ -581,8 +586,9 @@ def is_first_party_module(str_dotted: str, *, tuple_module_roots: tuple) -> bool
     ----------
     str_dotted : str
         Dotted path, e.g. ``chassis.db_schema``.
-    tuple_module_roots : tuple of pathlib.Path
+    tuple_module_roots : tuple
         Directories the path is resolved under.
+        Items: ``pathlib.Path``.
 
     Returns
     -------
@@ -610,8 +616,9 @@ def from_import_submodules(
     str_base : str or None
         The statement's module as a dotted path (resolved for a relative import), or ``None``
         when it resolves to the layer root itself.
-    tuple_module_roots : tuple of pathlib.Path
+    tuple_module_roots : tuple
         Directories a dotted first-party module is looked up under.
+        Items: ``pathlib.Path``.
 
     Returns
     -------
@@ -643,10 +650,12 @@ def import_targets(
     ----------
     cls_tree : ast.Module
         The parsed module.
-    tuple_pkg_parts : tuple of str
+    tuple_pkg_parts : tuple
         The file's package path below the layer root, for relative imports.
-    tuple_module_roots : tuple of pathlib.Path
+        Items: ``str``.
+    tuple_module_roots : tuple
         Directories a dotted first-party module is looked up under.
+        Items: ``pathlib.Path``.
 
     Returns
     -------
@@ -709,12 +718,14 @@ def direction_problems(
         The layer the file belongs to.
     dict_policy : dict
         The parsed ``.layer-policy.yaml``.
-    tuple_pkg_parts : tuple of str, optional
+    tuple_pkg_parts : tuple, optional
         The file's package path below the layer root, e.g. ``("utils", "sub")``. Needed only
         to resolve RELATIVE imports for ``deny_layers``; empty means a file at the layer root.
-    tuple_module_roots : tuple of pathlib.Path, optional
+        Items: ``str``.
+    tuple_module_roots : tuple, optional
         Directories a dotted first-party module is looked up under, so ``from chassis import
         db_schema`` is checked as ``chassis.db_schema`` when that submodule exists.
+        Items: ``pathlib.Path``.
 
     Returns
     -------
@@ -840,8 +851,9 @@ def _under_prefix_marker(tuple_parts: tuple, *, dict_policy: dict) -> bool:
 
     Parameters
     ----------
-    tuple_parts : tuple of str
+    tuple_parts : tuple
         The file's path components below ``src/``, filename last.
+        Items: ``str``.
     dict_policy : dict
         The parsed policy.
 
@@ -912,7 +924,7 @@ def import_table(cls_tree: ast.Module) -> dict[str, str]:
 
     Returns
     -------
-    dict of str to str
+    dict[str, str]
         Local name to fully qualified dotted path.
     """
     dict_table: dict[str, str] = {}
@@ -942,7 +954,7 @@ def denied_base_key(
     ----------
     cls_base : ast.expr
         One entry of a class definition's bases.
-    dict_table : dict of str to str
+    dict_table : dict[str, str]
         The file's import table.
     dict_denied : dict
         The layer's ``deny_class_bases`` map.

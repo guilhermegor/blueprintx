@@ -13,7 +13,9 @@ Two defects, one file because both live in the six handlers' shared shape:
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
 from contextlib import suppress
+from functools import partial
 import importlib
 import json
 from pathlib import Path
@@ -39,11 +41,16 @@ DICT_OPERATIONS = {
 }
 
 LIST_HANDLERS = [
-    ("sqlite_handler", "SQLiteDatabaseHandler", None, {"db_path": "unused.db"}),
+    ("sqlite_handler", "SQLiteDatabaseHandler", "sqlite3", {"db_path": "unused.db"}),
     ("mssql_handler", "MSSQLDatabaseHandler", "pyodbc", {"connection_string": "DSN=x"}),
     ("postgres_handler", "PostgresDatabaseHandler", "psycopg", {"dsn": "postgresql://u:p@h/db"}),
     ("mysql_handler", "MySQLDatabaseHandler", "mysql_connector", {"dsn": "mysql://u:p@h/db"}),
-    ("mariadb_handler", "MariaDBDatabaseHandler", "mysql_connector", {"dsn": "mariadb://u:p@h/db"}),
+    (
+        "mariadb_handler",
+        "MariaDBDatabaseHandler",
+        "mysql_connector",
+        {"dsn": "mariadb://u:p@h/db"},
+    ),
     ("oracle_handler", "OracleDatabaseHandler", "oracledb", {"dsn": "dsn"}),
 ]
 
@@ -74,7 +81,7 @@ class PyodbcLikeCursor:
         """
         return (STR_STORED,)
 
-    def __iter__(self) -> object:
+    def __iter__(self) -> Iterator[tuple[str]]:
         """Iterate the single stored row, as ``backup`` does.
 
         Returns
@@ -129,7 +136,9 @@ class PyodbcLikeConnection:
         """
 
 
-def _open_connections(list_made: list, *, cls_factory: object) -> object:
+def _open_connections(
+    list_made: list, *, cls_factory: Callable[[], object]
+) -> Callable[[], object]:
     """Build a ``_connect`` replacement that records every connection it hands out.
 
     Parameters
@@ -144,13 +153,27 @@ def _open_connections(list_made: list, *, cls_factory: object) -> object:
     callable
         Zero-argument stand-in for a handler's ``_connect``.
     """
+    return partial(_open_one, list_made=list_made, cls_factory=cls_factory)
 
-    def _connect() -> object:
-        cls_conn = cls_factory()
-        list_made.append(cls_conn)
-        return cls_conn
 
-    return _connect
+def _open_one(*, list_made: list, cls_factory: Callable[[], object]) -> object:
+    """Open one connection and record it.
+
+    Parameters
+    ----------
+    list_made : list
+        Receives the connection opened.
+    cls_factory : callable
+        Opens the real or fake connection.
+
+    Returns
+    -------
+    object
+        The connection just opened.
+    """
+    cls_conn = cls_factory()
+    list_made.append(cls_conn)
+    return cls_conn
 
 
 def _sqlite_is_open(cls_conn: sqlite3.Connection) -> bool:
@@ -279,7 +302,7 @@ def test_every_handler_rejects_an_unsafe_identifier_before_touching_the_driver(
     str_stem: str,
     *,
     str_class: str,
-    str_driver: str | None,
+    str_driver: str,
     dict_args: dict,
     dict_bad: dict,
     monkeypatch: pytest.MonkeyPatch,
@@ -295,7 +318,7 @@ def test_every_handler_rejects_an_unsafe_identifier_before_touching_the_driver(
         Handler module stem inside ``chassis.db_schema.infrastructure``.
     str_class : str
         Handler class name.
-    str_driver : str or None
+    str_driver : str
         Module attribute holding the optional driver, patched to a sentinel.
     dict_args : dict
         Leading constructor arguments.
@@ -305,8 +328,7 @@ def test_every_handler_rejects_an_unsafe_identifier_before_touching_the_driver(
         Replaces the driver attribute.
     """
     cls_module = importlib.import_module(f"chassis.db_schema.infrastructure.{str_stem}")
-    if str_driver is not None:
-        monkeypatch.setattr(cls_module, str_driver, object())
+    monkeypatch.setattr(cls_module, str_driver, object())
 
     with pytest.raises(ValueError, match="must match"):
         getattr(cls_module, str_class)(**dict_args, **dict_bad)

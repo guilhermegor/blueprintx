@@ -32,7 +32,7 @@ def module_map(path_src: pathlib.Path) -> dict[str, pathlib.Path]:
 
     Returns
     -------
-    dict of str to pathlib.Path
+    dict[str, pathlib.Path]
         Dotted module name (``pkg.sub.mod``; a package ``__init__`` is the package) to file.
         When ``pkg.py`` and ``pkg/__init__.py`` both exist the package wins, as it does for
         the import system.
@@ -136,7 +136,7 @@ def with_ancestors(str_name: str, *, dict_modules: dict[str, pathlib.Path]) -> l
     ----------
     str_name : str
         Absolute dotted name.
-    dict_modules : dict of str to pathlib.Path
+    dict_modules : dict[str, pathlib.Path]
         Every module under ``src/``.
 
     Returns
@@ -180,7 +180,7 @@ def reachable(dict_modules: dict[str, pathlib.Path], *, list_extra_roots: list[s
 
     Parameters
     ----------
-    dict_modules : dict of str to pathlib.Path
+    dict_modules : dict[str, pathlib.Path]
         Every module under ``src/``.
     list_extra_roots : list of str
         Modules that count as roots besides the public ones (the allowlisted ones).
@@ -277,7 +277,7 @@ def dead_modules(
 
     Parameters
     ----------
-    dict_modules : dict of str to pathlib.Path
+    dict_modules : dict[str, pathlib.Path]
         Every module under ``src/``.
     list_patterns : list of str
         Allowlist patterns. An allowlisted module is loaded dynamically, so what it imports
@@ -312,7 +312,7 @@ def audit(path_root: pathlib.Path, *, path_allowlist: pathlib.Path) -> tuple[lis
 
     Returns
     -------
-    tuple of list of str and int
+    tuple[list[str], int]
         One message per finding, then the number of modules checked.
     """
     dict_modules = module_map(path_root / "src")

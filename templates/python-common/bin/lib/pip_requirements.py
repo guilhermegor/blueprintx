@@ -332,14 +332,16 @@ def pep621_requirements(dict_project: dict, *, list_groups: list) -> list:
     ----------
     dict_project : dict
         The parsed ``[project]`` table.
-    list_groups : list of str
+    list_groups : list
         Requested groups; ``"main"`` maps to ``dependencies``, the rest to
         ``optional-dependencies``.
+        Items: ``str``.
 
     Returns
     -------
-    list of str
+    list
         Requirement lines, already pip-shaped.
+        Items: ``str``.
     """
     list_requirements = list(dict_project.get("dependencies", [])) if "main" in list_groups else []
     dict_optional = dict_project.get("optional-dependencies", {})
@@ -355,13 +357,15 @@ def poetry_requirements(dict_poetry: dict, *, list_groups: list) -> list:
     ----------
     dict_poetry : dict
         The parsed ``[tool.poetry]`` table.
-    list_groups : list of str
+    list_groups : list
         Requested groups; ``"main"`` maps to the top-level ``dependencies`` table.
+        Items: ``str``.
 
     Returns
     -------
-    list of str
+    list
         Requirement lines, normalised from Poetry's constraint grammar.
+        Items: ``str``.
     """
     list_requirements: list[str] = []
     if "main" in list_groups:
@@ -390,13 +394,15 @@ def select_requirements(dict_pyproject: dict, *, list_groups: list) -> list:
     ----------
     dict_pyproject : dict
         The parsed ``pyproject.toml``.
-    list_groups : list of str
+    list_groups : list
         Requested groups, ``"main"`` included when the runtime set is wanted.
+        Items: ``str``.
 
     Returns
     -------
-    list of str
+    list
         Requirement lines from whichever layout the project actually uses.
+        Items: ``str``.
     """
     dict_project = dict_pyproject.get("project") or {}
     if dict_project.get("dependencies") or dict_project.get("optional-dependencies"):

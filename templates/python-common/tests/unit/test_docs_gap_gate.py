@@ -53,7 +53,7 @@ def _build_project(
     ----------
     tmp_path : pathlib.Path
         pytest's per-test temporary directory, used as the project root.
-    dict_pages : dict of str to str
+    dict_pages : dict[str, str]
         ``{docs-relative path: file content}`` for every page to create.
     str_nav_yaml : str
         The YAML ``nav:`` value (as a Python literal, embedded via ``yaml.dump``).

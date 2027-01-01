@@ -46,9 +46,15 @@ if TYPE_CHECKING:
         """Type-only stub — see src/utils/CLAUDE.md."""
 else:
     try:
-        from utils.typing import TypeChecker, type_checker
+        from utils.typing import (
+            TypeChecker,
+            type_checker,
+        )
     except ModuleNotFoundError:
-        from chassis.typing import TypeChecker, type_checker
+        from chassis.typing import (
+            TypeChecker,
+            type_checker,
+        )
 
 
 _SET_SKIP_MODULES = frozenset(

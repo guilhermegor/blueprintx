@@ -42,7 +42,13 @@ class BrowserDownload(Protocol):
     """The subset of ``playwright.async_api.Download`` the ``download`` handler calls."""
 
     async def save_as(self, path: str) -> None:
-        """Save the completed download to ``path``."""
+        """Save the completed download to ``path``.
+
+        Parameters
+        ----------
+        path : str
+            Destination file.
+        """
         ...
 
 
@@ -62,25 +68,74 @@ class BrowserPage(Protocol):
         and a Protocol method promising ``None`` is NOT satisfied by one returning a
         Response — strict type checking would reject the very page this port exists to
         describe. Same reason applies to ``select_option`` below.
+
+        Parameters
+        ----------
+        url : str
+            Address to load.
+
+        Returns
+        -------
+        object
+            The navigation response.
         """
         ...
 
     async def fill(self, *, selector: str, value: str) -> None:
-        """Type ``value`` into the element matched by ``selector``."""
+        """Type ``value`` into the element matched by ``selector``.
+
+        Parameters
+        ----------
+        selector : str
+            The input to type into.
+        value : str
+            The text to type.
+        """
         ...
 
     async def click(self, selector: str) -> None:
-        """Click the element matched by ``selector``."""
+        """Click the element matched by ``selector``.
+
+        Parameters
+        ----------
+        selector : str
+            The element to click.
+        """
         ...
 
     async def select_option(self, *, selector: str, value: str) -> object:
-        """Choose ``value`` from the ``<select>`` (the real page returns ``list[str]``)."""
+        """Choose ``value`` from the ``<select>`` (the real page returns ``list[str]``).
+
+        Parameters
+        ----------
+        selector : str
+            The ``<select>`` element.
+        value : str
+            The option to choose.
+
+        Returns
+        -------
+        object
+            The values the page reports as selected.
+        """
         ...
 
     async def wait_for_timeout(self, timeout: float) -> None:
-        """Pause for ``timeout`` milliseconds."""
+        """Pause for ``timeout`` milliseconds.
+
+        Parameters
+        ----------
+        timeout : float
+            Pause length in milliseconds.
+        """
         ...
 
     def expect_download(self) -> AbstractAsyncContextManager[BrowserDownloadInfo]:
-        """Return an async context manager that captures the next download."""
+        """Return an async context manager that captures the next download.
+
+        Returns
+        -------
+        AbstractAsyncContextManager[BrowserDownloadInfo]
+            Manager whose value resolves to the download started inside it.
+        """
         ...

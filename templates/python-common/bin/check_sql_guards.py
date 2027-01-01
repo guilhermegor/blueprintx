@@ -150,7 +150,7 @@ def _parent_map(cls_tree: ast.AST) -> dict[int, ast.AST]:
 
     Returns
     -------
-    dict of int to ast.AST
+    dict[int, ast.AST]
         Parent lookup keyed by the child node's ``id()``.
     """
     dict_parents: dict[int, ast.AST] = {}
@@ -200,7 +200,7 @@ def _upward_chain_names(cls_call: ast.Call, *, dict_parents: dict[int, ast.AST])
     ----------
     cls_call : ast.Call
         The call to start from.
-    dict_parents : dict of int to ast.AST
+    dict_parents : dict[int, ast.AST]
         Parent lookup from :func:`_parent_map`.
 
     Returns

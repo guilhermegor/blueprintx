@@ -79,11 +79,12 @@ repos:
         files: ^(\.github/workflows/.*|templates/.*/\.github/workflows/.*|bin/ci/check_workflow_python_pins\.sh|tests/test_check_workflow_python_pins\.sh)$
 
       - id: shellcheck
-        name: shellcheck (bin/**/*.sh)
+        name: shellcheck (bin/ and shared template bin/ scripts)
         entry: bash bin/ci/check_shell.sh
-        language: system
+        language: python
+        additional_dependencies: [shellcheck-py==0.12.0.1]
         pass_filenames: false
-        files: ^(bin|templates/common)/.*\.sh$|^templates/common/\.editorconfig$
+        files: ^(bin|templates/(common|python-common|ts-common)/bin)/.*\.sh$|^templates/common/\.editorconfig$
 
       - id: sed-portability
         name: sed portability (no bare sed -i, blueprintx#459)
@@ -116,7 +117,8 @@ repos:
       - id: lint-actions
         name: actionlint (workflows, repo + templates)
         entry: bash bin/ci/check_actions.sh
-        language: system
+        language: python
+        additional_dependencies: [shellcheck-py==0.12.0.1]
         pass_filenames: false
         files: (^|/)\.github/workflows/.*\.(yml|yaml)$
 
@@ -233,11 +235,11 @@ repos:
         always_run: true
 
       - id: test-copy-lists
-        name: shared test copy lists (scaffolds vs python-common)
+        name: test copy lists (scaffolds vs python-common and tier tests)
         entry: python3 bin/ci/check_test_copy_lists.py
         language: system
         pass_filenames: false
-        files: ^(bin/scaffold/python_.*\.sh|templates/python-common/tests/unit/.*\.py)$
+        files: ^(bin/scaffold/python_.*\.sh|bin/lib/scaffold_python_templates\.sh|templates/python-common/tests/unit/.*\.py|templates/[a-z-]+/(tests/.*\.py|skeleton\.meta))$
 
       - id: project-name-identities
         name: dist name vs import package (blueprintx#113)
@@ -345,6 +347,13 @@ repos:
         pass_filenames: false
         files: ^(bin/ci/(scaffold_lint_test|check_review_config_shipped)\.sh|bin/lib/no_background_git\.sh|tests/test_scaffold_lint_test_cleanup\.sh)$
 
+      - id: no-global-git-config
+        name: no script writes the global git config (blueprintx#1427)
+        entry: bash tests/test_no_global_git_config.sh
+        language: system
+        pass_filenames: false
+        files: ^(bin|tests)/
+
       - id: check-final-tree-tests
         name: check_final_tree.sh should-fail tests (blueprintx#1077)
         entry: bash tests/test_check_final_tree.sh
@@ -393,6 +402,13 @@ repos:
         language: system
         pass_filenames: false
         files: ^(bin/lib/(scaffold_git_remote|common)\.sh|tests/test_scaffold_git_remote\.sh)$
+
+      - id: scaffold-push-failure-tests
+        name: scaffold failed-first-push should-fail tests (blueprintx#1415)
+        entry: bash tests/test_scaffold_push_failure.sh
+        language: system
+        pass_filenames: false
+        files: ^(bin/lib/(scaffold_git_remote|common)\.sh|bin/blueprintx\.sh|bin/scaffold/(python_lib_minimal|etcher_chromeos)\.sh|tests/test_scaffold_push_failure\.sh)$
 
       - id: enable-repo-rules-tests
         name: enable_repo_rules missing-ruleset and stranded-PR tests (blueprintx#944)
@@ -443,6 +459,13 @@ repos:
         pass_filenames: false
         files: ^(bin/lib/(scaffold_(python_templates|provenance)|common)\.sh|templates/(python-)?common/.*|bin/scaffold/python_lib_minimal\.sh|templates/python-common/bin/check_template_drift\.py|tests/test_scaffold_python_templates\.sh)$
 
+      - id: actions-policy-workflows-tests
+        name: Actions policy covers only safe, shipped workflows (blueprintx#1417)
+        entry: bash tests/test_actions_policy_workflows.sh
+        language: system
+        pass_filenames: false
+        files: ^(bin/(lib|scaffold)/[a-z_]+\.sh|templates/.*(\.github/workflows/.*|enable_repo_rules\.sh|skeleton\.meta)|tests/test_actions_policy_workflows\.sh)$
+
       - id: scaffold-list-copies-tests
         name: scaffold --list-copies tests, every tier (blueprintx#872)
         entry: bash tests/test_scaffold_list_copies.sh
@@ -456,6 +479,13 @@ repos:
         language: system
         pass_filenames: false
         files: ^(templates/python-common/ruff(\.toml|/.*)|tests/test_ruff_overlays\.sh)$
+
+      - id: lib-minimal-long-package-name
+        name: long package name keeps a scaffold ruff-clean (blueprintx#1418)
+        entry: bash tests/test_lib_minimal_long_package_name.sh
+        language: system
+        pass_filenames: false
+        files: ^(bin/(blueprintx|lib/[a-z_]+|scaffold/python_lib_minimal)\.sh|templates/(python-common/(ruff(\.toml|/.*)|(optional|src)/.*)|lib-minimal/.*)|tests/test_lib_minimal_long_package_name\.sh)$
 
       - id: specs-structure
         name: .specs/ structure guard (blueprintx#447)

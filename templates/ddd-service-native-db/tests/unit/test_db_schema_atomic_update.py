@@ -171,6 +171,9 @@ class RecordingConnection:
     def commit(self) -> None:
         """Accept a commit; nothing is persisted."""
 
+    def close(self) -> None:
+        """Accept a close; the handler wraps its connection in ``closing()``."""
+
     def __enter__(self) -> RecordingConnection:
         """Support ``with self._connect() as conn``.
 

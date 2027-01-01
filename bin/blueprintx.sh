@@ -598,6 +598,7 @@ validate_spec_answers() {
     skeleton_language=$(grep '^language=' "$TEMPLATES_ROOT/$SKELETON_CHOICE/skeleton.meta" | cut -d= -f2-)
     [ "$LANG_CHOICE" = "$skeleton_language" ] \
         || exit_error "--spec: skeleton '$SKELETON_CHOICE' is a '$skeleton_language' skeleton, not '$LANG_CHOICE'."
+    require_name_fits_skeleton "$SKELETON_CHOICE" "$PROJECT_NAME"
     [ -f "$TEMPLATES_ROOT/licenses/$LICENSE_CHOICE" ] \
         || exit_error "--spec: unknown license '$LICENSE_CHOICE' (no templates/licenses/$LICENSE_CHOICE)."
     if [ -z "$DOCS_LOCALE" ]; then
@@ -755,6 +756,7 @@ run_create_flow() {
 
     LANG_CHOICE=$(prompt_language)
     SKELETON_CHOICE=$(prompt_skeleton "$LANG_CHOICE")
+    require_name_fits_skeleton "$SKELETON_CHOICE" "$PROJECT_NAME"
     LICENSE_CHOICE=$(prompt_license)
     DOCS_LOCALE=$(prompt_docs_locale)
 

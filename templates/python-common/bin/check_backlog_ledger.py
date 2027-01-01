@@ -117,7 +117,7 @@ def _load_pr_gate() -> types.ModuleType | None:
 
     Returns
     -------
-    module or None
+    types.ModuleType or None
         The ``pr_gate`` module, or ``None`` when it is absent (the gate is an opt-in tier).
     """
     path_gate = _BIN / "pr_gate.py"
@@ -134,8 +134,9 @@ def _git(list_args: list) -> str:
 
     Parameters
     ----------
-    list_args : list of str
+    list_args : list
         Arguments after ``git``.
+        Items: ``str``.
 
     Returns
     -------
@@ -208,8 +209,9 @@ def merge_heads() -> list:
 
     Returns
     -------
-    list of str
+    list
         One commit hash per incoming head; empty when no merge is in progress.
+        Items: ``str``.
     """
     str_path = _git(["rev-parse", "--git-path", "MERGE_HEAD"])
     if not str_path or not pathlib.Path(str_path).is_file():
@@ -240,8 +242,9 @@ def changed_paths(str_base: str) -> list:
 
     Returns
     -------
-    list of str
+    list
         Repository-relative paths.
+        Items: ``str``.
     """
     str_out = _git(["diff", "--cached", "--name-only", str_base])
     return [p for p in str_out.splitlines() if p]
@@ -252,9 +255,10 @@ def needs_ledger(list_paths: list, *, cls_gate: types.ModuleType) -> bool:
 
     Parameters
     ----------
-    list_paths : list of str
+    list_paths : list
         The branch's changed paths.
-    cls_gate : module
+        Items: ``str``.
+    cls_gate : types.ModuleType
         The loaded ``pr_gate`` module (its classifier is the single source of truth).
 
     Returns
@@ -270,13 +274,15 @@ def find_ledger_problems(list_paths: list) -> list:
 
     Parameters
     ----------
-    list_paths : list of str
+    list_paths : list
         The branch's changed paths.
+        Items: ``str``.
 
     Returns
     -------
-    list of str
+    list
         One message per problem.
+        Items: ``str``.
     """
     list_ledgers = [p for p in list_paths if p.startswith(f"{LEDGER_DIR}/") and p.endswith(".md")]
     if not list_ledgers:

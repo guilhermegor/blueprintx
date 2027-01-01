@@ -36,6 +36,46 @@ user-owned Projects v2 board, so that stays in a local hook or behind a PAT secr
   allows a name only after a real PR has emitted it. Add them once they have reported.
 - Offline scaffolds drop `.github/` but keep `close_linked_issues.sh` and `check_pr_policy.sh` in `bin/`, and drop `dependabot_auto_merge.sh` (tracked in #727).
 
+## Allowing `pull_request_target` on public repos (blueprintx#1417)
+
+GitHub blocks `pull_request_target` on public repositories by default: the run ends in
+`startup_failure` before any job starts. `bin/enable_repo_rules.sh` creates a repository
+[Actions policy](https://docs.github.com/en/rest/actions/policies) that allows it for exact files,
+those of this list that the project ships with that trigger: `branch-has-issue`,
+`pr-body-template`, `pr-title-conventional`, `dependabot-auto-merge`, `coderabbit-trigger` and
+`review-threads`. The scaffolder runs this right after `gh repo create`; the Python service tiers,
+which add `.github/` after the first push, run it then. It also runs when you connect a public
+repository that already exists, once the first push is accepted: the policy lifts GitHub's default
+block there too, for the same files only. Private repos are skipped.
+
+A listed workflow must never check out or run PR code: it runs with a write token and secrets.
+A new `pull_request_target` workflow stays blocked until it is added to `POLICY_WORKFLOWS`.
+
+**Backfill an existing public repo** (needs repo-admin): copy the current
+`templates/python-common/bin/enable_repo_rules.sh` into the project's `bin/`, with the two
+libraries it sources, `templates/common/bin/lib/common.sh` and
+`templates/python-common/bin/lib/repo_slug.sh`, into `bin/lib/`, then run
+
+```bash
+bash bin/enable_repo_rules.sh actions_policy
+```
+
+The command exits non-zero when an API call fails, when it is run from a folder that is not its
+repository root, when `GITHUB_REPOSITORY` names another repository than the checkout's GitHub
+`origin`, and when a listed workflow declares an event outside the four the policy allows
+(`pull_request_target`, `pull_request_review`, `pull_request_review_comment`, `issue_comment`):
+the policy would block that trigger. `poe enable_repo_rules` includes the same step, but there a
+failure only warns. Run it on an up-to-date default branch: it reads the local workflow files.
+
+An existing policy of the same name is never changed. A wildcard include counts as a difference on purpose. The script names how it differs
+(enforcement, files, exclusions, events) and exits non-zero when the difference blocks a listed
+workflow; delete the policy (Settings, then Actions, then Policies) and rerun.
+
+`tests/test_actions_policy_workflows.sh` accepts in the shipped listed workflows only a checkout
+of the base commit or the default branch, four known actions, and none of a fixed list of commands
+that bring in a ref (such as `git fetch`, `git checkout`, `gh pr checkout`). It reads the workflow text only: it does not see code inside the scripts those workflows
+call, or inside the actions, and it does not check a project's own edited copies.
+
 ## Arming auto-merge from `pr-gate.yml` (blueprintx#1148)
 
 `bin/pr_gate.py` arms native auto-merge with the `enablePullRequestAutoMerge` GraphQL mutation. The

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from chassis.typing.type_checker import TypeChecker
+from chassis.typing.type_checker import (
+    TypeChecker,
+)
 
 
 _ProtocolMeta = type(Protocol)

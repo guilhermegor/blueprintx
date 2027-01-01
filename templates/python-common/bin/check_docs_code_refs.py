@@ -469,8 +469,9 @@ def main(list_argv: list) -> int:
 
     Parameters
     ----------
-    list_argv : list of str
+    list_argv : list
         ``["--root", <dir>]`` to check a tree other than this file's own project, else empty.
+        Items: ``str``.
 
     Returns
     -------

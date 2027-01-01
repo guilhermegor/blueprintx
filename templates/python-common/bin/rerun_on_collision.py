@@ -83,7 +83,19 @@ REVIEW_COMMANDS = {"coderabbitai": "@coderabbitai full review"}
 
 
 def paths_of(list_files: list[dict]) -> set[str]:
-    """Return every path a file list touches, including the old name of a rename."""
+    """Return every path a file list touches, including the old name of a rename.
+
+    Parameters
+    ----------
+    list_files : list[dict]
+        File entries as GitHub returns them, each with ``filename`` and, for a
+        rename, ``previous_filename``.
+
+    Returns
+    -------
+    set[str]
+        The current and former paths.
+    """
     return {
         str_item
         for dict_file in list_files
@@ -152,7 +164,24 @@ def colliding_prs(
 def _call(
     str_method: str, *, str_path: str, str_token: str, dict_body: dict | None = None
 ) -> object:
-    """Make one GitHub REST call and return the decoded JSON body."""
+    """Make one GitHub REST call and return the decoded JSON body.
+
+    Parameters
+    ----------
+    str_method : str
+        HTTP verb.
+    str_path : str
+        Path below the API root, query string included.
+    str_token : str
+        GitHub token sent as the bearer credential.
+    dict_body : dict or None, optional
+        JSON payload; ``None`` sends no body.
+
+    Returns
+    -------
+    object
+        The decoded response; ``None`` for an empty one.
+    """
     cls_request = urllib.request.Request(  # noqa: S310 - fixed https API host
         f"{API}/{str_path}",
         method=str_method,
@@ -169,7 +198,25 @@ def _call(
 
 
 def _paged(str_path: str, *, str_token: str) -> list:
-    """Collect every page of a list endpoint."""
+    """Collect every page of a list endpoint.
+
+    Parameters
+    ----------
+    str_path : str
+        List endpoint below the API root, query string allowed.
+    str_token : str
+        GitHub token sent as the bearer credential.
+
+    Returns
+    -------
+    list
+        The items of all pages, in API order.
+
+    Raises
+    ------
+    ValueError
+        When a page is not a JSON list.
+    """
     str_sep = "&" if "?" in str_path else "?"
     list_out: list = []
     int_page = 1
@@ -190,7 +237,23 @@ def _open_pr_files(
     """Map each open non-draft PR to its paths, plus the PRs whose file list GitHub capped.
 
     A PR file list stops at PR_FILE_CAP files, so a capped PR may overlap through a file the
-    API omitted; the caller updates it unconditionally. Unreadable PRs are logged and skipped.
+    API omitted; the caller updates it unconditionally. An unreadable PR is logged and kept
+    with an empty set, so it is updated only when the merge's own file list is capped.
+
+    Parameters
+    ----------
+    str_repo : str
+        Repository as ``owner/name``.
+    str_branch : str
+        Base branch the open PRs target.
+    str_token : str
+        GitHub token sent as the bearer credential.
+
+    Returns
+    -------
+    tuple[dict[int, set[str]], set[int]]
+        PR number to the paths it changes (empty when they could not be read), and
+        the numbers of the PRs whose file list hit the cap.
     """
     dict_pr_files: dict[int, set[str]] = {}
     set_capped: set[int] = set()
@@ -215,7 +278,24 @@ def _open_pr_files(
 def _merge_files(
     str_repo: str, *, str_before: str, str_after: str, str_token: str
 ) -> set[str] | None:
-    """Return the paths the push changed, or None when GitHub capped the list at 300 files."""
+    """Return the paths the push changed, or None when GitHub capped the list at 300 files.
+
+    Parameters
+    ----------
+    str_repo : str
+        Repository as ``owner/name``.
+    str_before : str
+        Branch head before the push; all zeros when the push created the branch.
+    str_after : str
+        Branch head after the push.
+    str_token : str
+        GitHub token sent as the bearer credential.
+
+    Returns
+    -------
+    set[str] or None
+        The changed paths, or ``None`` when the list is capped.
+    """
     if str_before == ZERO_SHA:
         obj_data = _call(
             "GET", str_path=f"repos/{str_repo}/commits/{str_after}", str_token=str_token
@@ -237,7 +317,24 @@ def _targets(
     list_excludes: list[str],
     set_capped: frozenset[int] | set[int] = frozenset(),
 ) -> list[int]:
-    """Pick the PRs to update; a truncated merge or PR file list updates conservatively."""
+    """Pick the PRs to update; a truncated merge or PR file list updates conservatively.
+
+    Parameters
+    ----------
+    set_merge : set[str] or None
+        Paths the push changed; ``None`` if capped.
+    dict_pr_files : dict[int, set[str]]
+        Open PR number to its changed paths.
+    list_excludes : list[str]
+        Globs of hot files to ignore.
+    set_capped : frozenset[int] or set[int], optional
+        PRs whose file list was truncated, always updated.
+
+    Returns
+    -------
+    list[int]
+        Sorted numbers of the PRs to update.
+    """
     if set_merge is None:
         print(f"merge file list reached {FILE_CAP} (GitHub's cap): updating every open PR")
         return sorted(dict_pr_files)
@@ -301,7 +398,27 @@ def patch_unchanged(fn_fingerprint: Callable[[str], str], *, str_old: str, str_n
 
 
 def _pull(str_repo: str, *, int_num: int, str_token: str) -> dict:
-    """Read one PR and return it as a dict."""
+    """Read one PR and return it as a dict.
+
+    Parameters
+    ----------
+    str_repo : str
+        Repository as ``owner/name``.
+    int_num : int
+        Pull request number.
+    str_token : str
+        GitHub token sent as the bearer credential.
+
+    Returns
+    -------
+    dict
+        The pull request object from the REST API.
+
+    Raises
+    ------
+    ValueError
+        When the response is not a JSON object.
+    """
     obj_data = _call("GET", str_path=f"repos/{str_repo}/pulls/{int_num}", str_token=str_token)
     if not isinstance(obj_data, dict):
         raise ValueError(f"PR #{int_num}: expected an object, got {type(obj_data).__name__}")
@@ -315,6 +432,20 @@ def _await_new_head(
 
     ``update-branch`` answers 202 before the merge commit exists, so the new head has to be
     waited for.
+
+    Parameters
+    ----------
+    fn_pull : Callable[[], dict]
+        Reads the PR afresh on each poll.
+    str_old : str
+        Head sha from before the branch update.
+    fn_sleep : Callable[[float], None], optional
+        Waits between polls; replaceable so tests do not sleep.
+
+    Returns
+    -------
+    dict or None
+        The PR as first read with a new head, or ``None`` after ``HEAD_POLLS`` reads.
     """
     for _ in range(HEAD_POLLS):
         dict_pull = fn_pull()
@@ -327,7 +458,19 @@ def _await_new_head(
 def _ask_for_review(
     str_repo: str, *, int_num: int, str_token: str, list_commands: list[str]
 ) -> None:
-    """Post one comment per review command on the PR."""
+    """Post one comment per review command on the PR.
+
+    Parameters
+    ----------
+    str_repo : str
+        Repository as ``owner/name``.
+    int_num : int
+        Pull request number.
+    str_token : str
+        GitHub token sent as the bearer credential.
+    list_commands : list[str]
+        Review request comment bodies, one per reviewer.
+    """
     for str_command in list_commands:
         _call(
             "POST",
@@ -341,7 +484,21 @@ def _ask_for_review(
 def _follow_up(
     str_repo: str, *, int_num: int, str_old: str, str_token: str, list_commands: list[str]
 ) -> None:
-    """Request a new review when the update changed the PR's own patch."""
+    """Request a new review when the update changed the PR's own patch.
+
+    Parameters
+    ----------
+    str_repo : str
+        Repository as ``owner/name``.
+    int_num : int
+        Pull request number.
+    str_old : str
+        Head sha from before the branch update.
+    str_token : str
+        GitHub token sent as the bearer credential.
+    list_commands : list[str]
+        Review request comment bodies, one per reviewer.
+    """
     dict_pull = _await_new_head(
         lambda: _pull(str_repo, int_num=int_num, str_token=str_token), str_old=str_old
     )
@@ -369,6 +526,23 @@ def _update_one(
     The head is only read when ``bool_track_head`` is set (a review may be requested), so a
     run with nobody to ask makes no extra call. The empty string stands for "updated, head
     not read".
+
+    Parameters
+    ----------
+    str_repo : str
+        Repository as ``owner/name``.
+    int_num : int
+        Pull request number.
+    str_token : str
+        GitHub token sent as the bearer credential.
+    bool_track_head : bool
+        Whether to read the head before updating.
+
+    Returns
+    -------
+    str or None
+        The head sha before the update, ``""`` when it was not read, or ``None``
+        when the update failed.
     """
     str_old = ""
     if bool_track_head:
@@ -393,7 +567,21 @@ def _update_one(
 def _review_one(
     str_repo: str, *, int_num: int, str_old: str, str_token: str, list_commands: list[str]
 ) -> None:
-    """Request a review for one updated PR; any failure is logged and never raised."""
+    """Request a review for one updated PR; any failure is logged and never raised.
+
+    Parameters
+    ----------
+    str_repo : str
+        Repository as ``owner/name``.
+    int_num : int
+        Pull request number.
+    str_old : str
+        Head sha from before the branch update.
+    str_token : str
+        GitHub token sent as the bearer credential.
+    list_commands : list[str]
+        Review request comment bodies, one per reviewer.
+    """
     try:
         _follow_up(
             str_repo,
@@ -412,6 +600,12 @@ def _roster_commands() -> list[str]:
     A roster that is missing, malformed or without a reviewer must never stop the branch
     updates, so every failure is logged and read as "nobody to ask". That includes the review
     gate not being importable next to this script.
+
+    Returns
+    -------
+    list[str]
+        Review commands to post on an updated PR whose own patch changed; empty when
+        there is nobody to ask.
     """
     if check_review_threads is None:
         print("::warning::check_review_threads.py is not importable: no review will be requested")

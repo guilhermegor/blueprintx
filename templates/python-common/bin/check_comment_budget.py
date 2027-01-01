@@ -135,10 +135,17 @@ def load_allowlist() -> tuple:
 
     Returns
     -------
-    tuple of str
+    tuple
         Every non-blank, non-``#``-prefixed line, in file order. A missing file
         is a configuration error worth a loud failure, not a silent empty list —
         see ``main``'s zero-discovery guard for the same principle applied here.
+
+    Raises
+    ------
+    OSError
+        When the allowlist file cannot be read.
+    ValueError
+        When an entry is an empty pattern, which would exempt everything.
     """
     str_text = PATH_ALLOWLIST.read_text(encoding="utf-8")
     tuple_entries = tuple(
@@ -184,8 +191,8 @@ def is_pragma_line(str_content: str, *, tuple_allowlist: tuple, int_line: int = 
     ----------
     str_content : str
         The comment's text, marker already stripped.
-    tuple_allowlist : tuple of str
-        Suppression entries from ``load_allowlist``.
+    tuple_allowlist : tuple
+        Suppression strings from ``load_allowlist``.
     int_line : int, optional
         The comment's 1-indexed line; ``~`` entries only match near the top.
 
@@ -220,7 +227,7 @@ def line_breaks_run(
         the raw tokenize string) — only the shebang form needs the marker.
     str_content : str
         The comment's text, marker already stripped.
-    tuple_allowlist : tuple of str
+    tuple_allowlist : tuple
         Suppression substrings from ``load_allowlist``.
 
     Returns
@@ -292,7 +299,7 @@ def heredoc_openers(str_line: str) -> list:
 
     Returns
     -------
-    list of tuple
+    list
         ``(terminator, mode)`` per opener, mode being ``""``, ``"-"`` or ``"~"``. A ``<<``
         inside a quoted string, after an unquoted ``#``, inside ``$(( ))`` arithmetic, or in
         a ``<<<`` here-string is not an opener.
@@ -349,8 +356,8 @@ def heredoc_lines(str_source: str, *, str_kind: str = "shell") -> set:
 
     Returns
     -------
-    set of int
-        Lines after the opening line through the terminator, inclusive.
+    set
+        Numbers of the lines after the opening line through the terminator, inclusive.
     """
     set_out: set = set()
     list_pending: list = []
@@ -410,7 +417,7 @@ def marker_blocks(str_source: str, *, str_marker: str, str_heredoc: str = "") ->
 
     Returns
     -------
-    list of tuple
+    list
         ``(int_start_line, list_of_content_lines)`` per block, 1-indexed.
     """
     tuple_allowlist = load_allowlist()
@@ -455,7 +462,7 @@ def python_blocks(str_source: str) -> list:
 
     Returns
     -------
-    list of tuple
+    list
         ``(int_start_line, list_of_content_lines)`` per block; empty when the
         source cannot be tokenised — a syntax error is ruff's finding, not this
         gate's.
@@ -509,8 +516,8 @@ def has_valid_escape(list_lines: list) -> bool:
 
     Parameters
     ----------
-    list_lines : list of str
-        A block's content lines.
+    list_lines : list
+        A block's content lines, as strings.
 
     Returns
     -------
@@ -537,12 +544,12 @@ def banner_findings(int_start: int, *, list_lines: list) -> list:
     ----------
     int_start : int
         The block's first line number.
-    list_lines : list of str
-        The block's content lines.
+    list_lines : list
+        The block's content lines, as strings.
 
     Returns
     -------
-    list of tuple
+    list
         ``(int_line, int_span)`` per decorative banner found.
     """
     list_out = []
@@ -578,7 +585,7 @@ def comment_blocks(str_source: str, *, str_marker: str) -> list:
 
     Returns
     -------
-    list of tuple
+    list
         ``(int_start_line, list_of_content_lines)`` per run, including ``/* */`` blocks.
     """
     list_out: list = []
@@ -606,7 +613,7 @@ def blocks_for(path_file: pathlib.Path, *, str_source: str, str_marker: str) -> 
 
     Returns
     -------
-    list of tuple
+    list
         Runs from ``tokenize`` for ``.py``, from the token scanner for CSS block comments,
         and from line-start markers otherwise.
     """
@@ -627,7 +634,7 @@ def file_problems(path_file: pathlib.Path) -> list:
 
     Returns
     -------
-    list of str
+    list
         Human-readable findings; empty when the file is clean.
     """
     str_marker = marker_for(path_file)
@@ -673,9 +680,10 @@ def tracked_files() -> list | None:
 
     Returns
     -------
-    list of pathlib.Path or None
-        Tracked files that still exist, so an untracked local file never changes the
-        count. None when the root is not a git checkout (a scaffold before ``git init``).
+    list or None
+        ``pathlib.Path`` of each tracked file that still exists, so an untracked local
+        file never changes the count. None when the root is not a git checkout (a scaffold
+        before ``git init``).
     """
     if not (PATH_ROOT / ".git").exists():
         return None
@@ -691,8 +699,8 @@ def walked_files() -> list:
 
     Returns
     -------
-    list of pathlib.Path
-        The fallback when git cannot say what is tracked.
+    list
+        ``pathlib.Path`` entries; the fallback when git cannot say what is tracked.
     """
     list_found = []
     for str_dir, list_dirs, list_names in os.walk(PATH_ROOT):
@@ -706,8 +714,8 @@ def audit_paths() -> list:
 
     Returns
     -------
-    list of pathlib.Path
-        Sorted paths across every supported extension plus extensionless
+    list
+        Sorted ``pathlib.Path`` entries across every supported extension plus extensionless
         ``Makefile``, skipping vendored and generated trees. Compares path parts
         RELATIVE TO ``PATH_ROOT`` — see ``check_function_length.py`` for why an
         ancestor-based match would self-defeat under a `.claude/worktrees/` copy.
@@ -755,7 +763,7 @@ def scan_comments(str_source: str, *, str_marker: str) -> list:
 
     Returns
     -------
-    list of tuple
+    list
         ``(int_line, str_text)``, text with the marker (``#``, ``//``, ``/*``) removed.
     """
     re_token = {"#": RE_HASH_TOKEN, "--": RE_DASH_TOKEN}.get(str_marker, RE_SLASH_TOKEN)
@@ -788,7 +796,7 @@ def counted_comments(str_source: str, *, str_marker: str, str_heredoc: str = "")
 
     Returns
     -------
-    list of tuple
+    list
         ``(int_line, str_text)`` per counted comment line. A ``# vX`` after a SHA-pinned
         ``uses:`` is exempt: Dependabot rewrites it and it is the only readable version.
     """
@@ -935,8 +943,8 @@ def current_counts(list_paths: list) -> dict:
 
     Parameters
     ----------
-    list_paths : list of pathlib.Path
-        Files to count.
+    list_paths : list
+        ``pathlib.Path`` of each file to count.
 
     Returns
     -------
@@ -958,12 +966,12 @@ def ratchet_problems(dict_counts: dict, *, dict_baseline: dict, set_scope: set |
         Current ``{path: count}``, non-zero only.
     dict_baseline : dict
         Recorded ``{path: count}``.
-    set_scope : set of str or None
-        Paths being checked; None means the whole tree (so a vanished file is stale).
+    set_scope : set or None
+        Path strings being checked; None means the whole tree (so a vanished file is stale).
 
     Returns
     -------
-    list of str
+    list
         One finding per file above its baseline, and one per file below it.
     """
     list_problems = []
@@ -1141,7 +1149,7 @@ def raised_rows(
 
     Returns
     -------
-    list of str
+    list
         One message per violation; empty when the ratchet did not go up.
     """
     return [
@@ -1159,8 +1167,8 @@ def regenerate_baseline(list_paths: list, *, bool_audit: bool) -> int:
 
     Parameters
     ----------
-    list_paths : list of pathlib.Path
-        The files counted.
+    list_paths : list
+        ``pathlib.Path`` of each file counted.
     bool_audit : bool
         Whether this is a whole-tree run; a scoped run would drop every other row.
 
@@ -1205,8 +1213,13 @@ def compare_problems(str_reference: str) -> list:
 
     Returns
     -------
-    list of str
+    list
         Findings; empty when the committed baseline did not go up.
+
+    Raises
+    ------
+    ValueError
+        When the reference baseline cannot be read.
     """
     try:
         str_ref_text = pathlib.Path(str_reference).read_text(encoding="utf-8")
@@ -1226,8 +1239,8 @@ def baseline_problems(list_paths: list, *, bool_audit: bool, bool_require: bool)
 
     Parameters
     ----------
-    list_paths : list of pathlib.Path
-        The files checked.
+    list_paths : list
+        ``pathlib.Path`` of each file checked.
     bool_audit : bool
         Whether this is a whole-tree run.
     bool_require : bool
@@ -1236,7 +1249,7 @@ def baseline_problems(list_paths: list, *, bool_audit: bool, bool_require: bool)
 
     Returns
     -------
-    list of str
+    list
         Findings; empty when the ratchet is off or clean.
     """
     dict_baseline = load_baseline()
@@ -1258,8 +1271,8 @@ def apply_root_flag(list_argv: list) -> list | None:
 
     Parameters
     ----------
-    list_argv : list of str
-        Raw arguments.
+    list_argv : list
+        Raw argument strings.
 
     Returns
     -------
@@ -1280,7 +1293,7 @@ def split_flags(list_rest: list) -> tuple:
 
     Parameters
     ----------
-    list_rest : list of str
+    list_rest : list
         Arguments after ``--root`` was consumed.
 
     Returns
@@ -1288,6 +1301,11 @@ def split_flags(list_rest: list) -> tuple:
     tuple
         ``(write, require, reference_path, file_names)``; the reference is "" when
         ``--compare-baseline`` was not given.
+
+    Raises
+    ------
+    ValueError
+        When ``--compare-baseline`` has no file after it.
     """
     str_reference = ""
     list_names = list(list_rest)
@@ -1311,7 +1329,7 @@ def routing_lines() -> list:
 
     Returns
     -------
-    list of str
+    list
         Non-blank lines in file order; empty when no routing file is found.
     """
     path_here = pathlib.Path(__file__).resolve().parent
@@ -1350,7 +1368,7 @@ def run(list_argv: list) -> int:
 
     Parameters
     ----------
-    list_argv : list of str
+    list_argv : list
         Filenames, as pre-commit passes them. Empty means audit the whole
         repository. ``--root <dir>`` (first) repoints the audit; ``--write-baseline``
         regenerates ``comment_budget_baseline.txt`` instead of checking (full audit
@@ -1407,8 +1425,8 @@ def main(list_argv: list) -> int:
 
     Parameters
     ----------
-    list_argv : list of str
-        Arguments, as for ``run``.
+    list_argv : list
+        Argument strings, as for ``run``.
 
     Returns
     -------

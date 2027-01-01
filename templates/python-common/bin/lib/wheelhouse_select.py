@@ -142,7 +142,7 @@ def target_environment(
 
     Returns
     -------
-    dict of str to str
+    dict[str, str]
         An environment mapping suitable for ``packaging.markers.Marker.evaluate``.
     """
     dict_default = {"os_name": "posix", "platform_system": "Linux"}
@@ -174,7 +174,7 @@ def requirement_matches_target(str_line: str, *, dict_env: dict[str, str]) -> bo
     ----------
     str_line : str
         One exported requirement line, possibly carrying a ``; marker`` suffix.
-    dict_env : dict of str to str
+    dict_env : dict[str, str]
         The target environment, from :func:`target_environment`.
 
     Returns

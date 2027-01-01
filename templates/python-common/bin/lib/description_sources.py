@@ -191,7 +191,19 @@ def reads_as_ptbr(str_text: str) -> bool:
 
 
 def inline_theme_language(str_line: str) -> str | None:
-    """Return ``language`` from an inline ``theme: {...}`` mapping, at its top level only."""
+    """Return ``language`` from an inline ``theme: {...}`` mapping, at its top level only.
+
+    Parameters
+    ----------
+    str_line : str
+        An ``mkdocs.yml`` line starting with ``theme:``.
+
+    Returns
+    -------
+    str or None
+        The declared language code, or ``None`` when the mapping has no top-level
+        ``language`` key or its value cannot be read.
+    """
     str_body = str_line[len("theme:") :].strip()
     int_depth = 0
     str_quote = ""
@@ -211,7 +223,18 @@ def inline_theme_language(str_line: str) -> str | None:
 
 
 def theme_lines(str_text: str) -> Iterator[str]:
-    """Yield the ``theme:`` header line and the indented lines under it, skipping comments."""
+    """Yield the ``theme:`` header line and the indented lines under it, skipping comments.
+
+    Parameters
+    ----------
+    str_text : str
+        The content of an ``mkdocs.yml``.
+
+    Yields
+    ------
+    str
+        Each line of the ``theme`` block, unstripped, so its indentation survives.
+    """
     bool_in_theme = False
     for str_line in str_text.splitlines():
         if not str_line.strip() or str_line.lstrip().startswith("#"):
@@ -226,7 +249,18 @@ def theme_lines(str_text: str) -> Iterator[str]:
 
 
 def mkdocs_language(path_mkdocs: Path) -> str | None:
-    """Return ``theme.language`` from an ``mkdocs.yml``, or ``None`` when it is not declared."""
+    """Return ``theme.language`` from an ``mkdocs.yml``, or ``None`` when it is not declared.
+
+    Parameters
+    ----------
+    path_mkdocs : Path
+        The project's ``mkdocs.yml``; it may not exist.
+
+    Returns
+    -------
+    str or None
+        The declared language code; ``None`` also when the file is absent.
+    """
     if not path_mkdocs.is_file():
         return None
     int_child_indent = None

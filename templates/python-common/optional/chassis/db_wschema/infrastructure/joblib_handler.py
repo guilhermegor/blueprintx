@@ -60,6 +60,18 @@ class JoblibHandler(DatabaseHandler):
         compress: tuple[str, int] = ("zlib", 3),
         secret_key: bytes | None = None,
     ) -> None:
+        """Open the store, creating it on first use.
+
+        Parameters
+        ----------
+        dir_path : str or Path
+            Directory where artifact files are stored.
+        compress : tuple of (str, int), optional
+            Joblib compression codec and level, by default ``("zlib", 3)`` — zlib is in the
+            standard library, where ``lz4`` is a dependency no tier declares (blueprintx#650).
+        secret_key : bytes or None, optional
+            Key for HMAC-SHA256 signing. When ``None`` only SHA256 + metadata checks run.
+        """
         self._dir = Path(dir_path)
         self._dir.mkdir(parents=True, exist_ok=True)
         self._compress = compress
@@ -129,6 +141,18 @@ class JoblibHandler(DatabaseHandler):
 
     def update(self, *, record_id: str, updates: Record) -> Record | None:
         """Not supported — artifacts are immutable.
+
+        Parameters
+        ----------
+        record_id : str
+            Identifier of the artifact.
+        updates : Record
+            Fields that would change.
+
+        Returns
+        -------
+        Record or None
+            Never returns.
 
         Raises
         ------

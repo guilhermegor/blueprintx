@@ -33,7 +33,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from utils.http_downloader import DownloadFn, download_file
+from utils.http_downloader import (
+    DownloadFn,
+    download_file,
+)
 from utils.retry import LogEmitter
 
 

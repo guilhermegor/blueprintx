@@ -15,9 +15,16 @@ Public API (import from this package; the submodule split is an implementation d
 - :func:`retry_with_backoff` — decorator form (retry schedule fixed at decoration).
 """
 
-from utils.retry.backoff import call_with_backoff, retry_with_backoff
-from utils.retry.log_emitter import LogEmitter
-from utils.retry.policy import RetryPolicy
+from utils.retry.backoff import (
+    call_with_backoff,
+    retry_with_backoff,
+)
+from utils.retry.log_emitter import (
+    LogEmitter,
+)
+from utils.retry.policy import (
+    RetryPolicy,
+)
 
 
 __all__ = [

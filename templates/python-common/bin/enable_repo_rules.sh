@@ -274,6 +274,171 @@ enable_code_scanning() {
 	fi
 }
 
+POLICY_NAME="allow pull_request_target for base-only workflows"
+POLICY_WORKFLOWS=(branch-has-issue pr-body-template pr-title-conventional
+	dependabot-auto-merge coderabbit-trigger review-threads)
+POLICY_EVENTS=(pull_request_target pull_request_review pull_request_review_comment issue_comment)
+
+workflow_events() {
+	awk -v q="'" '{ sub(/\r$/, ""); sub(/[[:space:]]#.*/, "") }
+		$0 ~ "^[\"" q "]?on[\"" q "]?:" { f = 1; n = 0; if ($0 !~ /^on:[[:space:]]*$/) print "unreadable-on-line"; next }
+		f && /^[^ ]/ && substr($0, 1, 1) != "#" && !/^- / { f = 0 }
+		!f || NF == 0 || substr($1, 1, 1) == "#" { next }
+		{ match($0, /^ */) }
+		!n { n = RLENGTH }
+		RLENGTH == n { str = $0; sub(/^ *(- )?/, "", str); sub(/:.*/, "", str); gsub("[\"" q " ]", "", str); print str }' "$1"
+}
+
+policy_workflow_paths() {
+	local str_name str_file
+	for str_name in "${POLICY_WORKFLOWS[@]}"; do
+		str_file=".github/workflows/$str_name.yml"
+		! grep -qE '^[^#]*pull_request_target' "$SCRIPT_DIR/../$str_file" 2>/dev/null || echo "$str_file"
+	done
+}
+
+check_policy_events() {
+	local str_file str_event int_rc=0
+	while read -r str_file; do
+		while read -r str_event; do
+			[[ " ${POLICY_EVENTS[*]} " != *" ${str_event:-none read} "* ]] || continue
+			print_status "error" "$str_file declares '$str_event', which the Actions policy would block; no policy written"
+			int_rc=1
+		done <<<"$(workflow_events "$SCRIPT_DIR/../$str_file")"
+	done <<<"$1"
+	return "$int_rc"
+}
+
+build_policy_json() {
+	local str_paths str_events
+	str_paths="$(sed 's/.*/"&"/' <<<"$1" | paste -sd, -)"
+	str_events="$(printf '"%s",' "${POLICY_EVENTS[@]}")"
+	cat <<EOF
+{"name":"$POLICY_NAME","enforcement":"active",
+ "conditions":{"workflow_path":{"include":[$str_paths],"exclude":[]}},
+ "rules":[{"type":"restrict_action_events","parameters":{"allowed_events":[${str_events%,}]}}]}
+EOF
+}
+
+lines_missing_from() {
+	grep -vxF -e "$2" <<<"$1" | grep . | paste -sd' ' - || true
+}
+
+policy_field() {
+	sed -n "s/^$1 //p" <<<"$2"
+}
+
+declared_events() {
+	local str_file
+	while read -r str_file; do
+		workflow_events "$SCRIPT_DIR/../$str_file"
+	done <<<"$1" | sort -u
+}
+
+exclusion_hits() {
+	local str_file
+	while read -r str_file; do
+		[ -n "${str_file##$1}" ] || return 0
+	done <<<"$2"
+	return 1
+}
+
+compare_actions_policy() {
+	local str_repo="$1" str_id="$2" str_wanted="$3" str_retry="$4"
+	local str_live str_include str_events str_value str_pattern str_other="" str_diff="" int_rc=0
+	if ! str_live="$(gh api "repos/$str_repo/actions/policies/$str_id" --jq \
+		'"enforcement \(.enforcement)",
+		(.conditions.workflow_path.include[]? | "include \(.)"),
+		(.conditions.workflow_path.exclude[]? | "exclude \(.)"),
+		(.rules[]? | select(.type == "restrict_action_events") | .parameters.allowed_events[]? | "event \(.)")' \
+		2>"$RULESET_READ_ERR")"; then
+		print_status "warning" "Could not read Actions policy $str_id on $str_repo: $(cat "$RULESET_READ_ERR"). Retry: $str_retry"
+		return 1
+	fi
+	str_include="$(policy_field include "$str_live")"
+	str_events="$(policy_field event "$str_live")"
+	str_value="$(policy_field enforcement "$str_live")"
+	[ "$str_value" = "active" ] || { str_diff+=" enforcement is '$str_value';" && int_rc=1; }
+	str_value="$(lines_missing_from "$str_wanted" "$str_include")"
+	[ -z "$str_value" ] || { str_diff+=" missing files: $str_value;" && int_rc=1; }
+	str_value=""
+	while read -r str_pattern; do
+		[ -n "$str_pattern" ] || continue
+		if exclusion_hits "$str_pattern" "$str_wanted"; then
+			str_value+=" $str_pattern"
+		else
+			str_other+=" $str_pattern"
+		fi
+	done <<<"$(policy_field exclude "$str_live")"
+	[ -z "$str_value" ] || { str_diff+=" excluded files:$str_value;" && int_rc=1; }
+	[ -z "$str_other" ] || str_diff+=" unrelated exclusions:$str_other;"
+	str_value="$(lines_missing_from "$(declared_events "$str_wanted")" "$str_events")"
+	[ -z "$str_value" ] || { str_diff+=" missing events: $str_value;" && int_rc=1; }
+	str_value="$(lines_missing_from "$str_include" "$str_wanted")"
+	[ -z "$str_value" ] || str_diff+=" not shipped here: $str_value;"
+	str_value="$(lines_missing_from "$str_events" "$(printf '%s\n' "${POLICY_EVENTS[@]}")")"
+	[ -z "$str_value" ] || str_diff+=" extra events: $str_value;"
+	if [ -z "$str_diff" ]; then
+		print_status "info" "Actions policy '$POLICY_NAME' already present on $str_repo"
+		return 0
+	fi
+	print_status "warning" "Actions policy '$POLICY_NAME' on $str_repo differs:$str_diff nothing was changed. Delete it (Settings, Actions, Policies), then run: $str_retry"
+	return "$int_rc"
+}
+
+ensure_actions_policy() {
+	local str_repo="$1" str_root str_prefix str_paths str_private str_list str_id str_err str_retry str_origin
+	str_root="$(cd "$SCRIPT_DIR/.." && pwd -P)"
+	str_retry="(cd '$str_root' && bash bin/enable_repo_rules.sh actions_policy)"
+	str_prefix="$(git -C "$str_root" rev-parse --show-prefix 2>/dev/null || true)"
+	if [ -n "$str_prefix" ]; then
+		print_status "warning" "$str_root is not the root of its repository, so its workflows are not the ones GitHub runs; no Actions policy written"
+		return 1
+	fi
+	str_origin="$(cd "$str_root" && repo_from_remote)"
+	if [ -n "$str_origin" ] && [ "$(tr '[:upper:]' '[:lower:]' <<<"$str_origin")" != "$(tr '[:upper:]' '[:lower:]' <<<"$str_repo")" ]; then
+		print_status "error" "The target is $str_repo but origin of $str_root is $str_origin; no Actions policy written. Unset GITHUB_REPOSITORY or run it in a checkout of $str_repo"
+		return 1
+	fi
+	str_paths="$(policy_workflow_paths)"
+	if [ -z "$str_paths" ]; then
+		print_status "info" "No listed workflow with pull_request_target in $str_root; no Actions policy needed"
+		return 0
+	fi
+	if ! str_private="$(gh api "repos/$str_repo" --jq .private 2>"$RULESET_READ_ERR")"; then
+		print_status "warning" "Could not read the visibility of $str_repo: $(cat "$RULESET_READ_ERR"). Retry: $str_retry"
+		return 1
+	fi
+	if [ "$str_private" = "true" ]; then
+		print_status "info" "$str_repo is private; no Actions policy needed (rerun if it becomes public)"
+		return 0
+	fi
+	check_policy_events "$str_paths" || return 1
+	if ! str_list="$(gh api "repos/$str_repo/actions/policies?per_page=100" --paginate --jq \
+		'.policies[] | "\(.id) \(.name)"' 2>"$RULESET_READ_ERR")"; then
+		print_status "warning" "Could not list Actions policies on $str_repo: $(cat "$RULESET_READ_ERR"). Retry: $str_retry"
+		return 1
+	fi
+	str_id="$(awk -v name="$POLICY_NAME" '{id=$1; sub(/^[^ ]+ /, "")} $0 == name {print id; exit}' <<<"$str_list")"
+	if [ -n "$str_id" ]; then
+		compare_actions_policy "$str_repo" "$str_id" "$str_paths" "$str_retry"
+		return
+	fi
+	if str_err="$(build_policy_json "$str_paths" | gh api -X POST "repos/$str_repo/actions/policies" --input - 2>&1 >/dev/null)"; then
+		print_status "success" "Actions policy created on $str_repo: pull_request_target allowed for the listed workflows"
+		return 0
+	fi
+	print_status "warning" "Could not create the Actions policy on $str_repo, so pull_request_target workflows fail at startup: ${str_err:-no output from gh}. Retry: $str_retry"
+	return 1
+}
+
+run_actions_policy() {
+	require_gh || return 1
+	local str_target="${GITHUB_REPOSITORY:-$(resolve_repo enable_repo_rules || true)}"
+	[ -n "$str_target" ] || return 1
+	ensure_actions_policy "$str_target"
+}
+
 enable_merge_settings() {
 	local str_repo="$1"
 	if gh api -X PATCH "repos/$str_repo" -F allow_auto_merge=true -F delete_branch_on_merge=true >/dev/null 2>&1; then
@@ -412,8 +577,12 @@ main() {
 		report_stranded_prs "${GITHUB_REPOSITORY:-$(resolve_repo enable_repo_rules || true)}"
 		return 0
 	fi
+	if [ "${1:-}" = "actions_policy" ]; then
+		run_actions_policy
+		return
+	fi
 	if [ $# -gt 0 ]; then
-		print_status "error" "Unknown argument '$1' (expected: verify, check_ruleset, confirm_ruleset, stranded, dry_run, or none)"
+		print_status "error" "Unknown argument '$1' (expected: verify, check_ruleset, confirm_ruleset, stranded, actions_policy, dry_run, or none)"
 		return 2
 	fi
 
@@ -422,18 +591,18 @@ main() {
 		return 0
 	fi
 
-	local str_repo
+	local str_repo str_branch
 	if ! str_repo="$(resolve_repo enable_repo_rules)"; then
 		return 0
 	fi
 
 	enable_code_scanning "$str_repo"
 	enable_merge_settings "$str_repo"
+	ensure_actions_policy "$str_repo" || true
 	ensure_optout_label "$str_repo"
 	apply_ruleset "$str_repo"
 	report_stranded_prs "$str_repo"
 
-	local str_branch
 	str_branch="$(gh api "repos/$str_repo" --jq .default_branch 2>/dev/null || echo main)"
 	report_blocking_checks "$str_repo" "$str_branch" || true
 	assert_branch_protection_strict "$str_repo" "$str_branch" || true

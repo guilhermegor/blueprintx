@@ -24,8 +24,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install ShellCheck
-        run: command -v shellcheck >/dev/null || { sudo apt-get update && sudo apt-get install -y --no-install-recommends shellcheck; }
+      - name: Install ShellCheck (pinned + checksum-verified)
+        run: bash bin/install_shellcheck.sh
 
       - name: Install shfmt
         run: command -v shfmt >/dev/null || { sudo apt-get update && sudo apt-get install -y --no-install-recommends shfmt; }
@@ -34,6 +34,9 @@ jobs:
         env:
           LINT_SHELL_REQUIRED: "1"
         run: bash bin/ci/check_shell.sh
+
+      - name: Run the shell check should-fail suite (blueprintx#1448)
+        run: bash tests/test_check_shell.sh
 
   sed-portability:
     name: sed portability — no bare sed -i (blueprintx#459)
@@ -84,13 +87,22 @@ jobs:
         with:
           python-version: "3.12"
 
-      - run: pip install --quiet pyyaml==6.0.3
+      - run: pip install --quiet pyyaml==6.0.3 pytest==9.2.0
 
       - name: Check the prompt and docs/faq.md against both rosters
         run: bash bin/ci/check_review_bot_prompt_sync.sh
 
       - name: Should-fail regression tests
         run: bash tests/test_check_review_bot_prompt_sync.sh
+
+      - name: Template tests that a generated project skips (blueprintx#1441)
+        run: |
+          set -o pipefail
+          python -m pytest -rs \
+            templates/python-common/tests/unit/test_review_threads_gate.py::test_pinned_job_minutes_do_not_exceed_any_workflow \
+            templates/python-common/tests/unit/test_comment_budget_gate.py::test_the_current_tree_passes_against_the_committed_baseline \
+            | tee "$RUNNER_TEMP/repo_only_tests.log"
+          if grep SKIPPED "$RUNNER_TEMP/repo_only_tests.log"; then exit 1; fi
 
   docs-gap:
     name: Docs gap — published pages registered in nav and index
@@ -282,7 +294,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Every shared test is reachable from every scaffold
+      - name: Every shared and tier test is reachable from every scaffold
         run: python3 bin/ci/check_test_copy_lists.py
 
   lint-actions:
@@ -303,6 +315,9 @@ jobs:
             "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
           echo "${ACTIONLINT_SHA256}  /tmp/actionlint.tar.gz" | sha256sum -c -
           sudo tar -xzf /tmp/actionlint.tar.gz -C /usr/local/bin actionlint
+
+      - name: Install ShellCheck (pinned + checksum-verified)
+        run: bash bin/install_shellcheck.sh
 
       - name: Lint workflows
         env:
@@ -460,6 +475,9 @@ jobs:
       - name: Should-fail regression tests for the scaffold_lint_test.sh cleanup trap
         run: bash tests/test_scaffold_lint_test_cleanup.sh
 
+      - name: No script writes the global git config
+        run: bash tests/test_no_global_git_config.sh
+
       - name: Should-fail regression tests for check_final_tree.sh
         run: bash tests/test_check_final_tree.sh
 
@@ -530,6 +548,12 @@ jobs:
       - name: Run the scaffold git-remote should-fail suite (blueprintx#732)
         run: bash tests/test_scaffold_git_remote.sh
 
+      - name: Run the Actions policy workflows suite (blueprintx#1417)
+        run: bash tests/test_actions_policy_workflows.sh
+
+      - name: Run the failed-first-push end-to-end suite (blueprintx#1415)
+        run: bash tests/test_scaffold_push_failure.sh
+
       - name: Run the enable_repo_rules suite (blueprintx#944)
         run: bash tests/test_enable_repo_rules.sh
 
@@ -565,6 +589,9 @@ jobs:
 
       - name: Run the per-tier ruff overlay suite (blueprintx#1242)
         run: bash tests/test_ruff_overlays.sh
+
+      - name: Long package name keeps a scaffold ruff-clean (blueprintx#1418)
+        run: bash tests/test_lib_minimal_long_package_name.sh
 
   specs-structure:
     name: .specs/ structure guard

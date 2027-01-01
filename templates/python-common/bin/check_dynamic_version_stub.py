@@ -77,8 +77,9 @@ def main(list_argv: list) -> int:
 
     Parameters
     ----------
-    list_argv : list of str
+    list_argv : list
         Arguments after the program name; only ``--root DIR`` is accepted.
+        Items: ``str``.
 
     Returns
     -------

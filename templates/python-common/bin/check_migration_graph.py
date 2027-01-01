@@ -80,7 +80,7 @@ def _revision_header(path_file: pathlib.Path) -> dict[str, object]:
 
     Returns
     -------
-    dict of str to object
+    dict[str, object]
         ``{"revision": ..., "down_revision": ...}`` for whichever of the two module-level
         assignments are present (plain ``Assign`` or annotated ``AnnAssign`` — Alembic's own
         ``script.py.mako`` uses the annotated form).
@@ -213,9 +213,9 @@ def cycle_problems(
 
     Parameters
     ----------
-    dict_rev_to_file : dict of str to pathlib.Path
+    dict_rev_to_file : dict[str, pathlib.Path]
         Every revision id found, mapped to its file.
-    list_edges : list of tuple
+    list_edges : list[_TupleGraphEdge]
         ``(parent_revision, child_revision, file)`` for every ``down_revision`` reference.
 
     Returns
@@ -254,9 +254,9 @@ def graph_problems(
 
     Parameters
     ----------
-    dict_rev_to_file : dict of str to pathlib.Path
+    dict_rev_to_file : dict[str, pathlib.Path]
         Every revision id found, mapped to its file.
-    list_edges : list of tuple
+    list_edges : list[_TupleGraphEdge]
         ``(parent_revision, child_revision, file)`` for every ``down_revision`` reference.
 
     Returns

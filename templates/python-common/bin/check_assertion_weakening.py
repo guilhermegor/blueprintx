@@ -134,8 +134,8 @@ def _git(list_args: list) -> str:
 
     Parameters
     ----------
-    list_args : list of str
-        Arguments after ``git``.
+    list_args : list
+        Arguments after ``git``, each a string.
 
     Returns
     -------
@@ -161,8 +161,8 @@ def _git_checked(list_args: list) -> str:
 
     Parameters
     ----------
-    list_args : list of str
-        Arguments after ``git``.
+    list_args : list
+        Arguments after ``git``, each a string.
 
     Returns
     -------
@@ -242,7 +242,7 @@ def changed_paths(str_base: str) -> list:
 
     Returns
     -------
-    list of tuple
+    list
         ``(status_letter, source_path, destination_path)``. The two paths differ only for
         a rename; the base version lives at the source, the head version at the
         destination (blueprintx#590).
@@ -323,8 +323,8 @@ def apply_root_flag(list_argv: list) -> bool:
 
     Parameters
     ----------
-    list_argv : list of str
-        The raw argv tail.
+    list_argv : list
+        The raw argv tail, as strings.
 
     Returns
     -------
@@ -350,7 +350,7 @@ def merge_heads() -> list:
 
     Returns
     -------
-    list of str
+    list
         One commit hash per incoming head; empty when no merge is in progress.
     """
     str_path = _git(["rev-parse", "--git-path", "MERGE_HEAD"]).strip()
@@ -535,7 +535,7 @@ def _function_checks(node_fn: ast.FunctionDef) -> list:
 
     Returns
     -------
-    list of tuple
+    list
         ``("assert" | "call" | "raises", ast.AST)``, in source order. Does not descend
         into nested function/lambda definitions — those are their own unit.
     """
@@ -570,12 +570,12 @@ def _skip_or_xfail_markers(
     ----------
     node_fn : ast.FunctionDef
         The test function.
-    dict_names : dict of str to str, optional
+    dict_names : dict[str, str] or None, optional
         The module's pytest name table; the unaliased names when omitted.
 
     Returns
     -------
-    set of str
+    set
         Decorator labels (``skip``, ``xfail``, ``skipif:<condition>``), plus ``skip()`` for a
         ``pytest.skip(...)`` call outside any ``if`` and ``skip(if):<test>`` for a guarded one.
     """
@@ -598,12 +598,12 @@ def _local_names(node_fn: ast.FunctionDef, *, dict_names: dict[str, str]) -> dic
     ----------
     node_fn : ast.FunctionDef
         The test function.
-    dict_names : dict of str to str
+    dict_names : dict[str, str]
         The module's pytest name table.
 
     Returns
     -------
-    dict of str to str
+    dict[str, str]
         The module table, plus every pytest name the function imports, minus the names the
         function provably makes local: see ``_sole_local_names``. Anything else keeps the
         module table's verdict.
@@ -710,7 +710,7 @@ def _wraps_skip(cls_stmt: ast.stmt, *, dict_names: dict[str, str]) -> bool:
     ----------
     cls_stmt : ast.stmt
         A ``def``, ``class`` or import of a test body.
-    dict_names : dict of str to str
+    dict_names : dict[str, str]
         The name table the test body is read with, so ``pt.skip()`` and an aliased ``s()``
         count.
 
@@ -730,7 +730,7 @@ def _sole_local_names(node_fn: ast.FunctionDef, *, dict_names: dict[str, str]) -
     ----------
     node_fn : ast.FunctionDef
         The test function.
-    dict_names : dict of str to str
+    dict_names : dict[str, str]
         The name table of the function, passed to ``_wraps_skip``.
 
     Returns
@@ -762,12 +762,12 @@ def _marker_labels(list_exprs: list) -> set:
 
     Parameters
     ----------
-    list_exprs : list of ast.expr
-        Decorators, or the value of a ``pytestmark`` assignment.
+    list_exprs : list
+        ``ast.expr`` nodes: decorators, or the value of a ``pytestmark`` assignment.
 
     Returns
     -------
-    set of str
+    set
         One label per marker; anything that is not such a marker adds none.
     """
     set_out = set()
@@ -789,7 +789,7 @@ def _body_skip_labels(
         Statements (or expressions) to read.
     tuple_guards : tuple of str
         The enclosing guards, outermost first; empty when the call always runs.
-    dict_names : dict of str to str
+    dict_names : dict[str, str]
         The module's pytest name table, from ``_pytest_names``.
 
     Returns
@@ -1098,9 +1098,10 @@ def _scope_tries(cls_node: ast.AST) -> list:
 
     Returns
     -------
-    list of ast.Try or ast.TryStar
-        Every ``try`` below the node, nested ones included, without entering a nested ``def``
-        or ``lambda``: the body of one is a scope of its own.
+    list
+        Every ``ast.Try`` or ``ast.TryStar`` below the node, nested ones included,
+        without entering a nested ``def`` or ``lambda``: the body of one is a scope of its
+        own.
     """
     list_out: list = []
     for cls_child in ast.iter_child_nodes(cls_node):
@@ -1477,7 +1478,7 @@ def _pytest_names(cls_tree: ast.Module) -> dict[str, str]:
 
     Returns
     -------
-    dict of str to str
+    dict[str, str]
         ``{local name: "pytest"}`` for ``import pytest [as x]`` and ``{local name: function}``
         for ``from pytest import skip [as y]``, read from every statement that runs at import
         time, ``try``/``if`` and ``for``/``with``/``match`` bodies included. ``pytest`` and the
@@ -1497,14 +1498,14 @@ def _scoped_names(list_body: list, *, dict_start: dict[str, str]) -> dict[str, s
 
     Parameters
     ----------
-    list_body : list of ast.stmt
-        The module's statements.
-    dict_start : dict of str to str
+    list_body : list
+        The module's ``ast.stmt`` statements.
+    dict_start : dict[str, str]
         The table before the body.
 
     Returns
     -------
-    dict of str to str
+    dict[str, str]
         A new table. A direct statement of the body rebinds in sequence, as it always did. A
         statement nested in a ``try``/``if``/``for``/``with`` only adds pytest bindings, and
         removes a name only through an import of it from elsewhere, and only if the module did
@@ -1536,8 +1537,8 @@ def _star_imported(list_body: list) -> set[str]:
 
     Parameters
     ----------
-    list_body : list of ast.stmt
-        The module's statements.
+    list_body : list
+        The module's ``ast.stmt`` statements.
 
     Returns
     -------
@@ -1564,7 +1565,7 @@ def _drop_foreign_import(
     ----------
     cls_stmt : ast.AST
         A statement nested in a compound one.
-    dict_names : dict of str to str
+    dict_names : dict[str, str]
         The table, changed in place.
     set_explicit : set of str
         The names the module imported from pytest by name; those stay.
@@ -1584,7 +1585,7 @@ def _bind_names(cls_stmt: ast.AST, *, dict_names: dict[str, str]) -> None:
     ----------
     cls_stmt : ast.AST
         A statement; compound ones are read by the caller through their bodies.
-    dict_names : dict of str to str
+    dict_names : dict[str, str]
         The table, changed in place.
     """
     if isinstance(cls_stmt, ast.Import):
@@ -1614,7 +1615,7 @@ def _unbind_assigned(cls_stmt: ast.AST, *, dict_names: dict[str, str]) -> None:
     ----------
     cls_stmt : ast.AST
         A module-level statement; anything but an assignment changes nothing.
-    dict_names : dict of str to str
+    dict_names : dict[str, str]
         The table, changed in place.
     """
     if not isinstance(cls_stmt, ast.Assign | ast.AnnAssign | ast.AugAssign):
@@ -1633,7 +1634,7 @@ def _outcome_of(cls_func: ast.expr | None, *, dict_names: dict[str, str]) -> str
     ----------
     cls_func : ast.expr or None
         The callee of a call, or the base of ``<outcome>.Exception``.
-    dict_names : dict of str to str
+    dict_names : dict[str, str]
         The module's pytest name table.
 
     Returns
@@ -1660,7 +1661,7 @@ def _is_pytest_mark(cls_expr: ast.expr, *, dict_names: dict[str, str]) -> bool:
     ----------
     cls_expr : ast.expr
         The receiver of a marker attribute.
-    dict_names : dict of str to str
+    dict_names : dict[str, str]
         The pytest name table, with the names the file assigns.
 
     Returns
@@ -1689,7 +1690,7 @@ def _applied_marker(cls_call: ast.Call, *, dict_names: dict[str, str]) -> str | 
     ----------
     cls_call : ast.Call
         Any call.
-    dict_names : dict of str to str
+    dict_names : dict[str, str]
         The module's pytest name table.
 
     Returns
@@ -1721,7 +1722,7 @@ def _skip_call_name(node: ast.AST, *, dict_names: dict[str, str] | None = None) 
     ----------
     node : ast.AST
         Any node.
-    dict_names : dict of str to str, optional
+    dict_names : dict[str, str] or None, optional
         The module's pytest name table; the unaliased names when omitted.
 
     Returns
@@ -2073,14 +2074,14 @@ def _flat_stmts(list_body: list, *, str_guard: str = "") -> list:
 
     Parameters
     ----------
-    list_body : list of ast.stmt
-        A module or class body.
+    list_body : list
+        The ``ast.stmt`` statements of a module or class body.
     str_guard : str, optional
         The guard text of the enclosing block, ``""`` at the top level.
 
     Returns
     -------
-    list of tuple
+    list
         ``(statement, guard)`` for every statement that runs at import time.
     """
     list_out: list = []
@@ -2102,7 +2103,7 @@ def _stmt_arms(cls_stmt: ast.stmt) -> list:
 
     Returns
     -------
-    list of tuple
+    list
         ``(body, guard)`` for an ``if``, ``try``/``try*``, ``for``/``while``, ``with`` or
         ``match`` (a ``with`` adds no guard); empty for any other statement.
     """
@@ -2194,12 +2195,12 @@ def _pytestmark_labels(list_body: list) -> set:
 
     Parameters
     ----------
-    list_body : list of ast.stmt
-        A module or class body.
+    list_body : list
+        The ``ast.stmt`` statements of a module or class body.
 
     Returns
     -------
-    set of str
+    set
         One label per ``skip``/``skipif``/``xfail`` marker, whether assigned singly or as a list.
     """
     set_out: set = set()
@@ -2234,7 +2235,7 @@ def _index_inherited(
         Module or class to walk.
     str_prefix : str
         Dotted prefix of the enclosing classes.
-    set_inherited : set of str
+    set_inherited : set
         Labels already inherited from outside ``node_parent``.
     dict_out : dict
         Accumulator, changed in place: qualified test name to labels.
@@ -2272,7 +2273,7 @@ def _labels_of(
 
     Returns
     -------
-    set of str
+    set
         Decorator, body, class and module labels together.
     """
     dict_names, dict_inherited = tuple_table
@@ -2312,7 +2313,7 @@ def _function_findings(
 
     Returns
     -------
-    list of str
+    list
         Findings, in the order the underlying checks appear.
     """
     list_problems = []
@@ -2355,7 +2356,7 @@ def _file_findings(
 
     Returns
     -------
-    list of str
+    list
         One ``could not parse`` finding when either version fails to parse (a file not
         checked is a finding in its own right, never read as clean); otherwise the
         combined per-function findings.
@@ -2400,7 +2401,7 @@ def _touches_production_code(list_changed: list) -> bool:
 
     Parameters
     ----------
-    list_changed : list of tuple
+    list_changed : list
         ``(status_letter, source_path, destination_path)`` rows from ``changed_paths``.
 
     Returns
@@ -2453,7 +2454,7 @@ def _removed_findings(str_base: str, *, str_path: str) -> list:
 
     Returns
     -------
-    list of str
+    list
         One finding when the base file held tests (or cannot be parsed), else empty.
     """
     str_old = show(str_base, str_path=str_path)
@@ -2471,14 +2472,14 @@ def collect_problems(list_changed: list, *, str_base: str) -> list:
 
     Parameters
     ----------
-    list_changed : list of tuple
+    list_changed : list
         ``(status_letter, source_path, destination_path)`` rows from ``changed_paths``.
     str_base : str
         The merge-base commit.
 
     Returns
     -------
-    list of str
+    list
         Combined findings from deleted test files and modified ones.
     """
     list_problems = []
@@ -2532,7 +2533,7 @@ def report(list_problems: list, *, str_base: str, int_changed_count: int) -> int
 
     Parameters
     ----------
-    list_problems : list of str
+    list_problems : list
         Findings from ``collect_problems``.
     str_base : str
         The merge-base commit — passed through to ``justification_reason``.
@@ -2568,8 +2569,8 @@ def main(list_argv: list) -> int:
 
     Parameters
     ----------
-    list_argv : list of str
-        ``["--root", <dir>]`` or empty.
+    list_argv : list
+        Strings: ``["--root", <dir>]`` or empty.
 
     Returns
     -------

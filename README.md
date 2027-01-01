@@ -251,7 +251,7 @@ project/
 ```
 
 ### lib-minimal
-Lean library starter: package under `src/<project_name>/`, tests, CI, VS Code config, and pre-commit ready to go.
+Lean library starter: package under `src/<project_name>/`, tests, CI, VS Code config, and pre-commit ready to go. The project name is at most 40 characters.
 
 ```
 project/

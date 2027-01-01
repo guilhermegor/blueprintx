@@ -85,7 +85,7 @@ for str_stem in "${!dict_names[@]}"; do
 	[ -n "${dict_seen[$str_stem]:-}" ] || fail "dict_names key '$str_stem' matches no roster login; remove it from bin/ci/check_review_bot_prompt_sync.sh"
 done
 
-if ! squash <"$str_faq" | grep -qF -- "$(squash <<<"$str_prompt" | sed 's/ $//')"; then
+if ! grep -qF -- "$(squash <<<"$str_prompt" | sed 's/ $//')" < <(squash <"$str_faq"); then
 	fail "docs/faq.md does not quote the scaffolder prompt verbatim: $str_prompt"
 fi
 

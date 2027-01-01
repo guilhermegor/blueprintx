@@ -61,7 +61,7 @@ for meta in "$TEMPLATES_DIR"/*/skeleton.meta; do
     fi
 
     str_archetype="$(grep '^readme_archetype=' "$meta" | cut -d= -f2- | tr -d '[:space:]' || true)"
-    if [ -n "$str_archetype" ] && ! bash "$CHECK_README" --list-archetypes | grep -qxF -- "$str_archetype"; then
+    if [ -n "$str_archetype" ] && ! grep -qxF -- "$str_archetype" < <(bash "$CHECK_README" --list-archetypes); then
         echo "  ERROR: readme_archetype '$str_archetype' is not one of: $(bash "$CHECK_README" --list-archetypes | tr '\n' ' ')" >&2
         errors=$((errors + 1))
     fi

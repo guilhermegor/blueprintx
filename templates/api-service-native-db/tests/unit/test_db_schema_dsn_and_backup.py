@@ -42,15 +42,12 @@ def env_db(*, monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
     pytest.MonkeyPatch
         The patcher, for tests that override one more variable.
     """
-    for str_key, str_value in {
-        "DB_USER": "u",
-        "DB_PASSWORD": STR_PLAIN_VALUE,
-        "DB_HOST": "h",
-        "DB_NAME": "app",
-        "DB_SERVICE": "svc",
-        "DB_ODBC_DRIVER": "ODBC Driver 17 for SQL Server",
-    }.items():
-        monkeypatch.setenv(str_key, str_value)
+    monkeypatch.setenv("DB_USER", "u")
+    monkeypatch.setenv("DB_PASSWORD", STR_PLAIN_VALUE)
+    monkeypatch.setenv("DB_HOST", "h")
+    monkeypatch.setenv("DB_NAME", "app")
+    monkeypatch.setenv("DB_SERVICE", "svc")
+    monkeypatch.setenv("DB_ODBC_DRIVER", "ODBC Driver 17 for SQL Server")
     monkeypatch.delenv("DB_PORT", raising=False)
     return monkeypatch
 

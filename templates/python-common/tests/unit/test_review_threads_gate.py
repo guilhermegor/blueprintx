@@ -1574,6 +1574,151 @@ def test_a_notice_sha_must_prefix_match_the_head(*, str_sha: str, bool_accepted:
     assert (str_problem is None) is bool_accepted
 
 
+_STATED_HEAD = "ac93abfa91451bcbc45a32a53307fec1526721d8"
+_NOTICE_CLEAN_SUMMARY = f"""
+<!-- recent_review_status_start -->
+
+No actionable comments were generated in the recent review.
+
+<!-- recent_review_status_end -->
+<!-- final_review_risk_coverage:{{"sourceCommitId":"{_STATED_HEAD}","coveredCommitId":"{_STATED_HEAD}","kind":"reviewed"}} -->
+
+- [ ] <!-- {{"radioGroupId": "utg-output-choice-group-8002573574"}} --> Create a new PR
+[link](https://app.coderabbit.ai/organizations/b856f410/settings)
+
+Reviewing files that changed from the base of the PR and between f235dbcd85366e9f862331c554b30dcf48f304bb and {_STATED_HEAD}.
+"""  # noqa: E501
+
+
+@pytest.mark.parametrize(
+    ("str_body", "str_head", "bool_accepted"),
+    [
+        pytest.param(_NOTICE_CLEAN_SUMMARY, _STATED_HEAD, True, id="states-the-head"),
+        pytest.param(_NOTICE_CLEAN_SUMMARY, _HEAD, False, id="states-an-older-head"),
+        pytest.param(
+            _NOTICE_CLEAN_SUMMARY.replace(
+                f'"coveredCommitId":"{_STATED_HEAD}"', f'"coveredCommitId":"{_SUPERSEDED}"'
+            ),
+            _STATED_HEAD,
+            False,
+            id="covered-commit-disagrees",
+        ),
+        pytest.param(
+            _NOTICE_CLEAN_SUMMARY.replace(f"and {_STATED_HEAD}.", f"and {_SUPERSEDED}."),
+            _STATED_HEAD,
+            False,
+            id="range-end-disagrees",
+        ),
+        pytest.param(
+            _NOTICE_CLEAN_SUMMARY.replace("No actionable comments were", "3 comments were"),
+            _STATED_HEAD,
+            False,
+            id="no-completion-phrase",
+        ),
+    ],
+)
+@pytest.mark.parametrize("str_created", ["2025-12-31T00:00:00Z", "2026-01-02T00:00:00Z"])
+def test_a_notice_is_judged_by_the_commit_it_states(
+    *, str_body: str, str_head: str, bool_accepted: bool, str_created: str
+) -> None:
+    """A CodeRabbit summary, modelled on #1439, counts for the commit it states at any date.
+
+    CodeRabbit edits one comment in place, so its creation date can predate the reviewed push
+    (blueprintx#1446).
+
+    Parameters
+    ----------
+    str_body : str
+        The notice.
+    str_head : str
+        Commit oid of the PR head.
+    bool_accepted : bool
+        Whether the notice may satisfy the gate.
+    str_created : str
+        When the notice was first posted; the head was pushed at ``_HEAD_DATE``.
+    """
+    assert (
+        _load_gate().reviewer_declared_completion(
+            [_notice("coderabbitai", str_body=str_body, str_created=str_created)],
+            set_roster=_ROSTER_NORMALISED,
+            str_push_time=_HEAD_DATE,
+            str_head_oid=str_head,
+        )
+        is bool_accepted
+    )
+
+
+_NOTICE_RANGE_ONLY = _NOTICE_CLEAN_SUMMARY.replace("final_review_risk_coverage:", "").replace(
+    f'"coveredCommitId":"{_STATED_HEAD}",', ""
+)
+
+
+@pytest.mark.parametrize(
+    ("str_body", "str_created", "bool_accepted"),
+    [
+        pytest.param(_NOTICE_RANGE_ONLY, "2025-12-31T00:00:00Z", False, id="range-only-old"),
+        pytest.param(_NOTICE_RANGE_ONLY, "2026-01-02T00:00:00Z", True, id="range-only-new"),
+        pytest.param(
+            _NOTICE_CLEAN_SUMMARY.replace('"kind":"reviewed"', '"kind":"skipped"'),
+            "2025-12-31T00:00:00Z",
+            False,
+            id="marker-not-reviewed-old",
+        ),
+        pytest.param(
+            f"{_NOTICE_CLEAN_SUMMARY}\nReview rate limited.",
+            "2025-12-31T00:00:00Z",
+            False,
+            id="rate-limited-old",
+        ),
+        pytest.param(
+            _NOTICE_CLEAN_SUMMARY.replace("<!-- final_review", "quoted: final_review"),
+            "2025-12-31T00:00:00Z",
+            False,
+            id="marker-quoted-as-text-old",
+        ),
+        pytest.param(
+            _NOTICE_CLEAN_SUMMARY.replace("<!-- final_review", "```\n<!-- final_review").replace(
+                '"reviewed"} -->', '"reviewed"} -->\n```'
+            ),
+            "2025-12-31T00:00:00Z",
+            False,
+            id="marker-in-a-code-fence-old",
+        ),
+        pytest.param(
+            _NOTICE_CLEAN_SUMMARY.replace(
+                f'"coveredCommitId":"{_STATED_HEAD}"', '"coveredCommitId":null'
+            ),
+            "2025-12-31T00:00:00Z",
+            False,
+            id="marker-without-a-commit-old",
+        ),
+    ],
+)
+def test_only_a_finished_review_marker_skips_the_date(
+    *, str_body: str, str_created: str, bool_accepted: bool
+) -> None:
+    """A refused review also prints the range it would have read, so the range needs the date.
+
+    Parameters
+    ----------
+    str_body : str
+        The notice.
+    str_created : str
+        When the notice was first posted; the head was pushed at ``_HEAD_DATE``.
+    bool_accepted : bool
+        Whether the notice may satisfy the gate.
+    """
+    assert (
+        _load_gate().reviewer_declared_completion(
+            [_notice("coderabbitai", str_body=str_body, str_created=str_created)],
+            set_roster=_ROSTER_NORMALISED,
+            str_push_time=_HEAD_DATE,
+            str_head_oid=_STATED_HEAD,
+        )
+        is bool_accepted
+    )
+
+
 def test_an_all_letter_word_is_not_read_as_a_sha() -> None:
     """``acceded`` is seven hex letters and English; only a token with a digit is a sha."""
     assert (
@@ -5075,18 +5220,39 @@ _LIST_WORKFLOWS = (
 _LIST_ROOTS = list(Path(__file__).resolve().parents[4:5])
 
 
+_RE_GATE_RUN = re.compile(
+    r"^[^#\n]*\bpython[\d.]*\s(?:\\\n|[^#;&|\n])*check_review_threads\.py", re.MULTILINE
+)
+
+
+def _read_gate_minutes(str_rel: str) -> int:
+    """Return the shortest timeout bounding the gate run in one workflow.
+
+    A workflow with no step running the gate raises ``ValueError`` from ``min``.
+    """
+    str_text = (_LIST_ROOTS[0] / str_rel).read_text("utf-8")
+    dict_jobs = pytest.importorskip("yaml").safe_load(str_text)["jobs"]
+    return min(
+        min(
+            dict_job["timeout-minutes"],
+            dict_step.get("timeout-minutes", dict_job["timeout-minutes"]),
+        )
+        for dict_job in dict_jobs.values()
+        for dict_step in dict_job.get("steps", [])
+        if _RE_GATE_RUN.search(dict_step.get("run", ""))
+    )
+
+
 @pytest.mark.skipif(
     not _LIST_ROOTS or not (_LIST_ROOTS[0] / "templates").is_dir(),
     reason="workflows are not shipped in a generated project",
 )
 def test_pinned_job_minutes_do_not_exceed_any_workflow() -> None:
-    """A workflow shortened below the pinned cap fails here instead of timing out in CI.
+    """A gate job shortened below the pinned cap fails here instead of timing out in CI.
 
     A missing workflow raises ``FileNotFoundError``, so the test cannot pass by finding none.
     """
-    list_texts = [(_LIST_ROOTS[0] / str_rel).read_text("utf-8") for str_rel in _LIST_WORKFLOWS]
-    list_minutes = [int(m) for t in list_texts for m in re.findall(r"timeout-minutes:\s*(\d+)", t)]
-    assert min(list_minutes) >= _INT_SHORTEST_JOB_MINUTES
+    assert min(map(_read_gate_minutes, _LIST_WORKFLOWS)) >= _INT_SHORTEST_JOB_MINUTES
 
 
 def test_carry_forward_worst_case_fits_half_the_shortest_job_timeout() -> None:

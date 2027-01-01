@@ -260,7 +260,7 @@ copy_online_assets_react() {
     local shared="$BLUEPRINTX_ROOT/templates/common" dest="$PROJECT_PATH"
     local deploy_root="$BLUEPRINTX_ROOT/templates/react-spa-webpack/optional/deploy"
     mkdir -p "$dest/.github/workflows"
-    cp -r "$BLUEPRINTX_ROOT/templates/ts-common/.github/." "$dest/.github"
+    cp -R "$BLUEPRINTX_ROOT/templates/ts-common/.github/." "$dest/.github"
     GITHUB_USERNAME="$GITHUB_USERNAME" envsubst '${GITHUB_USERNAME}' < "$BLUEPRINTX_ROOT/templates/ts-common/dependabot.yml" > "$dest/.github/dependabot.yml"
     cp "$shared/.github/CLAUDE.md" "$dest/.github/CLAUDE.md"
     scaffold_render_gate_parity "$shared/.github/AGENTS.md" "$BLUEPRINTX_ROOT/templates/ts-common/gate-parity.md" "$dest/.github/AGENTS.md"
@@ -284,7 +284,7 @@ copy_online_assets_ts_lib() {
     local shared="$BLUEPRINTX_ROOT/templates/common" skeleton="$BLUEPRINTX_ROOT/templates/ts-lib"
     local dest="$PROJECT_PATH" wf
     mkdir -p "$dest/.github/workflows"
-    cp -r "$BLUEPRINTX_ROOT/templates/ts-common/.github/." "$dest/.github"
+    cp -R "$BLUEPRINTX_ROOT/templates/ts-common/.github/." "$dest/.github"
     GITHUB_USERNAME="$GITHUB_USERNAME" envsubst '${GITHUB_USERNAME}' < "$BLUEPRINTX_ROOT/templates/ts-common/dependabot.yml" > "$dest/.github/dependabot.yml"
     for wf in docs docs-deploy pack-smoke; do
         cp "$skeleton/.github/workflows/$wf.yml" "$dest/.github/workflows/$wf.yml"

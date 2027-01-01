@@ -664,7 +664,7 @@ def _linearised_bases(
     ----------
     str_name : str
         The class to start from.
-    dict_classes : dict of str to ast.ClassDef
+    dict_classes : dict[str, ast.ClassDef]
         Every class defined in this file, by name.
     set_visited : set of str
         Class names already walked, to guard against a base-name cycle.
@@ -696,7 +696,7 @@ def _in_file_mro(str_name: str, *, dict_classes: dict[str, ast.ClassDef]) -> lis
     ----------
     str_name : str
         The class to start from.
-    dict_classes : dict of str to ast.ClassDef
+    dict_classes : dict[str, ast.ClassDef]
         Every class defined in this file, by name.
 
     Returns
@@ -769,9 +769,9 @@ def _effective_table_args(
     ----------
     str_name : str
         The class to resolve.
-    dict_classes : dict of str to ast.ClassDef
+    dict_classes : dict[str, ast.ClassDef]
         Every class defined in this file, by name.
-    dict_own_names : dict of str to list of (str, int)
+    dict_own_names : dict[str, list[tuple[str, int]]]
         Each class's OWN ``__table_args__`` constraint names (see :func:`_table_args_names`).
 
     Returns
@@ -860,9 +860,9 @@ def _shadowed_table_args_problems(
     ----------
     path_file : pathlib.Path
         The module's path, for the message.
-    dict_inheritors : dict of str to list of str
+    dict_inheritors : dict[str, list[str]]
         Each shadowed class, mapped to the models whose lookup discards it.
-    dict_classes : dict of str to ast.ClassDef
+    dict_classes : dict[str, ast.ClassDef]
         Every class defined in this file, by name.
     list_lines : list of str
         The source, split into lines, for the escape-hatch check.

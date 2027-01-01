@@ -17,8 +17,8 @@ fi
 str_scaffold_rel="$(grep '^scaffold=' "$META" | cut -d= -f2-)"
 [ -n "$str_scaffold_rel" ] || { echo "ERROR: no scaffold= in $META" >&2; exit 1; }
 
-git config --global user.email >/dev/null 2>&1 || git config --global user.email "ci-bot@example.com"
-git config --global user.name >/dev/null 2>&1 || git config --global user.name "ci-bot"
+export GIT_AUTHOR_NAME=ci-bot GIT_COMMITTER_NAME=ci-bot
+export GIT_AUTHOR_EMAIL=ci-bot@example.com GIT_COMMITTER_EMAIL=ci-bot@example.com
 
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT

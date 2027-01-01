@@ -384,7 +384,7 @@ def _is_string(cls_value: ast.expr | None) -> TypeGuard[ast.Constant]:
 
     Returns
     -------
-    bool
+    TypeGuard[ast.Constant]
         ``True`` for ``'a'``.
     """
     return isinstance(cls_value, ast.Constant) and isinstance(cls_value.value, str)

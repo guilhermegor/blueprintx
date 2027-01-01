@@ -96,6 +96,20 @@ scaffold_set_origin_head() {
 		print_status "warning" "Could not set origin/HEAD; run: git remote set-head origin -a"
 }
 
+scaffold_stop_push_failed() {
+	local str_project_path="$1" str_slug="$2"
+	scaffold_set_review_trigger_secret
+	print_status "error" \
+		"Repo ${str_slug} exists on GitHub but the first push failed. Stopping; nothing was switched to offline mode."
+	print_status "info" "The project is committed locally in ${str_project_path}, with 'origin' set."
+	print_status "info" "Fix the error above, then run: git -C '${str_project_path}' push -u origin HEAD:main"
+	print_status "info" \
+		"Still to do by hand: default branch, kanban, branch protection (bin/enable_repo_rules.sh) and any later online-only step."
+	print_status "info" \
+		"Or start over: 'gh repo delete ${str_slug}', remove '${str_project_path}', re-run ${SCAFFOLD_RERUN_CMD}."
+	exit 1
+}
+
 scaffold_create_github_repo() {
 	local str_project_path="$1"
 	local str_slug str_vis_choice str_vis_flag
@@ -130,13 +144,10 @@ scaffold_create_github_repo() {
 		--description "$PROJECT_DESCRIPTION" "$str_vis_flag"; then
 		SCAFFOLD_CREATED_REPO="$str_slug"
 		scaffold_enable_delete_branch_on_merge "$str_slug"
+		scaffold_allow_pull_request_target "$str_project_path" "$str_slug"
 		scaffold_set_secret_scan_key
-		if ! git -C "$str_project_path" push -u origin HEAD:main; then
-			print_status "warning" \
-				"Repo ${str_slug} created but the push failed - incomplete; skipped: default branch, kanban."
-			print_status "info" "Fix the error above, then run: git push -u origin HEAD:main"
-			return 0
-		fi
+		git -C "$str_project_path" push -u origin HEAD:main ||
+			scaffold_stop_push_failed "$str_project_path" "$str_slug"
 		gh_run "set the default branch of ${str_slug}" gh repo edit "$str_slug" \
 			--default-branch main ${list_homepage[@]+"${list_homepage[@]}"}
 		scaffold_set_origin_head "$str_project_path"
@@ -235,6 +246,8 @@ scaffold_prompt_git_remote_setup() {
 	if ! scaffold_create_github_repo "$str_project_path"; then
 		scaffold_set_secret_scan_key
 		scaffold_push_initial_commit "$str_project_path"
+		! git -C "$str_project_path" rev-parse '@{u}' >/dev/null 2>&1 ||
+			scaffold_allow_pull_request_target "$str_project_path" "$(scaffold_repo_slug)"
 	fi
 	scaffold_set_review_trigger_secret
 	git -C "$str_project_path" rev-parse '@{u}' >/dev/null 2>&1 || return 1

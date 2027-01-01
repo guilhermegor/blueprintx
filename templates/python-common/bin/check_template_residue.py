@@ -54,7 +54,7 @@ def placeholder_modules(dict_modules: dict[str, pathlib.Path]) -> list[str]:
 
     Parameters
     ----------
-    dict_modules : dict of str to pathlib.Path
+    dict_modules : dict[str, pathlib.Path]
         Every module under ``src/``.
 
     Returns
@@ -80,7 +80,7 @@ def project_packages(
     ----------
     path_root : pathlib.Path
         Project root holding ``pyproject.toml``.
-    dict_modules : dict of str to pathlib.Path
+    dict_modules : dict[str, pathlib.Path]
         Every module under ``src/``.
 
     Returns
@@ -111,7 +111,7 @@ def stale_agents_lines(
     ----------
     path_root : pathlib.Path
         Project root holding ``AGENTS.md``.
-    dict_modules : dict of str to pathlib.Path
+    dict_modules : dict[str, pathlib.Path]
         Every module under ``src/``.
 
     Returns
@@ -202,7 +202,7 @@ def declared_dependencies(path_pyproject: pathlib.Path) -> dict[str, str]:
 
     Returns
     -------
-    dict of str to str
+    dict[str, str]
         Normalised name to declared name, from ``[tool.poetry.dependencies]`` (bar
         ``python``) and ``[project].dependencies``.
     """
@@ -235,7 +235,7 @@ def residue_dependencies(
 
     Parameters
     ----------
-    dict_modules : dict of str to pathlib.Path
+    dict_modules : dict[str, pathlib.Path]
         Every module under ``src/`` that counts as shipped code.
     list_residue : list of str
         The unreachable vendored utils.

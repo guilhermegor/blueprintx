@@ -83,7 +83,7 @@ project/
 | `src/chassis/typing/` | Runtime type enforcement | `ABCTypeCheckerMeta`, `ProtocolTypeCheckerMeta`, `TypeChecker`, `validate` decorators |
 | `src/capabilities/<feature>/` | Feature-specific code | Bounded context with its own domain, application, and infrastructure layers |
 | `src/config/` | Configuration | `startup.py` (shared singletons), YAML files for outputs, webhooks, inputs, emails |
-| `tests/unit/` | Unit tests | Fast, isolated tests for domain logic and use-cases |
+| `tests/unit/` | Unit tests | Fast, isolated tests for domain logic and use-cases; includes the tier's own tests from `templates/ddd-service-native-db/tests/`, which `check_test_copy_lists.py` requires the scaffold to copy |
 | `tests/integration/` | Integration tests | Tests with real databases, APIs, or external services |
 | `tests/performance/` | Performance tests | Load tests, benchmarks, stress tests |
 | `container/` | Container configuration | Dockerfile, docker-compose.yaml, container scripts |

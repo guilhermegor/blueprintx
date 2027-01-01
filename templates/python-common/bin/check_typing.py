@@ -145,7 +145,7 @@ def comment_lines(str_source: str) -> dict[int, str]:
 
     Returns
     -------
-    dict of int to str
+    dict[int, str]
         Comment text keyed by 1-based line number.
     """
     dict_comments: dict[int, str] = {}
@@ -175,7 +175,7 @@ def _escape_reason(
     ----------
     node : ast.FunctionDef or ast.AsyncFunctionDef
         The function that lacks ``@type_checker``.
-    dict_comments : dict of int to str
+    dict_comments : dict[int, str]
         Comment text by line number, from :func:`comment_lines`.
 
     Returns

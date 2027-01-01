@@ -1,10 +1,19 @@
 """Check NumPy docstrings against signatures (params, returns, raises).
 
-Verifies, for every function in the ``src`` and ``tests`` packages, that the
-docstring's documented parameter types and return type match the annotations,
+Verifies, for every function in the ``src``, ``bin`` and ``tests`` packages, that
+the docstring's documented parameter types and return type match the annotations,
 and that the ``Raises`` section agrees with the exceptions actually raised. Type
-mismatches are hard errors (exit 1); missing docstrings, undocumented fixture
-params and raises drift are soft warnings.
+mismatches are hard errors (exit 1).
+
+In ``src/`` and ``bin/`` the required sections are hard errors too (blueprintx#1406):
+no docstring; no ``Parameters`` section when there are arguments besides
+``self``/``cls``; no ``Returns`` section when the return annotation is not ``None``;
+no ``Yields`` section on a generator. A section counts only with its underline and some
+text; a parameter left out of a filled section stays a warning. Private functions are
+included. Exempt: dunders other than ``__init__``, ``@overload`` stubs, functions nested
+inside another function, ``@property`` (``Returns`` only), its setter (``Parameters``
+only), ``-> None``/``NoReturn`` and a missing return annotation. ``tests/`` stays soft,
+since test functions take fixture arguments.
 """
 
 import ast
@@ -476,32 +485,239 @@ def _check_raises(node: ast.AST, *, docstring: str, filepath: str) -> int:
     return warnings
 
 
-def check_file(filepath: str) -> int:
-    """Check type and raises consistency for all functions in a Python file.
+_FUNC_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
+
+_NO_VALUE_RETURNS = {"None", "NoReturn", "Never", "typing.NoReturn", "typing.Never"}
+
+_ATTRIBUTE_DECORATORS = {"property", "cached_property", "setter", "getter", "deleter"}
+
+
+def _nested_function_ids(tree: ast.AST) -> set[int]:
+    """Return the ids of functions defined inside another function.
+
+    Parameters
+    ----------
+    tree : ast.AST
+        The parsed module.
+
+    Returns
+    -------
+    set[int]
+        ``id()`` of every function node that has a function among its ancestors.
+    """
+    set_ids: set[int] = set()
+    for outer in ast.walk(tree):
+        if not isinstance(outer, _FUNC_TYPES):
+            continue
+        for inner in ast.walk(outer):
+            if inner is not outer and isinstance(inner, _FUNC_TYPES):
+                set_ids.add(id(inner))
+    return set_ids
+
+
+def _is_generator(node: ast.AST) -> bool:
+    """Return whether the function's own body yields (nested functions do not count).
+
+    Parameters
+    ----------
+    node : ast.AST
+        A function-definition node.
+
+    Returns
+    -------
+    bool
+        True when a ``yield`` or ``yield from`` belongs to this function itself.
+    """
+    list_stack = list(node.body)
+    while list_stack:
+        cur = list_stack.pop()
+        if isinstance(cur, ast.Yield | ast.YieldFrom):
+            return True
+        if isinstance(cur, (*_FUNC_TYPES, ast.Lambda, ast.ClassDef)):
+            continue
+        list_stack.extend(ast.iter_child_nodes(cur))
+    return False
+
+
+def _decorator_names(node: ast.AST) -> set[str]:
+    """Return the last dotted component of each decorator name on a function.
+
+    Parameters
+    ----------
+    node : ast.AST
+        A function-definition node.
+
+    Returns
+    -------
+    set[str]
+        Decorator names, e.g. ``{"overload", "setter"}``.
+    """
+    set_names: set[str] = set()
+    for deco in node.decorator_list:
+        target = deco.func if isinstance(deco, ast.Call) else deco
+        if isinstance(target, ast.Name):
+            set_names.add(target.id)
+        elif isinstance(target, ast.Attribute):
+            set_names.add(target.attr)
+    return set_names
+
+
+def _has_section(docstring: str, *, name: str) -> bool:
+    """Return whether the docstring has a filled NumPy section of that name.
+
+    Parameters
+    ----------
+    docstring : str
+        The cleaned docstring.
+    name : str
+        Section name, e.g. ``Parameters``.
+
+    Returns
+    -------
+    bool
+        True when the heading (case-insensitive) is underlined and followed by text that is
+        not the next heading.
+    """
+    str_heading = rf"^[ \t]*{name}[ \t]*\n[ \t]*-{{3,}}[ \t]*\n(?:[ \t]*\n)*"
+    str_text = r"(?![^\n]+\n[ \t]*-{3,}[ \t]*$)[ \t]*\S"
+    return re.search(str_heading + str_text, docstring, re.IGNORECASE | re.MULTILINE) is not None
+
+
+def _returns_value(node: ast.AST) -> bool:
+    """Return whether the return annotation promises a value.
+
+    Parameters
+    ----------
+    node : ast.AST
+        A function-definition node.
+
+    Returns
+    -------
+    bool
+        False without an annotation and for ``None``/``NoReturn``/``Never``, quoted or not.
+    """
+    if node.returns is None:
+        return False
+    return ast.unparse(node.returns).strip("'\"") not in _NO_VALUE_RETURNS
+
+
+def _required_sections(node: ast.AST) -> list[str]:
+    """Return the section names the function's signature obliges it to document.
+
+    Parameters
+    ----------
+    node : ast.AST
+        A function-definition node.
+
+    Returns
+    -------
+    list[str]
+        Any of ``Parameters``, ``Returns`` or ``Yields``, in that order. A generator
+        needs ``Yields`` instead of ``Returns``; a property needs no ``Returns`` and its
+        setter no ``Parameters``, since the getter documents the value.
+    """
+    args = node.args
+    list_args = [*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg]
+    list_real = [a for a in list_args if a is not None and a.arg not in {"self", "cls"}]
+    set_decorators = _decorator_names(node)
+    list_required = ["Parameters"] if list_real and "setter" not in set_decorators else []
+    if _is_generator(node):
+        return [*list_required, "Yields"]
+    if _returns_value(node) and not set_decorators & _ATTRIBUTE_DECORATORS:
+        list_required.append("Returns")
+    return list_required
+
+
+def _check_required(node: ast.AST, *, docstring: str | None, filepath: str) -> int:
+    """Count the hard errors for a missing docstring or required section.
+
+    Parameters
+    ----------
+    node : ast.AST
+        A function-definition node that is in scope for the strict rules.
+    docstring : str or None
+        The function's cleaned docstring, ``None`` when it has none.
+    filepath : str
+        Source file (for messages).
+
+    Returns
+    -------
+    int
+        Number of hard errors reported.
+    """
+    if not docstring:
+        print(f"❌ Missing docstring in {node.name}() at line {node.lineno} ({filepath})")
+        return 1
+    errors = 0
+    for str_name in _required_sections(node):
+        if not _has_section(docstring, name=str_name):
+            print(
+                f"❌ Missing or empty {str_name} section in {node.name}()"
+                f" at line {node.lineno} ({filepath})"
+            )
+            errors += 1
+    return errors
+
+
+def _strict_applies(node: ast.AST, *, nested: set[int]) -> bool:
+    """Return whether the strict required-section rules apply to a node.
+
+    Parameters
+    ----------
+    node : ast.AST
+        Any AST node.
+    nested : set[int]
+        Output of :func:`_nested_function_ids`.
+
+    Returns
+    -------
+    bool
+        False for non-functions, nested functions, ``@overload`` stubs and dunders
+        other than ``__init__``.
+    """
+    if not isinstance(node, _FUNC_TYPES) or id(node) in nested:
+        return False
+    if "overload" in _decorator_names(node):
+        return False
+    is_dunder = node.name.startswith("__") and node.name.endswith("__")
+    return not is_dunder or node.name == "__init__"
+
+
+def check_file(filepath: str, *, strict: bool = False) -> int:
+    """Check type, raises and (when strict) required-section rules for a Python file.
 
     Parameters
     ----------
     filepath : str
         Path to the Python source file.
+    strict : bool, optional
+        When True, a missing docstring or missing ``Parameters``/``Returns``/``Yields``
+        section is a hard error. Used for ``src/`` and ``bin/``; ``tests/`` stays False.
 
     Returns
     -------
     int
-        Number of hard (type-mismatch) errors found. Soft style warnings
-        (missing docstrings, undocumented fixture params, exception-doc drift) are
-        printed but do not count toward the failing total.
+        Number of hard errors found (type mismatches, plus missing docstrings and
+        sections when ``strict``). Soft style warnings (missing docstrings outside
+        strict mode, undocumented fixture params, exception-doc drift) are printed
+        but do not count toward the failing total.
     """
     errors = 0
     warnings = 0
     with open(filepath, encoding="utf-8") as fh:
         tree = ast.parse(fh.read(), filename=filepath)
+    set_nested = _nested_function_ids(tree)
     for node in ast.walk(tree):
+        bool_required = strict and _strict_applies(node, nested=set_nested)
+        if bool_required:
+            errors += _check_required(node, docstring=ast.get_docstring(node), filepath=filepath)
         if not _is_checkable(node):
             continue
         docstring = ast.get_docstring(node)
         if not docstring:
-            print(f"⚠️  Missing docstring in {node.name}() at line {node.lineno} ({filepath})")
-            warnings += 1
+            if not bool_required:
+                print(f"⚠️  Missing docstring in {node.name}() at line {node.lineno} ({filepath})")
+                warnings += 1
             continue
         if node.returns is not None:
             ret_errors, ret_warnings = _check_return_type(
@@ -525,12 +741,16 @@ if __name__ == "__main__":
         if hasattr(cls_stream, "reconfigure"):
             cls_stream.reconfigure(encoding="utf-8", errors="replace")
 
-    targets = list(pathlib.Path("src").rglob("*.py")) + list(pathlib.Path("tests").rglob("*.py"))
-    if not targets:
-        print("❌ no Python files found under src/ or tests/ — refusing to report success.")
+    src_targets = list(pathlib.Path("src").rglob("*.py"))
+    if not src_targets:
+        print("❌ no Python files found under src/ — refusing to report success.")
         sys.exit(1)
+    strict_targets = src_targets + list(pathlib.Path("bin").rglob("*.py"))
+    soft_targets = list(pathlib.Path("tests").rglob("*.py"))
+    targets = strict_targets + soft_targets
 
-    total_errors = sum(check_file(str(p)) for p in targets)
+    total_errors = sum(check_file(str(p), strict=True) for p in strict_targets)
+    total_errors += sum(check_file(str(p)) for p in soft_targets)
     if total_errors == 0:
         print(f"✅ docstring consistency OK ({len(targets)} file(s) checked)")
     sys.exit(1 if total_errors > 0 else 0)
