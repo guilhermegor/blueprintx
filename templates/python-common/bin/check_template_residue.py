@@ -9,6 +9,7 @@ make. The report fails only under ``--strict``.
 
 import argparse
 import ast
+import itertools
 import pathlib
 import re
 import sys
@@ -25,8 +26,9 @@ RE_NAME_SEPARATORS = re.compile(r"[-_.]+")
 RE_STALE_AGENTS = re.compile(
     r"^\s*main\.py\s+# library core / entry point"
     r"|dump everything into `main\.py`"
-    r"|^#+\s+Placeholder files\b",
 )
+RE_PLACEHOLDER_HEADING = re.compile(r"^(#+)\s+Placeholder files\b")
+RE_MAIN_FILE = re.compile(r"\bmain\.py\b")
 
 
 def is_placeholder(path_file: pathlib.Path) -> bool:
@@ -102,6 +104,33 @@ def project_packages(
     return (set_named & set_shipped) or set_shipped
 
 
+def is_stale_line(list_lines: list[str], *, int_index: int) -> bool:
+    """Say whether an ``AGENTS.md`` line describes the deleted placeholder ``main.py``.
+
+    Parameters
+    ----------
+    list_lines : list of str
+        The file's lines.
+    int_index : int
+        The line to judge.
+
+    Returns
+    -------
+    bool
+        True for a stale instruction, and for a ``Placeholder files`` heading whose section
+        names ``main.py``; the same heading over other files is legitimate.
+    """
+    str_line = list_lines[int_index]
+    cls_heading = RE_PLACEHOLDER_HEADING.match(str_line)
+    if not cls_heading:
+        return bool(RE_STALE_AGENTS.search(str_line))
+    re_end = re.compile(rf"^#{{1,{len(cls_heading[1])}}}\s")
+    iter_section = itertools.takewhile(
+        lambda str_text: not re_end.match(str_text), list_lines[int_index + 1 :]
+    )
+    return any(RE_MAIN_FILE.search(str_text) for str_text in iter_section)
+
+
 def stale_agents_lines(
     path_root: pathlib.Path, *, dict_modules: dict[str, pathlib.Path]
 ) -> list[str]:
@@ -130,7 +159,7 @@ def stale_agents_lines(
     return [
         f"AGENTS.md:{int_line}: {str_text.strip()}"
         for int_line, str_text in enumerate(list_lines, start=1)
-        if RE_STALE_AGENTS.search(str_text)
+        if is_stale_line(list_lines, int_index=int_line - 1)
     ]
 
 

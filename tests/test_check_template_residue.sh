@@ -180,8 +180,18 @@ test_empty_src_fails() {
 }
 
 make_agents() {
-    printf '# A\n\n```\n    main.py                # library core / entry point — rename\n```\n\n- Do not dump everything into `main.py`.\n\n## Placeholder files (remove before 1.0.0)\n' \
+    printf '# A\n\n```\n    main.py                # library core / entry point — rename\n```\n\n- Do not dump everything into `main.py`.\n\n## Placeholder files (remove before 1.0.0)\n\nDelete `main.py`.\n' \
         > "$1/AGENTS.md"
+}
+
+test_legitimate_placeholder_heading_passes() {
+    local str_root
+    str_root="$(make_project)"
+    drop_main "$str_root"
+    printf '# A\n\n## Placeholder files\n\nThe `.gitkeep` files keep domain.py folders.\n\n## Layout\n\n`main.py` is gone.\n' \
+        > "$str_root/AGENTS.md"
+    expect "heading over other files" pass "$str_root" "0 unreachable" --strict
+    rm -rf "$str_root"
 }
 
 drop_main() {
