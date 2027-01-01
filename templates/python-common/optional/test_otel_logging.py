@@ -5,40 +5,40 @@ placements, mirroring ``tests/unit/test_typing.py``.
 """
 
 from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import logging
+import threading
 
 import pytest
 
 
 try:
     from utils.otel_logging import (
+        _build_otel_handler,
         _is_cleartext_with_credentials,
-        _reject_credential_forwarding_redirects,
         _signal_override,
         configure_otel_logging,
     )
 except ModuleNotFoundError:
     from chassis.otel_logging import (
+        _build_otel_handler,
         _is_cleartext_with_credentials,
-        _reject_credential_forwarding_redirects,
         _signal_override,
         configure_otel_logging,
     )
 
 
-def test_signal_override_prefers_a_set_but_empty_signal_variable(
+def test_signal_override_ignores_a_set_but_empty_signal_variable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A present-but-empty signal variable wins over the generic one.
-
-    The negative control for the `or`-chain defect: `""` is falsy, so an `or` fell through to
-    the generic value while the SDK — which keys on presence — used the empty override. The
-    two then disagreed about which endpoint was in play.
-    """
+    """An empty signal variable defers to the generic one, as the exporter does."""
     monkeypatch.setenv("BX_TEST_SIGNAL", "")
     monkeypatch.setenv("BX_TEST_GENERIC", "http://generic.example:4318")
 
-    assert _signal_override("BX_TEST_SIGNAL", str_generic_var="BX_TEST_GENERIC") == ""
+    assert (
+        _signal_override("BX_TEST_SIGNAL", str_generic_var="BX_TEST_GENERIC")
+        == "http://generic.example:4318"
+    )
 
 
 def test_signal_override_falls_back_when_the_signal_variable_is_absent(
@@ -54,19 +54,56 @@ def test_signal_override_falls_back_when_the_signal_variable_is_absent(
     )
 
 
-def test_reject_redirects_sets_max_redirects_to_zero() -> None:
-    """The exporter's session is hardened so a 3xx cannot forward credential headers."""
-    cls_exporter = type("FakeExporter", (), {"_session": type("FakeSession", (), {})()})()
+@pytest.fixture
+def list_redirected_paths(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
+    """Export one record to a loopback collector that answers with a redirect.
 
-    _reject_credential_forwarding_redirects(cls_exporter)
+    Parameters
+    ----------
+    monkeypatch : pytest.MonkeyPatch
+        Pytest-provided environment patcher.
 
-    assert cls_exporter._session.max_redirects == 0
+    Yields
+    ------
+    list[str]
+        The request paths the server received.
+    """
+    list_paths: list[str] = []
+
+    class _RedirectingHandler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:  # noqa: N802
+            list_paths.append(self.path)
+            self.send_response(307)
+            self.send_header("Location", "/elsewhere")
+            self.end_headers()
+
+    cls_server = HTTPServer(("127.0.0.1", 0), _RedirectingHandler)
+    threading.Thread(target=cls_server.serve_forever, daemon=True).start()
+    monkeypatch.delenv("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", raising=False)
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", f"http://127.0.0.1:{cls_server.server_port}")
+    cls_handler = _build_otel_handler()
+    cls_handler.handle(logging.makeLogRecord({"msg": "probe", "levelno": logging.ERROR}))
+    cls_handler._logger_provider.shutdown()
+    yield list_paths
+    cls_server.shutdown()
+    cls_server.server_close()
 
 
-def test_reject_redirects_raises_when_the_session_is_absent() -> None:
-    """A renamed vendor internal must fail closed, never export unprotected."""
-    with pytest.raises(RuntimeError, match="CWE-319"):
-        _reject_credential_forwarding_redirects(object())
+def test_exporter_never_follows_a_redirect(list_redirected_paths: list[str]) -> None:
+    """A 3xx must not carry the credential headers to the redirect target (CWE-319)."""
+    assert list_redirected_paths == ["/v1/logs"]
+
+
+def test_building_the_handler_leaves_global_logging_alone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The handler is attached only where asked: no root handler, no patched logging call."""
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318")
+    tuple_before = (logging.basicConfig, list(logging.getLogger().handlers))
+
+    _build_otel_handler()
+
+    assert (logging.basicConfig, list(logging.getLogger().handlers)) == tuple_before
 
 
 def test_configure_otel_logging_no_endpoint_sends_nothing(monkeypatch: pytest.MonkeyPatch) -> None:

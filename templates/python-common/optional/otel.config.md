@@ -4,9 +4,15 @@
 Added when the project was scaffolded with OTLP log export. These are the standard OpenTelemetry
 variable names, read by the SDK itself. Leave `OTEL_EXPORTER_OTLP_ENDPOINT` empty to opt out:
 with no endpoint, `otel_logging.py` never imports `opentelemetry` and never sends a byte over
-the network, and the local `logging.FileHandler` is unaffected. The Python Logs signal has
-"Development" status upstream (Traces and Metrics are Stable); see the module docstring of
-`otel_logging.py` for the source and the fire-and-forget rationale that follows from it.
+the network, and the local `logging.FileHandler` is unaffected. A failure to start the
+exporter is logged as a warning and never stops the application.
+
+**Versions.** `opentelemetry-api`, `-sdk` and `-exporter-otlp-proto-http` share one `1.x` line.
+`opentelemetry-instrumentation-logging` provides the handler; it is still a beta `0.NNb` release and
+must be the one built for that line (`1.46.2` goes with `0.67b2`). Move all four together.
+
+The exporter does not follow redirects, so credential headers never reach a redirect target. It
+counts a `3xx` answer as delivered, so point the endpoint at its final URL.
 
 | Variable | In .env.example | Read when | Required | Default | Example | Notes |
 |---|---|---|---|---|---|---|

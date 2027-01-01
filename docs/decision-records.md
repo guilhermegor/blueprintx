@@ -2484,12 +2484,22 @@ scaffold scripts no longer append comment lines to a generated `pyproject.toml`.
       `http://localhost:4318`), and refusing none would ship an API key in the clear. An
       unparseable endpoint with credentials is refused. The error names the endpoint, because the
       fix is to change it, and never the header values, which are the credential.
-    - Redirects (CWE-319): the guard above vets the configured endpoint, but `requests` follows a
-      3xx by itself and re-sends the OTLP headers, the API key, to whatever host the hop names, over
-      `http://` if it says so. `max_redirects = 0` makes requests raise `TooManyRedirects` on the
-      first hop. `_session` is a vendor internal read through `getattr` and its absence is fatal on
-      purpose: if a future release renames it, the right outcome is "no export", never "export with
-      credentials unprotected". The raise is caught by the fire-and-forget handler in the caller.
+    - Redirects (CWE-319): the exporter of `opentelemetry-sdk` 1.46 sends every request with
+      `allow_redirects=False`, so the former `max_redirects = 0` patch on its private `_session`
+      (which no longer exists) is gone. `test_otel_logging.py` proves the behaviour against a
+      loopback server that redirects, so an SDK release that follows redirects again fails there.
+      A `3xx` now counts as delivered upstream, so those records are dropped silently.
+    - Handler (blueprintx#1495): `LoggingHandler` left `opentelemetry-sdk` after 1.44, so the
+      module uses the one of `opentelemetry-instrumentation-logging`, the replacement the SDK
+      named. Its handler class patches nothing global (only `LoggingInstrumentor` does, and it is
+      not called). `log_code_attributes=True` keeps the `code.*` attributes. One difference: a
+      non-string message with no arguments is now exported as its string form. A small own handler
+      was rejected: it would duplicate severity mapping, exception attributes and the recursion
+      guard. The package is a beta `0.NNb` release, pinned to the line of the SDK.
+    - Precedence: an empty `OTEL_EXPORTER_OTLP_LOGS_*` variable falls back to the generic one.
+      The 1.46 exporter resolves it that way; 1.44 kept the empty value. The cleartext guard must
+      follow the exporter, or an empty logs-headers variable would hide the generic credential
+      that is in fact sent.
     - Fire-and-forget, deliberately: a failure must never become an application outage, raising
       would turn an unreachable collector into a crashed scaffolded project, and the `FileHandler`
       already gives the message somewhere to land. This is the one place a silently swallowed
