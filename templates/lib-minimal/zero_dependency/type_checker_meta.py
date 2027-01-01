@@ -9,6 +9,10 @@ import sys
 from types import FunctionType
 from typing import ForwardRef, NewType, get_origin, get_type_hints
 
+if sys.version_info >= (3, 14):
+    import annotationlib
+
+
 from .type_checker import type_checker
 
 
@@ -106,6 +110,29 @@ def _class_body(*, cls_owner: type) -> dict[str, object]:
 
 
 @type_checker
+def _own_annotations(*, cls_owner: type) -> dict[str, object]:
+    """Return the annotations the class body itself declares, without evaluating them.
+
+    Python 3.14 evaluates annotations when they are read, and no longer keeps them in the
+    class ``__dict__``. The ``FORWARDREF`` format gives a reference instead of raising for a
+    name that exists only under ``TYPE_CHECKING``.
+
+    Parameters
+    ----------
+    cls_owner : type
+        The class.
+
+    Returns
+    -------
+    dict[str, object]
+        Annotation per name; inherited names are not included.
+    """
+    if sys.version_info >= (3, 14):
+        return annotationlib.get_annotations(cls_owner, format=annotationlib.Format.FORWARDREF)
+    return cls_owner.__dict__.get("__annotations__", {})
+
+
+@type_checker
 def _read_annotation(*, cls_owner: type, str_field: str) -> object:
     """Return a field annotation with the class's own name dropped from dotted paths.
 
@@ -127,7 +154,8 @@ def _read_annotation(*, cls_owner: type, str_field: str) -> object:
         The annotation, shortened when it is a string naming the class before one of its
         own class-body names.
     """
-    annotation = cls_owner.__annotations__[str_field]
+    annotation = _own_annotations(cls_owner=cls_owner)[str_field]
+    annotation = getattr(annotation, "__forward_arg__", annotation)
     if not isinstance(annotation, str):
         return annotation
     return re.sub(
@@ -146,6 +174,8 @@ def _evaluate_field(
     The ``ForwardRef`` keeps the annotation's shape, so ``list[Later]`` stays a list of
     ``Later``. A dotted or subscripted missing name cannot be stood in for, and checking
     against a part of it would refuse right values, so the annotation is left unchecked.
+    From Python 3.14 the stand-in is ``object``: ``get_type_hints`` would resolve a
+    ``ForwardRef`` in the subclass module.
 
     Parameters
     ----------
@@ -172,7 +202,9 @@ def _evaluate_field(
         )[str_field]
     except NameError as err:
         str_missing = str(err.name)
-        cls_ref = ForwardRef(str_missing, module=str_module)
+        cls_ref = (
+            object if sys.version_info >= (3, 14) else ForwardRef(str_missing, module=str_module)
+        )
         with contextlib.suppress(AttributeError, TypeError):
             return _evaluate_field(
                 cls_stub=cls_stub,
@@ -229,9 +261,9 @@ def _resolve_field(*, cls_owner: type, str_field: str) -> object:
 def _needs_binding(*, cls: type, cls_owner: type, str_field: str) -> bool:
     """Tell whether the module of ``cls`` would get a field's annotation wrong.
 
-    True for a field inherited from another module, and for one that names something the
-    class body defines. Every other annotation is left as written, so a forward reference
-    still resolves on use.
+    True for a field inherited from another module, for one that names something the class
+    body defines, and for one that Python 3.14 could only read as a ``ForwardRef``. Every
+    other annotation is left as written, so a forward reference still resolves on use.
 
     Parameters
     ----------
@@ -249,8 +281,11 @@ def _needs_binding(*, cls: type, cls_owner: type, str_field: str) -> bool:
     """
     str_annotation = str(_read_annotation(cls_owner=cls_owner, str_field=str_field))
     set_words = set(re.findall(r"(?<![\w.])\w+", str_annotation))
-    return cls_owner.__module__ != cls.__module__ or not set_words.isdisjoint(
-        _class_body(cls_owner=cls_owner)
+    is_unevaluated = hasattr(_own_annotations(cls_owner=cls_owner)[str_field], "__forward_arg__")
+    return (
+        is_unevaluated
+        or cls_owner.__module__ != cls.__module__
+        or not set_words.isdisjoint(_class_body(cls_owner=cls_owner))
     )
 
 
@@ -281,7 +316,7 @@ def _bind_field_modules(*, cls: type, fn_init: FunctionType) -> None:
         str_field: base
         for base in reversed(cls.__mro__)
         if "__dataclass_fields__" in base.__dict__
-        for str_field in base.__dict__.get("__annotations__", {})
+        for str_field in _own_annotations(cls_owner=base)
     }
     fn_init.__annotations__.update(
         {

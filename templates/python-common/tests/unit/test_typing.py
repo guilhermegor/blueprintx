@@ -995,3 +995,36 @@ def test_inherited_nested_class_keeps_its_prefix_in_a_subclass(
     )
     cls_kind = cls_parent.Node.Kind()
     assert cls_child.Child(cls_kind).other is cls_kind
+
+
+_LAZY_UNION_SOURCE = """
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from decimal import Decimal
+
+@dataclass
+class Money(metaclass=TypeChecker):
+    amount: Decimal | None = None
+"""
+
+
+@pytest.mark.skipif(sys.version_info < (3, 14), reason="needs deferred annotations")
+def test_own_type_only_union_without_future_import_is_definable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Python 3.14 allows the class body to name a ``TYPE_CHECKING``-only type unquoted.
+
+    Parameters
+    ----------
+    monkeypatch : pytest.MonkeyPatch
+        Restores ``sys.modules``.
+    """
+    cls_module = _load_module(
+        monkeypatch=monkeypatch,
+        str_name=f"lazy_union_{uuid4().hex}",
+        str_source=_LAZY_UNION_SOURCE,
+        TypeChecker=TypeChecker,
+    )
+    assert cls_module.Money(None).amount is None

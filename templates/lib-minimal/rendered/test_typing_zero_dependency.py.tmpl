@@ -1450,3 +1450,69 @@ class _BareSeed(metaclass=TypeChecker):
 def test_bare_initvar_accepts_any_value() -> None:
     """A bare ``InitVar`` has no type to check."""
     assert _BareSeed("text") == _BareSeed()
+
+
+_LAZY_UNION_SOURCE = """
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from decimal import Decimal
+
+@dataclass
+class Money(metaclass=TypeChecker):
+    amount: Decimal | None = None
+"""
+
+
+@pytest.mark.skipif(sys.version_info < (3, 14), reason="needs deferred annotations")
+def test_own_type_only_union_without_future_import_is_definable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Python 3.14 allows the class body to name a ``TYPE_CHECKING``-only type unquoted.
+
+    Parameters
+    ----------
+    monkeypatch : pytest.MonkeyPatch
+        Restores ``sys.modules``.
+    """
+    cls_module = _load_module(
+        monkeypatch=monkeypatch,
+        str_name=f"lazy_union_{uuid4().hex}",
+        str_source=_LAZY_UNION_SOURCE,
+        TypeChecker=TypeChecker,
+    )
+    assert cls_module.Money(None).amount is None
+
+
+_LAZY_FUNCTION_SOURCE = """
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from decimal import Decimal
+
+@type_checker
+def take(amount: Decimal, count: int = 0) -> int:
+    return count
+"""
+
+
+@pytest.mark.skipif(sys.version_info < (3, 14), reason="needs deferred annotations")
+def test_function_with_a_lazy_type_only_name_checks_its_other_parameters(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An unquoted ``TYPE_CHECKING``-only name does not stop the function from being wrapped.
+
+    Parameters
+    ----------
+    monkeypatch : pytest.MonkeyPatch
+        Restores ``sys.modules``.
+    """
+    cls_module = _load_module(
+        monkeypatch=monkeypatch,
+        str_name=f"lazy_function_{uuid4().hex}",
+        str_source=_LAZY_FUNCTION_SOURCE,
+        type_checker=type_checker,
+    )
+    with pytest.raises(TypeError, match="count"):
+        cls_module.take(1, "x")

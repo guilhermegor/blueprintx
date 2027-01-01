@@ -17,6 +17,7 @@ from collections.abc import Callable
 from dataclasses import InitVar
 import functools
 import inspect
+import sys
 import types
 from typing import (
     Any,
@@ -28,6 +29,10 @@ from typing import (
     get_origin,
     get_type_hints,
 )
+
+
+if sys.version_info >= (3, 14):
+    import annotationlib
 
 
 _P = ParamSpec("_P")
@@ -283,6 +288,42 @@ def _check_call(
         )
 
 
+def _read_signature(fn_target: Callable[_P, _R]) -> inspect.Signature:
+    """Return the signature without evaluating annotations that cannot be evaluated.
+
+    Parameters
+    ----------
+    fn_target : Callable[_P, _R]
+        The decorated function.
+
+    Returns
+    -------
+    inspect.Signature
+        The signature; from Python 3.14, an unavailable name stays a ``ForwardRef``.
+    """
+    if sys.version_info >= (3, 14):
+        return inspect.signature(fn_target, annotation_format=annotationlib.Format.FORWARDREF)
+    return inspect.signature(fn_target)
+
+
+def _read_annotations(fn_target: Callable[_P, _R]) -> dict[str, object]:
+    """Return the annotations of ``fn_target`` without raising for an unavailable name.
+
+    Parameters
+    ----------
+    fn_target : Callable[_P, _R]
+        The decorated function.
+
+    Returns
+    -------
+    dict[str, object]
+        Annotation per parameter name.
+    """
+    if sys.version_info >= (3, 14):
+        return annotationlib.get_annotations(fn_target, format=annotationlib.Format.FORWARDREF)
+    return getattr(fn_target, "__annotations__", {})
+
+
 def _resolve_one(
     *, fn_target: Callable[_P, _R], str_name: str, annotation: object
 ) -> dict[str, object]:
@@ -326,7 +367,7 @@ def _resolve_each(fn_target: Callable[_P, _R]) -> dict[str, object]:
         The annotations that resolved.
     """
     dict_hints: dict[str, object] = {}
-    for str_name, annotation in getattr(fn_target, "__annotations__", {}).items():
+    for str_name, annotation in _read_annotations(fn_target).items():
         dict_one = _resolve_one(fn_target=fn_target, str_name=str_name, annotation=annotation)
         dict_hints.update(dict_one)
     return dict_hints
@@ -365,7 +406,7 @@ def type_checker(fn_target: Callable[_P, _R]) -> Callable[_P, _R]:
     Callable[_P, _R]
         The wrapped function, with its signature and docstring preserved.
     """
-    cls_signature = inspect.signature(fn_target)
+    cls_signature = _read_signature(fn_target)
     fn_expected = functools.cache(
         lambda: {
             str_name: _expected_classes(hint)
