@@ -1101,6 +1101,10 @@ is shaped as it is; a generated project gets the behavior, not the history.
   not delete it as noise. A warning is ignored by source, never by class alone: a bare
   `ignore::DeprecationWarning` hides every deprecation, including ones aimed at this code.
   With the four blanket lines removed the suite emitted four warnings, all from one vendor.
+  `tmp_path_retention_policy = failed` removes a passing test's `tmp_path` (#1474): the gate
+  tests build many git repositories there, and on a tmpfs `/tmp` the limit reached first is the
+  inode count (`df -i`, not `df -h`). Measured on the unit suite: 10,368 files left before, 2
+  after. A killed run still leaves its folders; the setting only shrinks them.
 - **`requirements.txt`** is the bootstrap install. `poetry-plugin-export` is pinned here and not
   only as a dev dependency: a dev dependency reaches the project venv and nothing else, so the
   recipe would work from an activated shell and fail from cron, CI and the offline host it
