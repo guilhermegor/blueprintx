@@ -161,7 +161,8 @@ def extract_all(
     Returns
     -------
     list of pathlib.Path
-        The extracted file paths, in archive order.
+        The paths actually written, in archive order; ``zipfile`` sanitises names such as
+        ``../x``, so they can differ from the archive names.
 
     Raises
     ------
@@ -172,8 +173,10 @@ def extract_all(
     path_dest_dir.mkdir(parents=True, exist_ok=True)
     bytes_pwd = str_password.encode() if str_password else None
     with zipfile.ZipFile(path_zip) as cls_zip:
-        cls_zip.extractall(path_dest_dir, pwd=bytes_pwd)
-        return [path_dest_dir / str_name for str_name in cls_zip.namelist()]
+        return [
+            Path(cls_zip.extract(str_name, path_dest_dir, bytes_pwd))
+            for str_name in cls_zip.namelist()
+        ]
 
 
 @type_checker
