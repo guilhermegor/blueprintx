@@ -999,6 +999,12 @@ is shaped as it is; a generated project gets the behavior, not the history.
 
 ### Small config files
 
+- **`poetry.toml` sets `installer.re-resolve = false` (#1486).** Poetry 2.0 to 2.2 resolve again
+  at install time by default, so a lock that splits one package by Python marker could install
+  the entry meant for another Python. 2.3.0 changed the default, but `requirements.txt` floors
+  Poetry only where `bin/venv.sh` or `bin/run.sh` install it; a developer's own `poetry install`
+  can still be older. Poetry before 2.0 ignores the key. A lock older than format 2.1 is still
+  resolved again.
 - **`.codespellrc`.**
     - `skip` is the single source both gates read: `poe lint` scans the whole tree and
       pre-commit only staged files, so they agree only because the skip lives here.

@@ -18,6 +18,10 @@ bash bin/venv.sh      # create the Poetry venv + install deps, poethepoet includ
 poetry run poe init   # .env (when the tier ships one), venv, git hooks, GitHub helpers
 ```
 
+Local installs follow `poetry.lock` too: `poetry.toml` sets `installer.re-resolve = false`,
+because Poetry 2.0 to 2.2 otherwise resolve again at install time. If `pyproject.toml` changed
+after the lock was written, `poetry install` stops: run `poetry lock` and commit the result.
+
 If `poetry` is not on `PATH`, `bash bin/poe_exec.sh <task>` does the same: it finds the venv's
 `poe` without depending on `poetry`, and wires the corporate CA bundle when `bin/corporate_ca.pem`
 exists. See the README's "`poetry run poe` or `bash bin/poe_exec.sh`?" table.

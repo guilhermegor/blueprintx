@@ -171,6 +171,13 @@ repos:
         pass_filenames: false
         files: ^(templates/python-common/bin/(check_logo_sync\.sh|lib/common\.sh)|tests/test_check_logo_sync\.sh)$
 
+      - id: poetry-toml-honours-lock
+        name: local installs take the versions poetry.lock gives (blueprintx#1486)
+        entry: bash tests/test_poetry_toml_honours_lock.sh
+        language: system
+        pass_filenames: false
+        files: ^(templates/python-common/poetry\.toml|tests/test_poetry_toml_honours_lock\.sh)$
+
       - id: function-length
         name: function length (60 lines, docstring excluded)
         entry: python3 templates/python-common/bin/check_function_length.py --root .
