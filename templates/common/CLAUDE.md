@@ -199,7 +199,8 @@ too (`frozen`, `slots`, `InitVar` and inheritance included). Only constructor ar
 checked: defaults, `default_factory` results, `field(init=False)` and later assignments are
 not. The beartype engine refuses `Self` in a field or method annotation when the class is
 defined, so write the class name instead; the zero-dependency engine leaves a `Final` field
-unchecked. `utils/typing/` is the one place `Any` is the honest signature (it inspects values
+unchecked. Under beartype, a field type imported only under `TYPE_CHECKING` fails when the
+object is created. `utils/typing/` is the one place `Any` is the honest signature (it inspects values
 of any type) and is exempt from `disallow_any_explicit`. The package ships from
 `templates/python-common/optional/typing/`.
 
