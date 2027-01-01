@@ -125,7 +125,7 @@ do GitHub:
   `python -m build` e publica por **OIDC trusted publishing** (`pypa/gh-action-pypi-publish`) —
   nenhum segredo de token é necessário.
 - O CI e os workflows de release instalam o que o `poetry.lock` define para o Python de cada um
-  (`POETRY_INSTALLER_RE_RESOLVE: "false"`; o Poetry 2 resolve de novo na instalação por padrão).
+  (`POETRY_INSTALLER_RE_RESOLVE: "false"`; o Poetry 2.0 a 2.2 resolve de novo na instalação).
   Um release para com um lock desatualizado: rode `poetry lock` e faça commit do resultado.
 - O changelog é regenerado a partir das tags no momento do release/build (`poe changelog`
   localmente); o CI nunca faz commit do `CHANGELOG.md` na branch padrão protegida.

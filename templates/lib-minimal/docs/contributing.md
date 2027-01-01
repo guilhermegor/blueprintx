@@ -119,7 +119,7 @@ Releases are **tag-driven and secret-free** when the project is connected to a G
   and publishes via **OIDC trusted publishing** (`pypa/gh-action-pypi-publish`) — no token secrets
   are needed.
 - CI and the release workflows install what `poetry.lock` gives for their Python
-  (`POETRY_INSTALLER_RE_RESOLVE: "false"`; Poetry 2 re-resolves at install time by default).
+  (`POETRY_INSTALLER_RE_RESOLVE: "false"`; Poetry 2.0 to 2.2 re-resolve at install time by default).
   A release stops on an outdated lock: run `poetry lock` and commit the result.
 - The changelog is regenerated from tags at release/build time (`poe changelog` locally); CI never
   commits `CHANGELOG.md` back to the protected default branch.
