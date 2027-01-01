@@ -5,6 +5,8 @@ from pathlib import Path
 import shutil
 import subprocess
 
+import pytest
+
 
 PATH_VENV_SH = Path(__file__).resolve().parents[2] / "bin" / "venv.sh"
 STR_BASH = shutil.which("bash") or "bash"
@@ -75,3 +77,43 @@ def test_venv_sh_runs_from_project_root_not_callers_cwd(tmp_path: Path) -> None:
 
     assert cls_proc.returncode == 0, cls_proc.stderr
     assert set(path_log.read_text().splitlines()) == {str(path_project.resolve())}
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git not available")
+def test_venv_sh_never_trusts_a_folder_owned_by_someone_else(tmp_path: Path) -> None:
+    """Environment setup must not write ``safe.directory``: only ``poe precommit`` may.
+
+    Parameters
+    ----------
+    tmp_path : Path
+        Holds the project, a git repository and a fake home.
+
+    Returns
+    -------
+    None
+    """
+    path_bin = tmp_path / "project" / "bin"
+    path_bin.parent.mkdir()
+    shutil.copytree(PATH_VENV_SH.parent, path_bin)
+    path_script = path_bin / "venv.sh"
+    str_text = path_script.read_text(encoding="utf-8")
+    path_script.write_text(str_text.replace('\nmain "$@"\n', "\n"), encoding="utf-8")
+    path_config = tmp_path / "gitconfig"
+    subprocess.run(  # noqa: S603
+        [str(shutil.which("git")), "init", "-q", str(path_bin.parent)], check=True
+    )
+
+    subprocess.run(  # noqa: S603
+        [STR_BASH, "-c", 'source "$1"; install_git_hooks', "_", path_script.as_posix()],
+        capture_output=True,
+        check=True,
+        cwd=path_bin.parent,
+        env={
+            **os.environ,
+            "GIT_TEST_ASSUME_DIFFERENT_OWNER": "1",
+            "GIT_CONFIG_GLOBAL": str(path_config),
+            "HOME": str(tmp_path),
+        },
+    )
+
+    assert not path_config.exists()
