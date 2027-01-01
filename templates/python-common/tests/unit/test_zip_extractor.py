@@ -17,7 +17,7 @@ from src.utils.zip_extractor import (
 )
 
 
-# `zipfile` cannot write encrypted archives: `zip -P secret`, one member a.txt = "alpha".
+STR_ZIP_KEY = "secret"
 STR_ENCRYPTED_ZIP_B64 = (
     "UEsDBAoACQAAAMNOIV5qOeDQEQAAAAUAAAAFABwAYS50eHRVVAkAA+2hN2vtoTdrdXgLAAEE6AMAAAToAwAA"
     "5CCzd7bXoo/j7bqdAp83UpZQSwcIajng0BEAAAAFAAAAUEsBAh4DCgAJAAAAw04hXmo54NARAAAABQAAAAUA"
@@ -87,10 +87,13 @@ def test_extract_all_keeps_archive_order_and_directory_members(tmp_path: Path) -
 
 
 def test_extract_all_reads_an_encrypted_archive_with_its_password(tmp_path: Path) -> None:
-    """The password reaches the extraction of each member."""
+    """The password reaches the extraction of each member.
+
+    ``zipfile`` cannot write encrypted archives, so the fixture was made with ``zip -P``.
+    """
     path_zip = tmp_path / "locked.zip"
     path_zip.write_bytes(base64.b64decode(STR_ENCRYPTED_ZIP_B64))
-    list_out = extract_all(path_zip, path_dest_dir=tmp_path / "out", str_password="secret")
+    list_out = extract_all(path_zip, path_dest_dir=tmp_path / "out", str_password=STR_ZIP_KEY)
     assert list_out[0].read_text() == "alpha"
 
 
