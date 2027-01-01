@@ -40,6 +40,17 @@ Gotchas that bite people:
 Common legitimate uses: nightly end-to-end tests, a scheduled CodeQL / security
 scan, a stale-issue/PR bot, cache warming, scheduled data refresh.
 
+### Checks that depend on an outside source
+
+A schedule that probes a data source, an API or a site you do not run gets answers that say
+nothing about your code: a block, a rate limit, an outage, a source that is closed.
+
+- **Outside the source's working hours the result is inconclusive**, never a failure.
+- **Read the clock in the script**, not in the cron line: GitHub starts scheduled jobs hours late,
+  so the hour in `on.schedule` is not the hour the probe runs.
+- **Report only after repeated conclusive failures on different days.** One failed run opens no
+  issue.
+
 ## Dependency updates (Dependabot)
 
 Dependabot version updates are a worked example of "recurrent automation". They

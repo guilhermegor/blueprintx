@@ -21,13 +21,22 @@ resolve_cache_dir() {
 
 CACHE_DIR="$(resolve_cache_dir)"
 
+classify_url_status() {
+	case "$1" in
+	2??) echo "ok" ;;
+	3??) echo "moved" ;;
+	404 | 410) echo "dead" ;;
+	*) echo "inconclusive" ;;
+	esac
+}
+
 get_cache() {
 	local url="$1"
 	local str_cache_file str_cached=""
 	str_cache_file="${CACHE_DIR}/$(echo -n "$url" | md5sum | cut -d' ' -f1)"
 	[[ -f "$str_cache_file" ]] && str_cached=$(<"$str_cache_file")
 
-	if [[ -n "$str_cached" && ! "$str_cached" =~ ^(403|408|429)$ ]]; then
+	if [[ "$(classify_url_status "$str_cached")" != "inconclusive" ]]; then
 		local int_timestamp int_ttl=$CACHE_FAIL_TTL
 		[[ "$str_cached" =~ ^2 ]] && int_ttl=$CACHE_TTL
 		int_timestamp=$(stat -c %Y "$str_cache_file" 2>/dev/null || stat -f %m "$str_cache_file")
@@ -131,26 +140,31 @@ check_url() {
 	fi
 
 	str_status_code=$(probe_url_status "$str_url")
-	[[ "$str_status_code" =~ ^[1-4][0-9][0-9]$ && ! "$str_status_code" =~ ^(403|408|429)$ ]] && set_cache "$str_url" "$str_status_code"
+	[[ "$(classify_url_status "$str_status_code")" != "inconclusive" ]] && set_cache "$str_url" "$str_status_code"
 	echo "$str_status_code"
 }
 
 declare -A DICT_PROCESSED_URLS=()
 INT_URL_ERRORS=0
+INT_URL_CHECKED=0
+INT_URL_INCONCLUSIVE=0
 
 report_url_status() {
-	local str_file="$1" int_line_num="$2" str_url="$3" str_status_code="$4"
+	local str_file="$1" int_line_num="$2" str_url="$3" str_status_code="${4:-000}"
+	local str_where="(${str_status_code}) in $str_file (line $int_line_num): $str_url"
 
-	if [[ -z "$str_status_code" ]]; then
-		print_status "error" "Failed to access URL in $str_file (line $int_line_num): $str_url"
-	elif [[ "$str_status_code" =~ ^[34] ]]; then
-		print_status "error" "URL issue ($str_status_code) in $str_file (line $int_line_num): $str_url"
-	elif [[ ! "$str_status_code" =~ ^2 ]]; then
-		print_status "error" "URL problem ($str_status_code) in $str_file (line $int_line_num): $str_url"
-	else
-		return 0
-	fi
-	INT_URL_ERRORS=1
+	((INT_URL_CHECKED += 1))
+	case "$(classify_url_status "$str_status_code")" in
+	dead)
+		print_status "error" "Dead URL $str_where"
+		INT_URL_ERRORS=1
+		;;
+	moved) print_status "warning" "Moved URL $str_where" ;;
+	inconclusive)
+		print_status "warning" "Inconclusive URL $str_where"
+		((INT_URL_INCONCLUSIVE += 1))
+		;;
+	esac
 }
 
 check_urls_in_line() {
@@ -215,6 +229,8 @@ process_python_files() {
 	local str_target str_file
 	DICT_PROCESSED_URLS=()
 	INT_URL_ERRORS=0
+	INT_URL_CHECKED=0
+	INT_URL_INCONCLUSIVE=0
 	[[ ${#list_targets[@]} -eq 0 ]] && list_targets=(.)
 
 	print_status "info" "Scanning Python docstrings for URLs in: ${list_targets[*]}"
@@ -232,11 +248,15 @@ process_python_files() {
 		fi
 	done
 
-	if [[ $INT_URL_ERRORS -eq 0 ]]; then
+	[[ $INT_URL_ERRORS -eq 0 ]] || return 1
+	if ((INT_URL_INCONCLUSIVE == 0)); then
 		print_status "success" "All docstring URLs are reachable"
-		return 0
+	elif ((INT_URL_INCONCLUSIVE == INT_URL_CHECKED)); then
+		print_status "warning" \
+			"Every URL is inconclusive (${INT_URL_CHECKED}): the runner probably has no network"
+	else
+		print_status "warning" "No dead docstring URLs; ${INT_URL_INCONCLUSIVE} inconclusive"
 	fi
-	return 1
 }
 
 list_open_trackers() {
@@ -246,11 +266,16 @@ list_open_trackers() {
 
 track_dead_urls() {
 	local str_report="$1"
-	local str_pattern='URL (issue|problem)|Failed to access URL'
+	local str_pattern='Dead URL \([0-9]{3}\) in '
+	local str_moved='Moved URL \([0-9]{3}\) in '
 	local str_marker='<!-- docstring-urls-tracker -->'
 	local str_body="docstring_urls_body.md" str_open="" str_existing int_num
 
 	if ! grep -qE "$str_pattern" "$str_report"; then
+		if grep -qE 'Every URL is inconclusive|No dead docstring URLs;' "$str_report"; then
+			echo "Inconclusive scan; the tracker stays as it is."
+			return 0
+		fi
 		if ! grep -qF 'All docstring URLs are reachable' "$str_report"; then
 			echo "::error::Docstring URL scan produced no verdict."
 			cat "$str_report"
@@ -274,6 +299,11 @@ track_dead_urls() {
 		printf '%s\n\nDead docstring URLs (status, file, line):\n\n```\n' "$str_marker"
 		grep -E "$str_pattern" "$str_report"
 		printf '```\n'
+		if grep -qE "$str_moved" "$str_report"; then
+			printf '\nMoved docstring URLs (they still work):\n\n```\n'
+			grep -E "$str_moved" "$str_report"
+			printf '```\n'
+		fi
 	} >"$str_body"
 	str_open=$(list_open_trackers)
 	str_existing=${str_open%%$'\n'*}
