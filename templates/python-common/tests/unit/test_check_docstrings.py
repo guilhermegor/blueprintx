@@ -532,3 +532,65 @@ def test_a_qualified_no_return_needs_no_returns(*, tmp_path: Path, str_annotatio
     )
 
     assert _run(tmp_path, str_dir="src", str_source=str_source).returncode == 0
+
+
+_REBINDS_THROUGH_GLOBAL = '''
+
+
+def g() -> None:
+    """G."""
+    global overload
+    overload = print
+'''
+
+_UNION_WITH_NEVER = '''"""M."""
+import typing
+
+
+def f() -> int | typing.Never:
+    """Do."""
+    return 1
+'''
+
+
+@pytest.mark.parametrize(
+    "str_source",
+    [
+        _OVERLOAD.replace(
+            "from typing import overload",
+            "from typing import overload as checked\nfrom mylib import checked",
+        ).replace("@overload", "@checked"),
+        _OVERLOAD.replace("from typing import", "from .typing import"),
+        _OVERLOAD + _REBINDS_THROUGH_GLOBAL,
+    ],
+    ids=["imported-again", "relative-import", "rebound-through-global"],
+)
+def test_a_name_that_is_not_typing_overload_exempts_nothing(
+    *, tmp_path: Path, str_source: str
+) -> None:
+    """Only ``typing``'s own ``overload``, still bound to that name, marks a stub."""
+    cls_run = _run(tmp_path, str_dir="src", str_source=str_source)
+
+    assert _reports(cls_run, str_message="Missing docstring in f()")
+
+
+@pytest.mark.parametrize(
+    "str_source",
+    [
+        _OVERLOAD + '\n\ndef g() -> None:\n    """G."""\n    overload = 1\n',
+        _SETTER.replace("@n.setter", "@Base.n.setter"),
+    ],
+    ids=["function-local-name", "setter-through-the-base-class"],
+)
+def test_a_shape_that_changes_no_module_name_stays_exempt(
+    *, tmp_path: Path, str_source: str
+) -> None:
+    """A local variable rebinds nothing, and a base-class setter is still a setter."""
+    assert _run(tmp_path, str_dir="src", str_source=str_source).returncode == 0
+
+
+def test_a_union_with_never_still_needs_returns(*, tmp_path: Path) -> None:
+    """``int | typing.Never`` returns a value, unlike ``typing.Never`` alone."""
+    cls_run = _run(tmp_path, str_dir="src", str_source=_UNION_WITH_NEVER)
+
+    assert _reports(cls_run, str_message="Missing or empty Returns section")

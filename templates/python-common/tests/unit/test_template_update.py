@@ -1197,11 +1197,13 @@ def test_a_later_update_leaves_the_earlier_branch_resumable(tmp_path: Path) -> N
 def test_resuming_without_a_record_of_the_merges_is_refused(tmp_path: Path) -> None:
     """Without the record a hand-made resolution could be overwritten, so nothing runs."""
     path_project, path_bx, _ = _conflict_then_resolve(tmp_path)
-    next((path_project / ".git").glob("template-update-merges-*")).unlink()
+    str_branch = _git(path_project, "branch", "--show-current").replace("/", "-")
+    (path_project / f".git/template-update-merges-{str_branch}").unlink()
 
-    _update(path_project, "--apply", path_bx=path_bx)
+    int_status = _update(path_project, "--apply", path_bx=path_bx)
 
-    assert (path_project / "a.txt").read_text(encoding="utf-8") == "resolved\n"
+    str_kept = (path_project / "a.txt").read_text(encoding="utf-8")
+    assert (int_status, str_kept) == (1, "resolved\n")
 
 
 def test_the_drift_summary_says_the_package_was_not_compared(

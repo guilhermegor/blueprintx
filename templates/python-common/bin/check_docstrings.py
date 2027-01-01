@@ -558,7 +558,8 @@ def _decorator_names(node: ast.AST) -> set[str]:
     for deco in node.decorator_list:
         target = deco.func if isinstance(deco, ast.Call) else deco
         str_name = getattr(target, "attr", getattr(target, "id", ""))
-        if str_name not in _ACCESSORS or ast.unparse(deco) == f"{node.name}.{str_name}":
+        list_tail = ast.unparse(deco).split(".")[-2:]
+        if str_name not in _ACCESSORS or list_tail == [node.name, str_name]:
             set_names.add(str_name)
     return set_names
 
@@ -599,7 +600,8 @@ def _returns_value(node: ast.AST) -> bool:
     """
     if node.returns is None:
         return False
-    return ast.unparse(node.returns).strip("'\"").rsplit(".", 1)[-1] not in _NO_VALUE_RETURNS
+    str_annotation = ast.unparse(node.returns).strip("'\"")
+    return re.sub(r"^(\w+\.)+(?=\w+$)", "", str_annotation) not in _NO_VALUE_RETURNS
 
 
 def _required_sections(node: ast.AST) -> list[str]:
@@ -660,6 +662,58 @@ def _check_required(node: ast.AST, *, docstring: str | None, filepath: str) -> i
     return errors
 
 
+def _module_level_nodes(tree: ast.AST) -> list[ast.AST]:
+    """Return the nodes that can bind a module name: outside functions, plus ``global``.
+
+    Parameters
+    ----------
+    tree : ast.AST
+        The parsed module.
+
+    Returns
+    -------
+    list[ast.AST]
+        Every node that is not inside a function body, and each ``global`` declaration.
+        Class bodies are kept, so a name bound in one still counts as bound again.
+    """
+    set_local = {
+        id(sub)
+        for node in ast.walk(tree)
+        if isinstance(node, _FUNC_TYPES)
+        for statement in node.body
+        for sub in ast.walk(statement)
+    }
+    return [n for n in ast.walk(tree) if id(n) not in set_local or isinstance(n, ast.Global)]
+
+
+def _bindings(node: ast.AST) -> list[tuple[str, str]]:
+    """Return the names a node binds, each with the dotted origin of an import.
+
+    Parameters
+    ----------
+    node : ast.AST
+        Any AST node.
+
+    Returns
+    -------
+    list[tuple[str, str]]
+        ``(bound name, origin)``; the origin is empty for anything but an import, and starts
+        with a dot for a relative one.
+    """
+    if isinstance(node, ast.ImportFrom):
+        str_module = "." * node.level + (node.module or "")
+        return [(a.asname or a.name, f"{str_module}.{a.name}") for a in node.names]
+    if isinstance(node, ast.Import):
+        return [(a.asname or a.name.split(".")[0], a.name) for a in node.names]
+    if isinstance(node, ast.Global):
+        return [(str_name, "") for str_name in node.names]
+    if isinstance(node, (*_FUNC_TYPES, ast.ClassDef)):
+        return [(node.name, "")]
+    if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+        return [(node.id, "")]
+    return []
+
+
 def _overload_spellings(tree: ast.AST) -> set[str]:
     """Return how the module spells ``typing.overload``.
 
@@ -675,20 +729,17 @@ def _overload_spellings(tree: ast.AST) -> set[str]:
         binds the imported name again, so a decorator that only shares the name exempts nothing.
     """
     set_modules = {"typing", "typing_extensions"}
+    set_overloads = {f"{str_module}.overload" for str_module in set_modules}
     set_names: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module in set_modules:
-            set_names |= {a.asname or a.name for a in node.names if a.name == "overload"}
-        elif isinstance(node, ast.Import):
-            set_names |= {
-                f"{a.asname or a.name}.overload" for a in node.names if a.name in set_modules
-            }
-    set_rebound = {
-        getattr(node, "id", getattr(node, "name", None))
-        for node in ast.walk(tree)
-        if isinstance(node, (*_FUNC_TYPES, ast.ClassDef))
-        or (isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store))
-    }
+    set_rebound: set[str] = set()
+    for node in _module_level_nodes(tree):
+        for str_bound, str_origin in _bindings(node):
+            if str_origin in set_overloads:
+                set_names.add(str_bound)
+            elif str_origin in set_modules:
+                set_names.add(f"{str_bound}.overload")
+            else:
+                set_rebound.add(str_bound)
     return {str_name for str_name in set_names if str_name.split(".")[0] not in set_rebound}
 
 
