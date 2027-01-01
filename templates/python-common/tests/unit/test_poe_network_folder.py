@@ -4,14 +4,14 @@ poe reads the working directory with its own template parser, which takes ``\\``
 backslash and so breaks a share path. See docs/troubleshooting.md in BlueprintX.
 """
 
-import importlib
 import importlib.util
+import pathlib
 import tomllib
-from pathlib import Path, PureWindowsPath
 
 import pytest
 
-_PATH_ROOT = Path(__file__).resolve().parents[2]
+
+_PATH_ROOT = pathlib.Path(__file__).resolve().parents[2]
 _STR_SHARE = r"\\server\share\team\project"
 _SKIP_OLD_POE = pytest.mark.skipif(
     importlib.util.find_spec("poethepoet.env.template") is not None,
@@ -19,7 +19,7 @@ _SKIP_OLD_POE = pytest.mark.skipif(
 )
 
 
-def working_dir_on_share(str_cwd: str) -> PureWindowsPath:
+def working_dir_on_share(str_cwd: str) -> pathlib.PureWindowsPath:
     """Resolve a task's working directory the way poe does, for a project on a share.
 
     Parameters
@@ -29,12 +29,12 @@ def working_dir_on_share(str_cwd: str) -> PureWindowsPath:
 
     Returns
     -------
-    PureWindowsPath
+    pathlib.PureWindowsPath
         The directory poe would run the task in.
     """
     cls_parser = importlib.import_module("poethepoet.helpers.parse")
     str_resolved = cls_parser.parse_template(str_cwd).resolve({})
-    return PureWindowsPath(_STR_SHARE).joinpath(str_resolved)
+    return pathlib.PureWindowsPath(_STR_SHARE).joinpath(str_resolved)
 
 
 _LIST_TASKS = [

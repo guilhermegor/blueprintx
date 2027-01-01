@@ -1,8 +1,8 @@
 # **Troubleshooting**
 
 What broke in a generated project (issue #1457) and while wiring this site's brand assets and
-reader routing (issue #250), the cause, and the change that closed it. Kept as a record — see [Contributing](contributing.md) if a
-future change needs to add to it.
+reader routing (issue #250), the cause, and the change that closed it. Kept as a record — see
+[Contributing](contributing.md) if a future change needs to add to it.
 
 > **See also:** [FAQ](faq.md) · [Get Started](get-started.md).
 
