@@ -1299,8 +1299,7 @@ def reviewer_declared_completion(
     if bool_states_head is False:
         return False
     if classify_reviewer_notice(str_raw) != NOTICE_OK or (
-        bool_states_head is None
-        and _notice_names_other_head(str_raw, str_head_oid=str_head_oid)
+        bool_states_head is None and _notice_names_other_head(str_raw, str_head_oid=str_head_oid)
     ):
         return False
     if bool_states_head and _RE_NOTICE_REVIEW_DONE.search(_RE_QUOTED.sub("", str_body)):
