@@ -1,6 +1,7 @@
 """Smoke test: the dependency-free type_checker resolves in the wheel layout."""
 
-from dataclasses import InitVar, dataclass
+from dataclasses import InitVar, dataclass, field
+from datetime import date
 from importlib import import_module
 import sys
 from types import ModuleType
@@ -801,8 +802,7 @@ def _load_module(
 def tuple_modules(monkeypatch: pytest.MonkeyPatch) -> tuple[ModuleType, ModuleType]:
     """Return a parent and a child module that both define a ``Symbol`` class.
 
-    The module names are unique per call: beartype caches a ``Symbol | None`` hint by its
-    text, so a reused name would hand one test the class of another.
+    The module names are unique per call, so no test can see another's classes.
 
     Parameters
     ----------
@@ -882,7 +882,7 @@ if TYPE_CHECKING:
 
 @dataclass
 class Money(metaclass=TypeChecker):
-    amount: Decimal
+    amount: Decimal | None
     symbol: str = ""
 """
 
@@ -921,3 +921,127 @@ def test_inherited_type_only_name_skips_only_its_own_field(
     )
     with pytest.raises(TypeError, match="symbol"):
         cls_child.Wallet(1, 2)
+
+
+_SHADOWED_PARENT_SOURCE = """
+from __future__ import annotations
+from dataclasses import dataclass
+from datetime import date
+
+@dataclass
+class Base(metaclass=TypeChecker):
+    class Kind: pass
+
+    date: date | None = None
+    bytes: bytes = b""
+    items: list[int] | None = None
+    kind: Kind | None = None
+
+    def list(self): pass
+"""
+
+_SHADOWED_CHILD_SOURCE = """
+from dataclasses import dataclass
+
+@dataclass
+class Child(Base):
+    size: int = 0
+"""
+
+
+@pytest.fixture
+def cls_shadowed(monkeypatch: pytest.MonkeyPatch) -> type:
+    """Return a subclass, in another module, of a parent whose class body shadows its types.
+
+    Parameters
+    ----------
+    monkeypatch : pytest.MonkeyPatch
+        Restores ``sys.modules``.
+
+    Returns
+    -------
+    type
+        The subclass.
+    """
+    str_suffix = uuid4().hex
+    cls_parent = _load_module(
+        monkeypatch=monkeypatch,
+        str_name=f"shadow_parent_{str_suffix}",
+        str_source=_SHADOWED_PARENT_SOURCE,
+        TypeChecker=TypeChecker,
+    )
+    cls_child = _load_module(
+        monkeypatch=monkeypatch,
+        str_name=f"shadow_child_{str_suffix}",
+        str_source=_SHADOWED_CHILD_SOURCE,
+        Base=cls_parent.Base,
+    )
+    return cls_child.Child
+
+
+def test_shadowed_field_types_accept_valid_values(cls_shadowed: type) -> None:
+    """A field or method named like a type does not replace that type.
+
+    Parameters
+    ----------
+    cls_shadowed : type
+        The subclass.
+    """
+    assert cls_shadowed(date.min, b"", [1], cls_shadowed.Kind()).date == date.min
+
+
+@pytest.mark.parametrize("str_field", ["date", "bytes", "items", "kind"])
+def test_shadowed_field_types_are_still_checked(*, cls_shadowed: type, str_field: str) -> None:
+    """Each shadowed type is still checked, including one declared in the class body.
+
+    Parameters
+    ----------
+    cls_shadowed : type
+        The subclass.
+    str_field : str
+        The field given a wrong value.
+    """
+    with pytest.raises(TypeError, match=str_field):
+        cls_shadowed(**{str_field: 1})
+
+
+def _replacement_init(self: object, *, symbol: str) -> None:
+    """Stand in for the generated ``__init__``, with an annotation of its own.
+
+    Parameters
+    ----------
+    self : object
+        The instance.
+    symbol : str
+        The value to store.
+    """
+    vars(self)["symbol"] = symbol
+
+
+def test_replacement_init_keeps_its_own_annotations(
+    *, tuple_modules: tuple[ModuleType, ModuleType], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An ``__init__`` assigned later is not rewritten with the inherited field types.
+
+    Parameters
+    ----------
+    tuple_modules : tuple[ModuleType, ModuleType]
+        Parent and child modules.
+    monkeypatch : pytest.MonkeyPatch
+        Restores the generated ``__init__``.
+    """
+    _, cls_child = tuple_modules
+    monkeypatch.setattr(cls_child.Child, "__init__", _replacement_init)
+    assert cls_child.Child(symbol="text").symbol == "text"
+
+
+@dataclass
+class _Bag(metaclass=TypeChecker):
+    """Checked dataclass with a factory default."""
+
+    items: list[int] = field(default_factory=list)
+
+
+def test_default_factory_field_can_be_omitted() -> None:
+    """The factory sentinel is not checked against the field type."""
+    assert _Bag().items == []

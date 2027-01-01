@@ -9,6 +9,7 @@ is wrapped too.
 
 from __future__ import annotations
 
+import builtins
 import sys
 from types import FunctionType
 from typing import ForwardRef, get_type_hints
@@ -118,6 +119,9 @@ def _wrap_attribute(attr_value: object) -> object:  # complexity-ok: metaclass m
 def _resolve_field(*, cls_owner: type, str_field: str) -> object:
     """Resolve a field annotation in the namespace of the class that declares it.
 
+    The declaring module and the builtins win over the class body, where a field name is never
+    a type: in ``date: date | None = None`` the type is the imported ``date``.
+
     Parameters
     ----------
     cls_owner : type
@@ -128,28 +132,35 @@ def _resolve_field(*, cls_owner: type, str_field: str) -> object:
     Returns
     -------
     object
-        The resolved annotation; a ``ForwardRef`` to the declaring module when a name
-        exists only under ``TYPE_CHECKING``.
+        The resolved annotation; when a name exists only under ``TYPE_CHECKING``, a
+        ``ForwardRef`` to it in the declaring module, which fails on construction.
     """
     annotation = cls_owner.__annotations__[str_field]
     cls_stub = type("_Field", (), {"__annotations__": {str_field: annotation}})
     module = sys.modules.get(cls_owner.__module__)
+    dict_module = getattr(module, "__dict__", {})
+    dict_body = {
+        str_name: value
+        for str_name, value in vars(cls_owner).items()
+        if str_name not in cls_owner.__dict__["__dataclass_fields__"]
+    }
     try:
         return get_type_hints(
             cls_stub,
-            globalns=getattr(module, "__dict__", {}),
-            localns=dict(vars(cls_owner)),
+            globalns=dict_module,
+            localns={**dict_body, **vars(builtins), **dict_module},
             include_extras=True,
         )[str_field]
-    except NameError:
-        return ForwardRef(str(annotation), module=cls_owner.__module__)
+    except NameError as err:
+        return ForwardRef(str(err.name), module=cls_owner.__module__)
 
 
 def _bind_field_modules(*, cls: type, fn_init: FunctionType) -> None:
     """Resolve the inherited annotations of a generated ``__init__`` in place.
 
     ``@dataclass`` looks names up in the subclass module, where an inherited field's type
-    can be missing or mean another class.
+    can be missing or mean another class. It assigns ``__init__`` only while the class has
+    none, so a later replacement keeps its own annotations.
 
     Parameters
     ----------
@@ -163,6 +174,8 @@ def _bind_field_modules(*, cls: type, fn_init: FunctionType) -> None:
     None
         Nothing.
     """
+    if "__init__" in cls.__dict__:
+        return
     dict_owners = {
         str_field: base
         for base in reversed(cls.__mro__)
