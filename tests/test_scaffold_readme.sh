@@ -60,6 +60,7 @@ test_family_prefix_adds_the_boundary_block() {
     expect_boundary integrations_acme "$str_en" Boundary "Direction: TODO(boundary):" 1
     expect_boundary integrations-acme "$str_pt" Fronteira "Direção: TODO(boundary):" 1
     expect_boundary layouts-acme "$str_en" Boundary "Direction: read and write." 1
+    expect_boundary OpenData-Acme "$str_en" Boundary "Direction: read." 0
     expect_boundary layouts_acme "$str_pt" Fronteira "Direção: leitura e escrita." 1
 }
 

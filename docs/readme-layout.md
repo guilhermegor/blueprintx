@@ -121,8 +121,9 @@ checked unrendered; the archetype slugs are only enforced on the rendered README
 
 ## Package family boundary
 
-A library whose package name starts with a family prefix (`-` or `_`) gets a `Boundary` block
-(`Fronteira` in pt-BR) under `Overview`. Any other name, and every service README, gets nothing.
+A library whose package name starts with a family prefix (`-` or `_`, in any letter case)
+gets a `Boundary` block (`Fronteira` in pt-BR) under `Overview`. Any other name, and every
+service README, gets nothing.
 
 | Prefix | Decided by the prefix | Left for the author |
 |--------|-----------------------|---------------------|

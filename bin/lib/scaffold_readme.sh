@@ -50,7 +50,7 @@ scaffold_filter_archetype_blocks() {
 }
 
 scaffold_package_family() {
-    local str_name="$1"
+    local str_name="${1,,}"
 
     [[ "$str_name" =~ ^(opendata|integrations|layouts)[-_] ]] || return 0
     printf '%s' "${BASH_REMATCH[1]}"
