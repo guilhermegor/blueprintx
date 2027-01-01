@@ -42,6 +42,13 @@ if [ "$int_checked" -eq 0 ]; then
 	exit 1
 fi
 
+for str_wf in "$REPO_ROOT"/templates/lib-minimal/.github/workflows/release-*pypi.yaml; do
+	if grep -q '> *pyproject\.toml' "$str_wf"; then
+		echo "FAIL: ${str_wf#"$REPO_ROOT"/} rewrites pyproject.toml, so the locked install stops" >&2
+		int_failures=$((int_failures + 1))
+	fi
+done
+
 str_off='        env:
           POETRY_INSTALLER_RE_RESOLVE: "false"'
 expect_witness "re-resolve off" "      - name: a
