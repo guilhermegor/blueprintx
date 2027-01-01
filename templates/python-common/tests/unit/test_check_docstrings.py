@@ -485,3 +485,50 @@ def test_yield_inside_a_nested_function_does_not_make_the_outer_a_generator(
 ) -> None:
     """Only the function's own ``yield`` counts; a nested generator does not."""
     assert _run(tmp_path, str_dir="src", str_source=_GENERATOR_WITH_NESTED_RETURN).returncode == 0
+
+
+def test_a_decorator_that_only_shares_the_overload_name_exempts_nothing(*, tmp_path: Path) -> None:
+    """Without the ``typing`` import, ``@overload`` is an ordinary decorator."""
+    str_source = '"""M."""\n\n\n@overload\ndef f() -> int:\n    return 1\n'
+
+    assert _run(tmp_path, str_dir="src", str_source=str_source).returncode == 1
+
+
+def test_an_overload_name_bound_again_after_the_import_exempts_nothing(*, tmp_path: Path) -> None:
+    """A local ``def overload`` replaces the ``typing`` one, so its stubs are ordinary."""
+    str_source = (
+        '"""M."""\nfrom typing import overload\n\n\ndef overload(fn):\n    """D.\n\n'
+        '    Parameters\n    ----------\n    fn : object\n        F.\n    """\n    return fn\n\n\n'
+        "@overload\ndef f() -> int:\n    return 1\n"
+    )
+
+    assert _run(tmp_path, str_dir="src", str_source=str_source).returncode == 1
+
+
+def test_an_overload_reached_through_a_module_alias_is_exempt(*, tmp_path: Path) -> None:
+    """``import typing as t`` and ``@t.overload`` mark a stub like the bare name does."""
+    str_source = _OVERLOAD.replace("from typing import overload", "import typing as t").replace(
+        "@overload", "@t.overload"
+    )
+
+    assert _run(tmp_path, str_dir="src", str_source=str_source).returncode == 0
+
+
+@pytest.mark.parametrize("str_name", ["setter", "getter", "deleter"])
+def test_a_decorator_that_only_shares_an_accessor_name_exempts_nothing(
+    *, tmp_path: Path, str_name: str
+) -> None:
+    """An ordinary function under ``@setter`` still documents what it returns."""
+    str_source = f'"""M."""\n\n\n@{str_name}\ndef f() -> int:\n    """Do."""\n    return 1\n'
+
+    assert _run(tmp_path, str_dir="src", str_source=str_source).returncode == 1
+
+
+@pytest.mark.parametrize("str_annotation", ["t.NoReturn", '"t.Never"'])
+def test_a_qualified_no_return_needs_no_returns(*, tmp_path: Path, str_annotation: str) -> None:
+    """``NoReturn``/``Never`` promise no value however the module is imported."""
+    str_source = (
+        f'"""M."""\n\n\ndef f() -> {str_annotation}:\n    """Do."""\n    raise ValueError\n'
+    )
+
+    assert _run(tmp_path, str_dir="src", str_source=str_source).returncode == 0

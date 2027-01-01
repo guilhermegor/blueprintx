@@ -1298,13 +1298,12 @@ def reviewer_declared_completion(
     bool_states_head = _notice_states_head(str_body, str_head_oid=str_head_oid)
     if bool_states_head is False:
         return False
-    if bool_states_head is None and _notice_names_other_head(str_raw, str_head_oid=str_head_oid):
-        return False
-    if (
-        bool_states_head
-        and _RE_NOTICE_REVIEW_DONE.search(_RE_QUOTED.sub("", str_body))
-        and classify_reviewer_notice(str_raw) == NOTICE_OK
+    if classify_reviewer_notice(str_raw) != NOTICE_OK or (
+        bool_states_head is None
+        and _notice_names_other_head(str_raw, str_head_oid=str_head_oid)
     ):
+        return False
+    if bool_states_head and _RE_NOTICE_REVIEW_DONE.search(_RE_QUOTED.sub("", str_body)):
         return True
     str_when = newest_roster_notice_date(list_notices, set_roster=set_roster)
     return bool(str_when) and str_when >= str_push_time
@@ -1603,6 +1602,8 @@ def _push_note(
         and _notice_names_other_head(str_newest, str_head_oid=str_head_oid)
     ):
         return f"\nThe notice names a commit other than {str_head_oid[:7]}."
+    if classify_reviewer_notice(str_newest) != NOTICE_OK:
+        return "\nThe notice also reports a limit or a refusal, so it is not a completed review."
     return f"\nThe notice predates the push of {str_head_oid[:7]}."
 
 
