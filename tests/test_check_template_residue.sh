@@ -194,6 +194,25 @@ test_legitimate_placeholder_heading_passes() {
     rm -rf "$str_root"
 }
 
+test_placeholder_heading_naming_main_fails() {
+    local str_root
+    str_root="$(make_project)"
+    drop_main "$str_root"
+    printf '# A\n\n## Placeholder files: delete main.py\n' > "$str_root/AGENTS.md"
+    expect "main.py in the heading" fail "$str_root" "AGENTS.md:3" --strict
+    rm -rf "$str_root"
+}
+
+test_fenced_comment_does_not_end_the_placeholder_section() {
+    local str_root
+    str_root="$(make_project)"
+    drop_main "$str_root"
+    printf '# A\n\n## Placeholder files\n\n~~~bash\n# remove the example\nrm main.py\n~~~\n' \
+        > "$str_root/AGENTS.md"
+    expect "comment inside a fence" fail "$str_root" "AGENTS.md:3" --strict
+    rm -rf "$str_root"
+}
+
 drop_main() {
     rm "$1/src/pkg/main.py"
     printf 'from ._internal.utils.used import used\n' > "$1/src/pkg/__init__.py"

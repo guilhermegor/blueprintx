@@ -3374,7 +3374,7 @@ def test_unparseable_dependency_never_reaches_the_success_message(tmp_path: Path
         encoding="utf-8",
     )
     str_script = (
-        f'export PROJECT_ROOT="{tmp_path}" PYTHON="$(command -v python3 || command -v python)"; '
+        f'export PROJECT_ROOT="{tmp_path}" PYTHON="{Path(sys.executable).as_posix()}"; '
         f'source "{path_lib}/common.sh"; source "{path_lib}/bootstrap.sh"; '
         f'source "{path_lib}/pip_fallback.sh"; '
         "pip_fallback_ensure_toml_reader() { return 0; }; "
