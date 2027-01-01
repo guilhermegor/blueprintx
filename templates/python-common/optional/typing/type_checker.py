@@ -142,6 +142,7 @@ def _read_annotation(*, cls_owner: type, str_field: str) -> object:
     """Return a field annotation with the class's own name dropped from dotted paths.
 
     ``Node.Kind`` written inside ``Node`` means ``Kind``, and ``Node`` is not bound yet.
+    ``Literal[...]`` is kept as written: its strings are values, not paths.
 
     Parameters
     ----------
@@ -158,7 +159,11 @@ def _read_annotation(*, cls_owner: type, str_field: str) -> object:
     annotation = cls_owner.__annotations__[str_field]
     if not isinstance(annotation, str):
         return annotation
-    return re.sub(rf"(?<![\w.]){cls_owner.__name__}\.", "", annotation)
+    return re.sub(
+        rf"(Literal\[[^\]]*\])|(?<![\w.]){cls_owner.__name__}\.",
+        lambda match: match.group(1) or "",
+        annotation,
+    )
 
 
 def _evaluate_field(
@@ -209,8 +214,10 @@ def _evaluate_field(
 def _resolve_field(*, cls_owner: type, str_field: str) -> object:
     """Resolve a field annotation in the namespace of the class that declares it.
 
-    The declaring module and the builtins win over the class body, where a field name is never
-    a type: in ``date: date | None = None`` the type is the imported ``date``.
+    A class, ``NewType`` or type alias of the class body wins over the module and the
+    builtins, as in Python's own scoping. The rest of the class body loses to them, since a
+    default or a method is never a type: in ``date: date | None = None`` the type is the
+    imported ``date``.
 
     Parameters
     ----------
@@ -227,14 +234,20 @@ def _resolve_field(*, cls_owner: type, str_field: str) -> object:
     """
     annotation = _read_annotation(cls_owner=cls_owner, str_field=str_field)
     module = sys.modules.get(cls_owner.__module__)
+    dict_body = _class_body(cls_owner=cls_owner)
     return _evaluate_field(
         cls_stub=type("_Field", (), {"__annotations__": {str_field: annotation}}),
         str_field=str_field,
         str_module=cls_owner.__module__,
         dict_names={
-            **_class_body(cls_owner=cls_owner),
+            **dict_body,
             **vars(builtins),
             **getattr(module, "__dict__", {}),
+            **{
+                str_name: value
+                for str_name, value in dict_body.items()
+                if isinstance(value, (type, NewType)) or get_origin(value) is not None
+            },
         },
     )
 

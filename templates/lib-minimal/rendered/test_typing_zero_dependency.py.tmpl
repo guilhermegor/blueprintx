@@ -1295,3 +1295,101 @@ def test_inherited_dotted_type_only_name_does_not_refuse_values(
         Money=cls_parent.Money,
     )
     assert cls_child.Wallet(None, None).amount is None
+
+
+_COLLIDING_SOURCE = """
+from __future__ import annotations
+from dataclasses import dataclass
+from typing import Literal
+
+class Kind: pass
+
+@dataclass
+class Node(metaclass=TypeChecker):
+    class Kind: pass
+
+    kind: Kind
+    label: Literal["Node.Kind"] = "Node.Kind"
+"""
+
+_COLLIDING_CHILD_SOURCE = """
+from dataclasses import dataclass
+
+@dataclass
+class Child(Node):
+    size: int = 0
+"""
+
+
+@pytest.fixture
+def tuple_colliding(monkeypatch: pytest.MonkeyPatch) -> tuple[ModuleType, type]:
+    """Return a module with two ``Kind`` classes and a subclass defined in another module.
+
+    Parameters
+    ----------
+    monkeypatch : pytest.MonkeyPatch
+        Restores ``sys.modules``.
+
+    Returns
+    -------
+    tuple[ModuleType, type]
+        The parent module and the subclass.
+    """
+    str_suffix = uuid4().hex
+    cls_parent = _load_module(
+        monkeypatch=monkeypatch,
+        str_name=f"colliding_{str_suffix}",
+        str_source=_COLLIDING_SOURCE,
+        TypeChecker=TypeChecker,
+    )
+    cls_child = _load_module(
+        monkeypatch=monkeypatch,
+        str_name=f"colliding_child_{str_suffix}",
+        str_source=_COLLIDING_CHILD_SOURCE,
+        Node=cls_parent.Node,
+    )
+    return cls_parent, cls_child.Child
+
+
+def test_class_body_type_wins_over_the_module_type(
+    tuple_colliding: tuple[ModuleType, type],
+) -> None:
+    """A nested class shadows a module class of the same name, as in Python and mypy.
+
+    Parameters
+    ----------
+    tuple_colliding : tuple[ModuleType, type]
+        The parent module and the subclass.
+    """
+    cls_parent, cls_child = tuple_colliding
+    cls_kind = cls_parent.Node.Kind()
+    assert cls_child(cls_kind).kind is cls_kind
+
+
+def test_module_type_of_the_same_name_is_refused(
+    tuple_colliding: tuple[ModuleType, type],
+) -> None:
+    """The shadowed module class is not the field's type.
+
+    Parameters
+    ----------
+    tuple_colliding : tuple[ModuleType, type]
+        The parent module and the subclass.
+    """
+    cls_parent, cls_child = tuple_colliding
+    with pytest.raises(TypeError, match="kind"):
+        cls_child(cls_parent.Kind())
+
+
+def test_literal_naming_the_class_keeps_its_text(
+    tuple_colliding: tuple[ModuleType, type],
+) -> None:
+    """A string inside an annotation is a value, not a dotted path to shorten.
+
+    Parameters
+    ----------
+    tuple_colliding : tuple[ModuleType, type]
+        The parent module and the subclass.
+    """
+    cls_parent, cls_child = tuple_colliding
+    assert cls_child(cls_parent.Node.Kind(), "Node.Kind").label == "Node.Kind"
