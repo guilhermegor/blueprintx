@@ -600,4 +600,256 @@ def test_inherited_type_only_union_fails_on_construction(
         Money=cls_parent.Money,
     )
     with pytest.raises(BeartypeCallHintForwardRefException):
-        cls_child.Wallet(None)
+        cls_child.Wallet(1)
+
+
+_NESTED_SOURCE = """
+from __future__ import annotations
+from dataclasses import dataclass
+from typing import Literal, NewType
+
+@dataclass
+class Node(metaclass=TypeChecker):
+    class Kind: pass
+
+    Items = list[int]
+    Mode = Literal["a", "b"]
+    Ident = NewType("Ident", int)
+
+    kind: Kind
+    items: Items
+    mode: Mode = "a"
+    ident: Ident = 0
+    other: Node.Kind | None = None
+    link: Kind | Node | None = None
+    nxt: Node | None = None
+    leg: Leg | None = None
+
+class Leg: pass
+
+@dataclass
+class Child(Node):
+    size: int = 0
+"""
+
+_NESTED_QUOTED_SOURCE = """
+from dataclasses import dataclass
+from typing import Literal, NewType
+
+@dataclass
+class Node(metaclass=TypeChecker):
+    class Kind: pass
+
+    Items = list[int]
+    Mode = Literal["a", "b"]
+    Ident = NewType("Ident", int)
+
+    kind: "Kind"
+    items: "Items"
+    mode: "Mode" = "a"
+    ident: "Ident" = 0
+    other: "Node.Kind | None" = None
+    link: "Kind | Node | None" = None
+    nxt: "Node | None" = None
+    leg: "Leg | None" = None
+
+class Leg: pass
+
+@dataclass
+class Child(Node):
+    size: int = 0
+"""
+
+_NESTED_VARIANTS = [
+    str_source.replace("@dataclass\nclass Node", f"@dataclass{str_options}\nclass Node")
+    for str_source in (_NESTED_SOURCE, _NESTED_QUOTED_SOURCE)
+    for str_options in ("", "(slots=True)")
+]
+
+
+@pytest.fixture(params=_NESTED_VARIANTS, ids=["future", "future-slots", "quoted", "quoted-slots"])
+def mod_nested(*, request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    """Return a module whose dataclass names types from its own class body.
+
+    Parameters
+    ----------
+    request : pytest.FixtureRequest
+        Carries the module source.
+    monkeypatch : pytest.MonkeyPatch
+        Restores ``sys.modules``.
+
+    Returns
+    -------
+    ModuleType
+        The executed module.
+    """
+    return _load_module(
+        monkeypatch=monkeypatch,
+        str_name=f"nested_{uuid4().hex}",
+        str_source=request.param,
+        TypeChecker=TypeChecker,
+    )
+
+
+def test_nested_class_fields_accept_right_values(mod_nested: ModuleType) -> None:
+    """Class-body types, self-references and later classes all accept their own values.
+
+    Parameters
+    ----------
+    mod_nested : ModuleType
+        The module under test.
+    """
+    cls_node = mod_nested.Node
+    cls_kind = cls_node.Kind()
+    cls_first = cls_node(cls_kind, [1])
+    cls_full = cls_node(cls_kind, [1], "b", 1, cls_kind, cls_first, cls_first, mod_nested.Leg())
+    assert mod_nested.Child(cls_kind, [1], link=cls_kind, nxt=cls_full).nxt is cls_full
+
+
+@pytest.mark.parametrize(
+    "str_field", ["kind", "items", "mode", "ident", "other", "link", "nxt", "leg"]
+)
+def test_nested_class_fields_refuse_a_wrong_value(
+    *, mod_nested: ModuleType, str_field: str
+) -> None:
+    """Each of those fields still refuses a value of another type.
+
+    Parameters
+    ----------
+    mod_nested : ModuleType
+        The module under test.
+    str_field : str
+        The field given a wrong value.
+    """
+    dict_values = {"kind": mod_nested.Node.Kind(), "items": [1], str_field: "x"}
+    with pytest.raises(TypeError, match=str_field):
+        mod_nested.Node(**dict_values)
+
+
+def test_same_module_subclass_refuses_a_wrong_nested_value(mod_nested: ModuleType) -> None:
+    """A subclass sees the class-body types of its parent.
+
+    Parameters
+    ----------
+    mod_nested : ModuleType
+        The module under test.
+    """
+    with pytest.raises(TypeError, match="kind"):
+        mod_nested.Child("x", [1])
+
+
+_LATE_PARENT_SOURCE = """
+from __future__ import annotations
+from dataclasses import dataclass
+
+@dataclass
+class Base(metaclass=TypeChecker):
+    legs: list[Leg]
+"""
+
+_LATE_CHILD_SOURCE = """
+from dataclasses import dataclass
+
+@dataclass
+class Child(Base):
+    size: int = 0
+"""
+
+
+@pytest.fixture
+def tuple_late(monkeypatch: pytest.MonkeyPatch) -> tuple[type, type]:
+    """Return a subclass built before the module of its parent defines ``Leg``, and ``Leg``.
+
+    Parameters
+    ----------
+    monkeypatch : pytest.MonkeyPatch
+        Restores ``sys.modules``.
+
+    Returns
+    -------
+    tuple[type, type]
+        The subclass and the class defined afterwards.
+    """
+    str_suffix = uuid4().hex
+    cls_parent = _load_module(
+        monkeypatch=monkeypatch,
+        str_name=f"late_parent_{str_suffix}",
+        str_source=_LATE_PARENT_SOURCE,
+        TypeChecker=TypeChecker,
+    )
+    cls_child = _load_module(
+        monkeypatch=monkeypatch,
+        str_name=f"late_child_{str_suffix}",
+        str_source=_LATE_CHILD_SOURCE,
+        Base=cls_parent.Base,
+    )
+    cls_leg = type("Leg", (), {})
+    monkeypatch.setattr(cls_parent, "Leg", cls_leg, raising=False)
+    return cls_child.Child, cls_leg
+
+
+def test_late_name_accepts_the_annotated_shape(tuple_late: tuple[type, type]) -> None:
+    """``list[Leg]`` accepts a list once ``Leg`` exists.
+
+    Parameters
+    ----------
+    tuple_late : tuple[type, type]
+        The subclass and ``Leg``.
+    """
+    cls_child, cls_leg = tuple_late
+    assert len(cls_child([cls_leg()]).legs) == 1
+
+
+def test_late_name_refuses_a_bare_instance(tuple_late: tuple[type, type]) -> None:
+    """``list[Leg]`` is not reduced to ``Leg``.
+
+    Parameters
+    ----------
+    tuple_late : tuple[type, type]
+        The subclass and ``Leg``.
+    """
+    cls_child, cls_leg = tuple_late
+    with pytest.raises(TypeError, match="legs"):
+        cls_child(cls_leg())
+
+
+_TYPE_ONLY_DOTTED_SOURCE = """
+from __future__ import annotations
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections import deque
+    import decimal
+
+@dataclass
+class Money(metaclass=TypeChecker):
+    amount: decimal.Decimal | None = None
+    history: deque[int] | None = None
+"""
+
+
+def test_inherited_dotted_type_only_name_does_not_refuse_values(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A dotted or subscripted missing name neither breaks the class nor refuses a value.
+
+    Parameters
+    ----------
+    monkeypatch : pytest.MonkeyPatch
+        Restores ``sys.modules``.
+    """
+    str_suffix = uuid4().hex
+    cls_parent = _load_module(
+        monkeypatch=monkeypatch,
+        str_name=f"dotted_parent_{str_suffix}",
+        str_source=_TYPE_ONLY_DOTTED_SOURCE,
+        TypeChecker=TypeChecker,
+    )
+    cls_child = _load_module(
+        monkeypatch=monkeypatch,
+        str_name=f"dotted_child_{str_suffix}",
+        str_source=_TYPE_ONLY_CHILD_SOURCE,
+        Money=cls_parent.Money,
+    )
+    assert cls_child.Wallet(None, None).amount is None

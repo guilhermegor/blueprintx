@@ -10,9 +10,11 @@ is wrapped too.
 from __future__ import annotations
 
 import builtins
+import contextlib
+import re
 import sys
 from types import FunctionType
-from typing import ForwardRef, get_type_hints
+from typing import ForwardRef, NewType, get_origin, get_type_hints
 
 from chassis.typing.validate import (
     create_type_checked_method,
@@ -103,17 +105,105 @@ def _wrap_attribute(attr_value: object) -> object:  # complexity-ok: metaclass m
     -------
     object
         The wrapped attribute (descriptor preserved), or the attribute unchanged
-        when it is not a checkable callable.
+        when it is a type alias or not a checkable callable.
     """
     if isinstance(attr_value, staticmethod):
         return staticmethod(create_type_checked_method(attr_value.__func__))
     if isinstance(attr_value, classmethod):
         return classmethod(create_type_checked_method(attr_value.__func__))
-    if isinstance(attr_value, property):
+    if isinstance(attr_value, (property, NewType)) or get_origin(attr_value) is not None:
         return attr_value
     if callable(attr_value):
         return create_type_checked_method(attr_value)
     return attr_value
+
+
+def _class_body(*, cls_owner: type) -> dict[str, object]:
+    """Return what the class body of a dataclass defines besides its fields.
+
+    Parameters
+    ----------
+    cls_owner : type
+        The dataclass.
+
+    Returns
+    -------
+    dict[str, object]
+        Nested classes, aliases, methods and other class attributes by name.
+    """
+    return {
+        str_name: value
+        for str_name, value in vars(cls_owner).items()
+        if str_name not in cls_owner.__dict__["__dataclass_fields__"]
+    }
+
+
+def _read_annotation(*, cls_owner: type, str_field: str) -> object:
+    """Return a field annotation with the class's own name dropped from dotted paths.
+
+    ``Node.Kind`` written inside ``Node`` means ``Kind``, and ``Node`` is not bound yet.
+
+    Parameters
+    ----------
+    cls_owner : type
+        The dataclass declaring the field.
+    str_field : str
+        Field name.
+
+    Returns
+    -------
+    object
+        The annotation, shortened when it is a string naming the class before a dot.
+    """
+    annotation = cls_owner.__annotations__[str_field]
+    if not isinstance(annotation, str):
+        return annotation
+    return re.sub(rf"(?<![\w.]){cls_owner.__name__}\.", "", annotation)
+
+
+def _evaluate_field(
+    *, cls_stub: type, str_field: str, str_module: str, dict_names: dict[str, object]
+) -> object:
+    """Evaluate a field annotation, standing a ``ForwardRef`` in for each missing name.
+
+    The ``ForwardRef`` keeps the annotation's shape, so ``list[Later]`` stays a list of
+    ``Later``. A dotted or subscripted missing name cannot be stood in for, and checking
+    against a part of it would refuse right values, so the annotation is left unchecked.
+
+    Parameters
+    ----------
+    cls_stub : type
+        A class holding only this annotation.
+    str_field : str
+        Field name.
+    str_module : str
+        Module of the class that declares the field.
+    dict_names : dict[str, object]
+        Names the annotation may use.
+
+    Returns
+    -------
+    object
+        The evaluated annotation.
+    """
+    try:
+        return get_type_hints(
+            cls_stub,
+            globalns=getattr(sys.modules.get(str_module), "__dict__", {}),
+            localns=dict_names,
+            include_extras=True,
+        )[str_field]
+    except NameError as err:
+        str_missing = str(err.name)
+        cls_ref = ForwardRef(str_missing, module=str_module)
+        with contextlib.suppress(AttributeError, TypeError):
+            return _evaluate_field(
+                cls_stub=cls_stub,
+                str_field=str_field,
+                str_module=str_module,
+                dict_names={**dict_names, str_missing: cls_ref},
+            )
+        return object
 
 
 def _resolve_field(*, cls_owner: type, str_field: str) -> object:
@@ -132,35 +222,58 @@ def _resolve_field(*, cls_owner: type, str_field: str) -> object:
     Returns
     -------
     object
-        The resolved annotation; when a name exists only under ``TYPE_CHECKING``, a
-        ``ForwardRef`` to it in the declaring module, which fails on construction.
+        The resolved annotation; a name that does not exist yet stays a ``ForwardRef`` to
+        the declaring module.
     """
-    annotation = cls_owner.__annotations__[str_field]
-    cls_stub = type("_Field", (), {"__annotations__": {str_field: annotation}})
+    annotation = _read_annotation(cls_owner=cls_owner, str_field=str_field)
     module = sys.modules.get(cls_owner.__module__)
-    dict_module = getattr(module, "__dict__", {})
-    dict_body = {
-        str_name: value
-        for str_name, value in vars(cls_owner).items()
-        if str_name not in cls_owner.__dict__["__dataclass_fields__"]
-    }
-    try:
-        return get_type_hints(
-            cls_stub,
-            globalns=dict_module,
-            localns={**dict_body, **vars(builtins), **dict_module},
-            include_extras=True,
-        )[str_field]
-    except NameError as err:
-        return ForwardRef(str(err.name), module=cls_owner.__module__)
+    return _evaluate_field(
+        cls_stub=type("_Field", (), {"__annotations__": {str_field: annotation}}),
+        str_field=str_field,
+        str_module=cls_owner.__module__,
+        dict_names={
+            **_class_body(cls_owner=cls_owner),
+            **vars(builtins),
+            **getattr(module, "__dict__", {}),
+        },
+    )
+
+
+def _needs_binding(*, cls: type, cls_owner: type, str_field: str) -> bool:
+    """Tell whether the module of ``cls`` would get a field's annotation wrong.
+
+    True for a field inherited from another module, and for one that names something the
+    class body defines. Every other annotation is left as written, so a forward reference
+    still resolves on use.
+
+    Parameters
+    ----------
+    cls : type
+        The dataclass being built.
+    cls_owner : type
+        The dataclass declaring the field.
+    str_field : str
+        Field name.
+
+    Returns
+    -------
+    bool
+        ``True`` when the annotation has to be resolved now.
+    """
+    str_annotation = str(_read_annotation(cls_owner=cls_owner, str_field=str_field))
+    set_words = set(re.findall(r"(?<![\w.])\w+", str_annotation))
+    return cls_owner.__module__ != cls.__module__ or not set_words.isdisjoint(
+        _class_body(cls_owner=cls_owner)
+    )
 
 
 def _bind_field_modules(*, cls: type, fn_init: FunctionType) -> None:
-    """Resolve the inherited annotations of a generated ``__init__`` in place.
+    """Resolve, in a generated ``__init__``, the annotations its module would get wrong.
 
-    ``@dataclass`` looks names up in the subclass module, where an inherited field's type
-    can be missing or mean another class. It assigns ``__init__`` only while the class has
-    none, so a later replacement keeps its own annotations.
+    ``@dataclass`` looks names up in the module of the class being built, where an inherited
+    field's type can be missing or mean another class, and where nothing from a class body
+    is visible. It assigns ``__init__`` only while the class has none, so a later
+    replacement keeps its own annotations.
 
     Parameters
     ----------
@@ -186,6 +299,7 @@ def _bind_field_modules(*, cls: type, fn_init: FunctionType) -> None:
         {
             str_field: _resolve_field(cls_owner=cls_owner, str_field=str_field)
             for str_field, cls_owner in dict_owners.items()
-            if str_field in fn_init.__annotations__ and cls_owner.__module__ != cls.__module__
+            if str_field in fn_init.__annotations__
+            and _needs_binding(cls=cls, cls_owner=cls_owner, str_field=str_field)
         }
     )
