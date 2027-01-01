@@ -1020,8 +1020,7 @@ def check_run_producers(set_req: set, *, path_workflows: pathlib.Path) -> list:
         One message per required check-run that no workflow posts for every new PR.
     """
     dict_workflows = {
-        path_file.name: load_workflow(path_file)
-        for path_file in workflow_files(path_workflows)
+        path_file.name: load_workflow(path_file) for path_file in workflow_files(path_workflows)
     }
     dict_events_by_name = {
         dict_wf.get("name", str_file): new_pr_events(dict_wf)
