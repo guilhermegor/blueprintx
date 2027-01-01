@@ -35,6 +35,8 @@ jobs:
           virtualenvs-create: true
 
       - name: Install Docs Dependencies
+        env:
+          POETRY_INSTALLER_RE_RESOLVE: "false"
         run: poetry install --with docs
 
       - name: Regenerate CHANGELOG.md

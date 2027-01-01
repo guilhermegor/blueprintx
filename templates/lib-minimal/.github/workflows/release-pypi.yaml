@@ -160,17 +160,24 @@ jobs:
           virtualenvs-create: true
           version: 2.1.2
 
+      - name: Check lockfile is in sync
+        run: |
+          if ! poetry check --lock; then
+            echo "::error::poetry.lock is out of sync with pyproject.toml — run 'poetry lock' locally and commit the result." >&2
+            exit 1
+          fi
+
       - name: Load Cached Virtual Environment
         id: cached-venv
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          path: |
-            .venv
-            poetry.lock
-          key: venv-${{ runner.os }}-${{ steps.setup-python.outputs.python-version }}-${{ hashFiles('pyproject.toml') }}
+          path: .venv
+          key: venv-release-locked-${{ runner.os }}-${{ steps.setup-python.outputs.python-version }}-${{ hashFiles('poetry.lock', 'pyproject.toml') }}
 
       - name: Install Dependencies
         if: steps.cached-venv.outputs.cache-hit != 'true'
+        env:
+          POETRY_INSTALLER_RE_RESOLVE: "false"
         run: |
           cp pyproject.toml pyproject.original.toml
           cat pyproject.original.toml | python -c '
@@ -180,12 +187,6 @@ jobs:
           content = re.sub(r"pywin32\s*=.*\n", "", content)
           print(content)
           ' > pyproject.toml
-
-          if ! poetry check --lock; then
-            echo "Lock file is outdated, regenerating..."
-            rm -f poetry.lock
-            poetry lock --no-cache
-          fi
 
           without_groups=()
           if grep -q '\[tool.poetry.group.dev\]' pyproject.toml; then
@@ -300,6 +301,8 @@ jobs:
           virtualenvs-create: true
 
       - name: Install Docs Dependencies
+        env:
+          POETRY_INSTALLER_RE_RESOLVE: "false"
         run: poetry install --with docs
 
       - name: Configure Git Identity
