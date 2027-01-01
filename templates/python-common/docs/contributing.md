@@ -45,6 +45,9 @@ poe lint                # ruff + mypy + codespell + pydocstyle + shell/sql/yaml 
 
 CI runs the same gates on every pull request; keep them green locally before pushing.
 
+CI installs what `poetry.lock` gives for its Python: Poetry 2 resolves again at install time by
+default, so the workflows set `POETRY_INSTALLER_RE_RESOLVE: "false"`. Commit `poetry.lock`.
+
 ## Publishing the documentation (GitHub Pages)
 
 Docs are **versioned via [mike](https://github.com/jimporter/mike)** and served from the
