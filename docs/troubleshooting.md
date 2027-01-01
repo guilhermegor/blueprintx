@@ -25,8 +25,12 @@ not absolute, so `poe` joins it to the project folder and the share name appears
 **Change.** Every task the templates ship declares `cwd = "."`. It has no backslash to lose, and
 `poe` joins it to the project folder, so a task still runs from the project root when called
 from a subfolder. `poe` has no project-wide setting for this, and the `cwd` of an `include` entry
-goes through the same parser, so each task needs its own line. A task you add needs it too, and
-`tests/unit/test_poe_network_folder.py` fails without it.
+goes through the same parser, so each task needs its own line. A task you add to a
+`poe_tasks*.toml` file needs it too, and `tests/unit/test_poe_network_folder.py` fails without
+it. That test does not read tasks declared in `pyproject.toml`; the templates declare none there.
+
+The defect is reported upstream as
+[nat-n/poethepoet#474](https://github.com/nat-n/poethepoet/issues/474).
 
 **An existing project** needs `cwd = "."` added to the tasks in its `poe_tasks*.toml` files.
 Until then, `bash bin/run.sh` runs the project without `poe`.
