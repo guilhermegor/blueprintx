@@ -5,7 +5,7 @@ specific shape: a model produces plausible-looking code by construction, so the 
 is most likely to ship are the ones where the code READS correctly and BEHAVES wrongly. A
 crash reports itself; a wrong number does not.
 
-Two guards ship here, both scoped to what an AST or a keyword search can decide without
+Three guards ship here, all scoped to what an AST or a keyword search can decide without
 guessing:
 
 1. **WHERE-less DELETE/UPDATE.** ``delete(comments)`` with no ``.where(...)`` mutates or
@@ -25,6 +25,10 @@ guessing:
    on MSSQL is ``READ_COMMITTED_SNAPSHOT`` (RCSI) at the database level, not a query hint.
    Scanned in Python string/f-string literals (AST) and in raw ``.sql`` files (text) — one
    keyword, two surfaces, since SQL reaches this codebase both ways.
+
+3. **``TRY_CAST`` with a ``?``** in ``queries/databricks/*.sql``. The Simba Spark ODBC driver
+   then sends the ``?`` unbound and the query fails with ``UNBOUND_SQL_PARAMETER``; ``CAST``
+   works. Comments and string literals are ignored.
 
 **Escape hatch**, same shape as ``dtype-ok:``/``complexity-ok:`` elsewhere in this tree::
 
@@ -58,6 +62,9 @@ _ALLOW_MARKER = "sql-guard-ok:"
 _SRC_ROOT = "src"
 
 _RE_NOLOCK = re.compile(r"with\s*\(\s*nolock\s*\)", re.IGNORECASE)
+
+_RE_TRY_CAST = re.compile(r"\btry_cast\s*\(", re.IGNORECASE)
+_RE_SQL_NOISE = re.compile(r"--[^\n]*|/\*.*?\*/|'(?:[^']|'')*'", re.DOTALL)
 
 _MUTATION_NAMES = frozenset({"delete", "update"})
 _WHERE_NAMES = frozenset({"where", "filter", "filter_by"})
@@ -413,6 +420,38 @@ def _nolock_problems_in_sql(path_file: pathlib.Path) -> list[str]:
     return list_problems
 
 
+def _try_cast_problems(path_file: pathlib.Path) -> list[str]:
+    """Report ``TRY_CAST`` in a Databricks query that also binds a ``?``.
+
+    Parameters
+    ----------
+    path_file : pathlib.Path
+        The ``.sql`` file to scan.
+
+    Returns
+    -------
+    list of str
+        Human-readable findings; empty when the file complies.
+    """
+    if path_file.parts[-3:-1] != ("queries", "databricks"):
+        return []
+    str_text = path_file.read_text(encoding="utf-8")
+    str_code = _RE_SQL_NOISE.sub(lambda m: "\n" * m.group().count("\n"), str_text)
+    if "?" not in str_code:
+        return []
+    list_lines = str_text.splitlines()
+    list_numbers = [
+        str_code.count("\n", 0, m.start()) + 1 for m in _RE_TRY_CAST.finditer(str_code)
+    ]
+    return [
+        f"{path_file}:{int_no}: TRY_CAST in a query that binds a ?. The Databricks ODBC driver "
+        f"leaves the ? unbound (UNBOUND_SQL_PARAMETER). Use CAST, or annotate the line: "
+        f"-- {_ALLOW_MARKER} <reason>"
+        for int_no in list_numbers
+        if not _line_allowed(list_lines, int_line=int_no)
+    ]
+
+
 def check_python_file(path_file: pathlib.Path) -> list[str]:
     """Run both guards against one Python source file.
 
@@ -457,7 +496,7 @@ def _discovered_files() -> tuple[list[pathlib.Path], list[pathlib.Path]]:
 
 
 def main() -> int:
-    """Check every Python and ``.sql`` file under ``src/`` against both SQL guards.
+    """Check every Python and ``.sql`` file under ``src/`` against the SQL guards.
 
     Returns
     -------
@@ -483,6 +522,7 @@ def main() -> int:
         list_problems += check_python_file(path_file)
     for path_file in list_sql:
         list_problems += _nolock_problems_in_sql(path_file)
+        list_problems += _try_cast_problems(path_file)
 
     for str_problem in list_problems:
         print(f"❌ {str_problem}")
