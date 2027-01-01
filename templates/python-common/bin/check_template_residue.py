@@ -28,7 +28,7 @@ RE_STALE_AGENTS = re.compile(
 )
 RE_PLACEHOLDER_HEADING = re.compile(r"^(#+)\s+Placeholder files\b")
 RE_MAIN_FILE = re.compile(r"\bmain\.py\b")
-RE_FENCE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
+RE_FENCE = re.compile(r"^ {0,3}(`{3,}(?=[^`]*$)|~{3,})(.*)$")
 
 
 def is_placeholder(path_file: pathlib.Path) -> bool:

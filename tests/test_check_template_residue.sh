@@ -213,6 +213,16 @@ test_fenced_comment_does_not_end_the_placeholder_section() {
     rm -rf "$str_root"
 }
 
+test_inline_backticks_open_no_fence() {
+    local str_root
+    str_root="$(make_project)"
+    drop_main "$str_root"
+    printf '# A\n\n## Placeholder files\n\n```x```\n\n    ~~~\n\n## Layout\n\n`main.py` is gone.\n' \
+        > "$str_root/AGENTS.md"
+    expect "inline backticks and indented code" pass "$str_root" "0 unreachable" --strict
+    rm -rf "$str_root"
+}
+
 drop_main() {
     rm "$1/src/pkg/main.py"
     printf 'from ._internal.utils.used import used\n' > "$1/src/pkg/__init__.py"
