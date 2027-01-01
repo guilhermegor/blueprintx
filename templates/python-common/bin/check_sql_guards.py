@@ -65,7 +65,7 @@ _RE_NOLOCK = re.compile(r"with\s*\(\s*nolock\s*\)", re.IGNORECASE)
 
 _RE_TRY_CAST = re.compile(r"\btry_cast\s*\(", re.IGNORECASE)
 _RE_SQL_NOISE = re.compile(
-    r"""--[^\n]*|/\*.*?\*/|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*\"""", re.DOTALL
+    r"""--[^\n]*|/\*.*?\*/|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`[^`]*`""", re.DOTALL
 )
 
 _MUTATION_NAMES = frozenset({"delete", "update"})
@@ -438,7 +438,7 @@ def _try_cast_problems(path_file: pathlib.Path) -> list[str]:
     if path_file.parts[-3:-1] != ("queries", "databricks"):
         return []
     str_text = path_file.read_text(encoding="utf-8")
-    str_code = _RE_SQL_NOISE.sub(lambda m: "\n" * m.group().count("\n"), str_text)
+    str_code = _RE_SQL_NOISE.sub(lambda m: " " + "\n" * m.group().count("\n"), str_text)
     if "?" not in str_code:
         return []
     list_lines = str_text.splitlines()

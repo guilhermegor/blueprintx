@@ -1,13 +1,15 @@
 """Unit tests for the Databricks branch of the connection factory (fake ``pyodbc``)."""
 
+from pathlib import Path
+import shutil
 import sqlite3
 import sys
 from unittest.mock import MagicMock
 
 import pytest
 
+from config import query_loader
 from config.connection_db import build_connection
-from config.query_loader import load_query
 
 
 @pytest.fixture
@@ -44,29 +46,42 @@ def test_databricks_connects_through_the_dsn_with_autocommit(cls_pyodbc: MagicMo
     cls_pyodbc.connect.assert_called_once_with("DSN=my_dsn", autocommit=True)
 
 
+@pytest.mark.parametrize("str_dsn", ["", "  ", "DSN=my_dsn", "my_dsn;PWD=x"])
 def test_databricks_without_a_dsn_name_fails_before_connecting(
-    cls_pyodbc: MagicMock, *, monkeypatch: pytest.MonkeyPatch
+    cls_pyodbc: MagicMock, *, monkeypatch: pytest.MonkeyPatch, str_dsn: str
 ) -> None:
-    """An empty ``DATABRICKS_DSN`` names the variable instead of reaching the driver.
+    """Anything but a DSN name is refused by variable name, before the driver sees it.
 
     Parameters
     ----------
     cls_pyodbc : MagicMock
         The fake ``pyodbc`` module.
     monkeypatch : pytest.MonkeyPatch
-        Empties the DSN name.
+        Sets the value under test.
+    str_dsn : str
+        An empty value or a connection string.
     """
-    monkeypatch.setenv("DATABRICKS_DSN", "")
+    monkeypatch.setenv("DATABRICKS_DSN", str_dsn)
+    cls_pyodbc.connect.side_effect = AssertionError("the driver was reached")
     with pytest.raises(ValueError, match="DATABRICKS_DSN"):
         build_connection()
 
 
-def test_databricks_loads_its_own_query(cls_pyodbc: MagicMock) -> None:
-    """The query is read from ``queries/databricks/``.
+def test_databricks_loads_its_own_query(
+    cls_pyodbc: MagicMock, *, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The query is found when ``queries/databricks/`` is the only engine directory.
 
     Parameters
     ----------
     cls_pyodbc : MagicMock
         The fake ``pyodbc`` module; the fixture also selects the backend.
+    monkeypatch : pytest.MonkeyPatch
+        Points the loader at the copied directory.
+    tmp_path : pathlib.Path
+        Receives the copy.
     """
-    assert "LIMIT 1000" in load_query("example_entity__select_active.sql")
+    path_root = query_loader._PATH_QUERIES_ROOT
+    shutil.copytree(path_root / "databricks", tmp_path / "databricks")
+    monkeypatch.setattr(query_loader, "_PATH_QUERIES_ROOT", tmp_path)
+    assert "LIMIT 1000" in query_loader.load_query("example_entity__select_active.sql")

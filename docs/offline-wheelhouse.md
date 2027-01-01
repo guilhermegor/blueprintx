@@ -87,7 +87,7 @@ differs). Override any of these to build for a **different** target:
 | `WHEELHOUSE_PIP_PLATFORM` | unset | pip's own `--platform` tag (`win_amd64`, `manylinux2014_x86_64`, ...) — needed only for a genuinely cross-platform binary download; see below |
 | `WHEELHOUSE_PIP_ABI` | unset | pip's own `--abi` tag, paired with `WHEELHOUSE_PIP_PLATFORM` |
 | `WHEELHOUSE_PART_MB` | `45` | Split-part size |
-| `DB_BACKEND` | unset | `postgresql`/`mysql`/`mariadb`/`oracle`/`mssql`/`databricks` — prunes the other native-DB drivers (see the install caveat below) |
+| `DB_BACKEND` | unset | `postgresql`/`mysql`/`mariadb`/`oracle`/`mssql`/`databricks` — prunes the other native-DB drivers (see the install caveat below). Only the MVC native-DB skeleton can run on `databricks` |
 
 `WHEELHOUSE_TARGET_*` only changes **which packages are selected** (the marker-evaluation
 step). It does not by itself make pip fetch a binary wheel built for a different platform —
