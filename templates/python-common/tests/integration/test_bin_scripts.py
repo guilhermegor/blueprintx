@@ -466,6 +466,47 @@ def test_an_offline_install_refuses_a_bare_url(tmp_path: Path) -> None:
     assert "-m pip" not in (tmp_path / "calls.txt").read_text(encoding="utf-8")
 
 
+@pytest.mark.skipif(
+    _STR_GIT is None or shutil.which("zip") is None, reason="ship.sh needs git and zip"
+)
+def test_a_shipped_zip_finds_the_wheelhouse_beside_it(tmp_path: Path) -> None:
+    """The zip root keeps the source folder's name, which the wheelhouse lookup is keyed on.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Holds the source project, the archive and the offline target.
+    """
+    path_source = tmp_path / "my_project"
+    (path_source / "bin" / "lib").mkdir(parents=True)
+    shutil.copy(_bin_script("ship.sh"), path_source / "bin")
+    shutil.copy(_bin_script("lib/common.sh"), path_source / "bin" / "lib")
+    _git_as_tester(path_source, "init", "-q", "-b", "main")
+    _git_as_tester(path_source, "add", ".")
+    _git_as_tester(path_source, "commit", "-q", "-m", "chore: seed")
+    subprocess.run(  # noqa: S603
+        [_STR_BASH, str(path_source / "bin" / "ship.sh")],
+        check=True,
+        capture_output=True,
+        env={**_clean_git_env(), "SHIP_BRANCH": "main", "SHIP_DIR": str(tmp_path / "out")},
+    )
+    [path_zip] = (tmp_path / "out").glob("my-project_*.zip")
+    path_target = tmp_path / "target"
+    shutil.unpack_archive(path_zip, path_target)
+    [path_extracted] = path_target.iterdir()
+    (path_target / "_wheels" / "my_project").mkdir(parents=True)
+    (path_target / "_wheels" / "my_project" / "manifest.json").write_text("[]", encoding="utf-8")
+    path_lib = Path(__file__).resolve().parents[2] / "bin" / "lib" / "pip_fallback.sh"
+
+    cls_result = subprocess.run(  # noqa: S603
+        [_STR_BASH, "-c", f'source "{path_lib}"; test -f "$(wheelhouse_root)/manifest.json"'],
+        check=False,
+        env={**_clean_git_env(), "PROJECT_ROOT": str(path_extracted), "WHEELHOUSE_DIR": ""},
+    )
+
+    assert (path_extracted.name, cls_result.returncode) == ("my_project", 0)
+
+
 def test_prune_drops_every_db_driver_for_sqlite(tmp_path: Path) -> None:
     """A SQLite project asks the index for no DB driver at all.
 
