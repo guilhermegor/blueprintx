@@ -6,6 +6,8 @@ layout-agnostic shim the shared helpers use.
 """
 
 from dataclasses import InitVar, dataclass
+import sys
+from types import ModuleType
 from unittest.mock import MagicMock
 
 from beartype.door import die_if_unbearable
@@ -292,3 +294,127 @@ def test_child_dataclass_rejects_a_wrong_inherited_field_type() -> None:
     """A dataclass subclass gets a checked ``__init__`` of its own."""
     with pytest.raises(TypeError):
         _Child(1)
+
+
+_PARENT_SOURCE = """
+from __future__ import annotations
+from dataclasses import dataclass
+from typing import Final as Frozen
+
+class Symbol: pass
+
+@dataclass
+class Base(metaclass=TypeChecker):
+    symbol: Symbol
+    limit: Frozen[int] = 0
+"""
+
+_CHILD_SOURCE = """
+from __future__ import annotations
+from dataclasses import dataclass
+
+class Symbol: pass
+
+@dataclass
+class Child(Base):
+    extra: Symbol | None = None
+"""
+
+
+def _load_module(
+    *, monkeypatch: pytest.MonkeyPatch, str_name: str, str_source: str, **dict_names: object
+) -> ModuleType:
+    """Build an importable module from source text.
+
+    Parameters
+    ----------
+    monkeypatch : pytest.MonkeyPatch
+        Removes the module from ``sys.modules`` after the test.
+    str_name : str
+        Module name.
+    str_source : str
+        Module body.
+    **dict_names : object
+        Names available to the body.
+
+    Returns
+    -------
+    ModuleType
+        The executed module.
+    """
+    cls_module = ModuleType(str_name)
+    cls_module.__dict__.update(dict_names)
+    monkeypatch.setitem(sys.modules, str_name, cls_module)
+    exec(str_source, cls_module.__dict__)  # noqa: S102 -- fixed source above
+    return cls_module
+
+
+@pytest.fixture
+def tuple_modules(monkeypatch: pytest.MonkeyPatch) -> tuple[ModuleType, ModuleType]:
+    """Return a parent and a child module that both define a ``Symbol`` class.
+
+    Parameters
+    ----------
+    monkeypatch : pytest.MonkeyPatch
+        Restores ``sys.modules``.
+
+    Returns
+    -------
+    tuple[ModuleType, ModuleType]
+        The parent module and the child module.
+    """
+    cls_parent = _load_module(
+        monkeypatch=monkeypatch,
+        str_name="parent_mod",
+        str_source=_PARENT_SOURCE,
+        TypeChecker=TypeChecker,
+    )
+    cls_child = _load_module(
+        monkeypatch=monkeypatch,
+        str_name="child_mod",
+        str_source=_CHILD_SOURCE,
+        Base=cls_parent.Base,
+    )
+    return cls_parent, cls_child
+
+
+def test_inherited_field_accepts_the_parent_type(
+    tuple_modules: tuple[ModuleType, ModuleType],
+) -> None:
+    """An inherited annotation means the class of the declaring module.
+
+    Parameters
+    ----------
+    tuple_modules : tuple[ModuleType, ModuleType]
+        Parent and child modules.
+    """
+    cls_parent, cls_child = tuple_modules
+    assert cls_child.Child(cls_parent.Symbol(), 1, cls_child.Symbol()).limit == 1
+
+
+def test_inherited_field_rejects_the_colliding_subclass_type(
+    tuple_modules: tuple[ModuleType, ModuleType],
+) -> None:
+    """The subclass module's class of the same name is not the field's type.
+
+    Parameters
+    ----------
+    tuple_modules : tuple[ModuleType, ModuleType]
+        Parent and child modules.
+    """
+    _, cls_child = tuple_modules
+    with pytest.raises(TypeError, match="symbol"):
+        cls_child.Child(cls_child.Symbol())
+
+
+def test_aliased_final_field_is_checked(tuple_modules: tuple[ModuleType, ModuleType]) -> None:
+    """``Final`` imported under another name is still recognised.
+
+    Parameters
+    ----------
+    tuple_modules : tuple[ModuleType, ModuleType]
+        Parent and child modules.
+    """
+    cls_parent, _ = tuple_modules
+    with pytest.raises(TypeError, match="limit"):
+        cls_parent.Base(cls_parent.Symbol(), "1")

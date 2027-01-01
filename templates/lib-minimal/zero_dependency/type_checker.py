@@ -4,10 +4,10 @@ The package ships with no runtime dependencies, so this decorator replaces a thi
 checker. It validates every argument whose annotation is a plain class (``str``, ``int``),
 each member of a union (``date | datetime``, ``str | None``) and the origin class of a
 generic alias (``list[int]`` checks ``list``). ``Literal`` values, container elements,
-string-forward annotations, a ``Final`` dataclass field and classes ``isinstance`` rejects (a
-``TypedDict``, a Protocol not marked ``runtime_checkable``) are left to mypy. Such a class, like
-``Any``, becomes ``object``, so a union holding one accepts any value. Annotations resolve on the
-first call, so a class defined later in the module works and a name imported only under
+string-forward annotations and classes ``isinstance`` rejects (a ``TypedDict``, a Protocol
+not marked ``runtime_checkable``) are left to mypy. Such a class, like ``Any``, becomes
+``object``, so a union holding one accepts any value. Annotations resolve on the first call,
+so a class defined later in the module works and a name imported only under
 ``TYPE_CHECKING`` skips that one parameter's check instead of failing the import.
 """
 
@@ -18,7 +18,16 @@ from dataclasses import InitVar
 import functools
 import inspect
 import types
-from typing import Any, ParamSpec, TypeVar, Union, get_args, get_origin, get_type_hints
+from typing import (
+    Any,
+    Final,
+    ParamSpec,
+    TypeVar,
+    Union,
+    get_args,
+    get_origin,
+    get_type_hints,
+)
 
 
 _P = ParamSpec("_P")
@@ -179,6 +188,7 @@ def _expected_classes(hint: object) -> tuple[type, ...]:
         The acceptable classes; ``(object,)`` when nothing checkable is annotated.
     """
     hint = hint.type if isinstance(hint, InitVar) else hint
+    hint = get_args(hint)[0] if get_origin(hint) is Final else hint
     if get_origin(hint) not in _UNION_ORIGINS:
         return (_plain_class(hint),)
     return tuple(cls for member in get_args(hint) for cls in _expected_classes(member))
@@ -272,32 +282,6 @@ def _check_call(
         )
 
 
-def _annotation_holder() -> None:
-    """Provide a code object whose annotations are replaced per parameter."""
-
-
-def _reraise_invalid(*, err: Exception, annotation: object) -> None:
-    """Re-raise a ``TypeError`` from an annotation that is not ``Final``.
-
-    ``get_type_hints`` rejects ``Final`` on a parameter, which ``@dataclass`` produces from a
-    ``Final`` field. Any other ``TypeError`` means the annotation itself is invalid.
-
-    Parameters
-    ----------
-    err : Exception
-        The error raised while resolving.
-    annotation : object
-        The raw annotation.
-
-    Returns
-    -------
-    None
-        Nothing; the error is either ignored or re-raised.
-    """
-    if isinstance(err, TypeError) and "Final[" not in str(annotation):
-        raise err
-
-
 def _resolve_one(
     *, fn_target: Callable[_P, _R], str_name: str, annotation: object
 ) -> dict[str, object]:
@@ -315,15 +299,14 @@ def _resolve_one(
     Returns
     -------
     dict[str, object]
-        The resolved annotation keyed by name; empty on ``NameError`` or a ``Final`` field.
+        The resolved annotation keyed by name; empty on ``NameError``.
     """
     dict_globals = getattr(fn_target, "__globals__", {})
-    fn_stub = types.FunctionType(_annotation_holder.__code__, dict_globals)
-    fn_stub.__annotations__ = {str_name: annotation}
+    # A class stub, unlike a function one, lets get_type_hints accept Final.
+    cls_stub = type("_AnnotationHolder", (), {"__annotations__": {str_name: annotation}})
     try:
-        return get_type_hints(fn_stub)
-    except (NameError, TypeError) as err:
-        _reraise_invalid(err=err, annotation=annotation)
+        return get_type_hints(cls_stub, globalns=dict_globals)
+    except NameError:
         return {}
 
 

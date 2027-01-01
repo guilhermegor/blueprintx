@@ -9,7 +9,9 @@ is wrapped too.
 
 from __future__ import annotations
 
+import sys
 from types import FunctionType
+from typing import ForwardRef, get_type_hints
 
 from chassis.typing.validate import (
     create_type_checked_method,
@@ -82,6 +84,7 @@ class TypeChecker(type):
             and "__dataclass_fields__" in cls.__dict__
             and isinstance(attr_value, FunctionType)
         ):
+            _bind_field_modules(cls=cls, fn_init=attr_value)
             attr_value = _wrap_attribute(attr_value)
         super().__setattr__(str_name, attr_value)
 
@@ -110,3 +113,66 @@ def _wrap_attribute(attr_value: object) -> object:  # complexity-ok: metaclass m
     if callable(attr_value):
         return create_type_checked_method(attr_value)
     return attr_value
+
+
+def _resolve_field(*, cls_owner: type, str_field: str) -> object:
+    """Resolve a field annotation in the namespace of the class that declares it.
+
+    Parameters
+    ----------
+    cls_owner : type
+        The dataclass declaring the field.
+    str_field : str
+        Field name.
+
+    Returns
+    -------
+    object
+        The resolved annotation; a ``ForwardRef`` to the declaring module when a name
+        exists only under ``TYPE_CHECKING``.
+    """
+    annotation = cls_owner.__annotations__[str_field]
+    cls_stub = type("_Field", (), {"__annotations__": {str_field: annotation}})
+    module = sys.modules.get(cls_owner.__module__)
+    try:
+        return get_type_hints(
+            cls_stub,
+            globalns=getattr(module, "__dict__", {}),
+            localns=dict(vars(cls_owner)),
+            include_extras=True,
+        )[str_field]
+    except NameError:
+        return ForwardRef(str(annotation), module=cls_owner.__module__)
+
+
+def _bind_field_modules(*, cls: type, fn_init: FunctionType) -> None:
+    """Resolve the inherited annotations of a generated ``__init__`` in place.
+
+    ``@dataclass`` looks names up in the subclass module, where an inherited field's type
+    can be missing or mean another class.
+
+    Parameters
+    ----------
+    cls : type
+        The dataclass being built.
+    fn_init : FunctionType
+        The ``__init__`` that ``@dataclass`` generated for it.
+
+    Returns
+    -------
+    None
+        Nothing.
+    """
+    dict_owners = {
+        str_field: base
+        for base in reversed(cls.__mro__)
+        if "__dataclass_fields__" in base.__dict__
+        for str_field in base.__dict__.get("__annotations__", {})
+    }
+    fn_init.__annotations__.update(
+        {
+            str_field: _resolve_field(cls_owner=cls_owner, str_field=str_field)
+            for str_field, cls_owner in dict_owners.items()
+            if str_field in fn_init.__annotations__ and cls_owner.__module__ != cls.__module__
+        }
+    )
