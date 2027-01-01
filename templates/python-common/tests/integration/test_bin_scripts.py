@@ -3388,6 +3388,7 @@ def test_track_mode_lists_moved_urls_apart_and_leaves_inconclusive_out(tmp_path:
     str_dead, str_moved = str_body.split("Moved docstring URLs")
     assert "line 1" in str_dead
     assert "line 2" in str_moved
+    assert "redirected; the target was not checked" in str_moved
     assert "line 3" not in str_body
 
 
@@ -3410,7 +3411,7 @@ def test_track_mode_leaves_the_tracker_alone_on_an_inconclusive_scan(
 
 
 def test_track_mode_closes_the_tracker_when_urls_only_moved(tmp_path: Path) -> None:
-    """A moved URL still works, so it does not keep the tracker open."""
+    """A redirect is not a dead link, so it does not keep the tracker open."""
     cls_result, list_calls = _run_track_mode(
         tmp_path,
         str_report=_STR_MOVED_LINE + "All docstring URLs are reachable\n",

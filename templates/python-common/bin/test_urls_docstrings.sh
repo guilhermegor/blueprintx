@@ -300,7 +300,7 @@ track_dead_urls() {
 		grep -E "$str_pattern" "$str_report"
 		printf '```\n'
 		if grep -qE "$str_moved" "$str_report"; then
-			printf '\nMoved docstring URLs (they still work):\n\n```\n'
+			printf '\nMoved docstring URLs (redirected; the target was not checked):\n\n```\n'
 			grep -E "$str_moved" "$str_report"
 			printf '```\n'
 		fi

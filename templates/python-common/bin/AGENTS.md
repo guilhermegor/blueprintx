@@ -273,7 +273,12 @@ each answer:
 
 When every URL is inconclusive the scan says the runner probably has no network. Never put a
 *fetchable* example URL in a docstring: a doctest-style fake
-(`https://hooks.slack.com/services/T000/…` → 404) fails the scan. The hook **skips host-only
+(`https://hooks.slack.com/services/T000/…` → 404) fails the scan.
+
+Known blind spot: a domain that no longer exists gives no answer (000), so it stays
+inconclusive and is never reported. The target of a redirect is not checked either.
+
+The hook **skips host-only
 URLs** (regex `https?://[^/]+$`), so write examples as bare hosts (`https://hooks.slack.com`)
 and refresh any stale doc URL to its current 200 home.
 

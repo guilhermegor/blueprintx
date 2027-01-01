@@ -51,6 +51,9 @@ nothing about your code: a block, a rate limit, an outage, a source that is clos
 - **Report only after repeated conclusive failures on different days.** One failed run opens no
   issue.
 
+The one exception is the Python docstring URL scan (`bin/test_urls_docstrings.sh`): a 404 or 410
+is conclusive at the first answer.
+
 ## Dependency updates (Dependabot)
 
 Dependabot version updates are a worked example of "recurrent automation". They
