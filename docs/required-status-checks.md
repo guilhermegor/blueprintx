@@ -148,7 +148,8 @@ is a string or list of strings containing literal `main` with no `!` entry, and 
 `types:` or a `types:` (a scalar counts as a one-item list) covering opened, reopened and
 synchronize, and the job is unconditional: it has no `if:`, or its `if:` is known to be true on a
 `pull_request`. The gate evaluates `true`/`false`, `||`, `&&`, `!`, parentheses, `==`/`!=` and
-`startsWith()` on the event name, and the status functions. A value that the workflow files do not
+`startsWith()` on the event name, and the status functions. Strings are compared without case, as
+GitHub does. A value that the workflow files do not
 say keeps the job conditional. A `needs:` on a skipped job skips the job too, unless its `if:` calls
 a status function such as `always()`. The names of a job that only `uses:` a reusable workflow
 cannot be told: this repository's modes fail on it, and the `--required-list` mode of a generated
@@ -157,7 +158,8 @@ read.
 
 A required check-run, such as `Review threads answered`, needs a posting step that can run, in a
 job that every new pull request reaches: by an unfiltered `pull_request` or `pull_request_target`
-trigger, or by a `workflow_run` relay, without a branch filter, of a workflow that has one.
+trigger, or by a chain of `workflow_run` relays, without a branch filter, that starts at a workflow
+that has one. The chain is followed up to GitHub's limit of three relays.
 
 A local input that cannot be read fails the gate: the expected file, the workflows directory, or a
 missing PyYAML. Only an unreadable API is skipped, and only outside CI.

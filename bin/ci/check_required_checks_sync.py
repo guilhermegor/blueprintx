@@ -42,6 +42,7 @@ WORKFLOW_SUFFIXES = (".yml", ".yaml")
 FILTERS = ("branches", "branches-ignore", "paths", "paths-ignore")
 BASE_BRANCH = "main"
 CHECK_RUN_CONTEXTS = ("Review threads answered",)
+MAX_RELAY_LEVELS = 3
 RE_STATUS_CALL = re.compile(r"\b(always|cancelled|failure|success)\(\)")
 STATUS_ON_A_CLEAN_RUN = {"always()": True, "cancelled()": False, "failure()": False}
 RE_TOKEN = re.compile(r"'[^']*'|\|\||&&|[()]")
@@ -116,11 +117,13 @@ def eval_atom(str_atom: str, *, dict_context: dict) -> bool | None:
         return (
             None
             if str_value is None
-            else (str_value == cls_match.group(3)) == (cls_match[2] == "==")
+            else (str_value.casefold() == cls_match[3].casefold()) == (cls_match[2] == "==")
         )
     if cls_match := RE_STARTS_WITH.match(str_atom):
         str_value = dict_context.get(cls_match.group(1))
-        return None if str_value is None else str_value.startswith(cls_match.group(2))
+        return (
+            None if str_value is None else str_value.casefold().startswith(cls_match[2].casefold())
+        )
     return None
 
 
@@ -426,7 +429,8 @@ def job_runs(
     bool_if = eval_job_if(
         dict_job.get("if"), dict_context=dict_context | {"success()": bool_needs}
     )
-    bool_own_status = RE_STATUS_CALL.search(str(dict_job.get("if"))) is not None
+    str_code = re.sub(r"'[^']*'", "", str(dict_job.get("if")))
+    bool_own_status = RE_STATUS_CALL.search(str_code) is not None
     dict_states[str_id] = bool_if if bool_own_status else all_of([bool_needs, bool_if])
     return dict_states[str_id]
 
@@ -959,7 +963,7 @@ def new_pr_contexts(dict_wf: dict, *, dict_events_by_name: dict) -> list:
     dict_wf : dict
         The parsed workflow.
     dict_events_by_name : dict
-        Workflow name to its ``new_pr_events``, for the ``workflow_run`` relays.
+        Workflow name to the events a new PR runs it with, for the ``workflow_run`` relays.
 
     Returns
     -------
@@ -978,6 +982,37 @@ def new_pr_contexts(dict_wf: dict, *, dict_events_by_name: dict) -> list:
     ]
 
 
+def reach_by_name(dict_workflows: dict) -> dict:
+    """Return, for each workflow, the events a new PR runs it with, as a relay source.
+
+    Parameters
+    ----------
+    dict_workflows : dict
+        File name to parsed workflow.
+
+    Returns
+    -------
+    dict
+        Workflow name to event names, ``workflow_run`` for a relayed one. A chain is followed
+        up to one level short of GitHub's limit, which its last relay then fills.
+    """
+    dict_by_name = {
+        dict_wf.get("name", str_file): new_pr_events(dict_wf)
+        for str_file, dict_wf in dict_workflows.items()
+    }
+    for _ in range(MAX_RELAY_LEVELS - 1):
+        dict_by_name = {
+            dict_wf.get("name", str_file): list(
+                dict.fromkeys(
+                    dict_context["github.event_name"]
+                    for dict_context in new_pr_contexts(dict_wf, dict_events_by_name=dict_by_name)
+                )
+            )
+            for str_file, dict_wf in dict_workflows.items()
+        }
+    return dict_by_name
+
+
 def posts_on_new_pr(dict_wf: dict, *, str_name: str, dict_events_by_name: dict) -> bool:
     """Return whether a new or updated PR makes this workflow post check-run `str_name`.
 
@@ -988,7 +1023,7 @@ def posts_on_new_pr(dict_wf: dict, *, str_name: str, dict_events_by_name: dict) 
     str_name : str
         The check-run name looked for.
     dict_events_by_name : dict
-        Workflow name to its ``new_pr_events``.
+        The result of ``reach_by_name``.
 
     Returns
     -------
@@ -1022,10 +1057,7 @@ def check_run_producers(set_req: set, *, path_workflows: pathlib.Path) -> list:
     dict_workflows = {
         path_file.name: load_workflow(path_file) for path_file in workflow_files(path_workflows)
     }
-    dict_events_by_name = {
-        dict_wf.get("name", str_file): new_pr_events(dict_wf)
-        for str_file, dict_wf in dict_workflows.items()
-    }
+    dict_events_by_name = reach_by_name(dict_workflows)
     return [
         f"required check-run '{str_name}' is posted by no workflow in {path_workflows} "
         "that every new PR reaches"

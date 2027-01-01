@@ -505,6 +505,47 @@ expected '"App check"' ''
 rm -rf "$str_tmp/wf"
 expect "a missing workflows directory fails" 1 "no workflows directory"
 
+str_case="if: github.event_name != 'Pull_Request'"
+str_prefix="if: \${{ !startsWith(github.event_name, 'PULL') }}"
+fixture
+printf '  cased:\n    name: Cased\n    %s\n    runs-on: x\n    steps: []\n  prefixed:\n    name: Prefixed\n    %s\n    runs-on: x\n    steps: []\n' \
+	"$str_case" "$str_prefix" >>"$str_tmp/wf/a.yml"
+printf '  skipped:\n    if: false\n    runs-on: x\n    steps: []\n  quoted:\n    name: Quoted\n    needs: skipped\n    %s\n    runs-on: x\n    steps: []\n' \
+	"if: github.event_name != 'success()'" >>"$str_tmp/wf/a.yml"
+list_mode "Cased"
+check "list mode: == and != ignore case, as on GitHub" "$int_rc" 1 "no unconditional PR job emits it: Cased" "$str_out"
+list_mode "Prefixed"
+check "list mode: startsWith ignores case, as on GitHub" "$int_rc" 1 "no unconditional PR job emits it: Prefixed" "$str_out"
+list_mode "Quoted"
+check "list mode: a status function inside a string is no call" "$int_rc" 1 "no unconditional PR job emits it: Quoted" "$str_out"
+
+relay() {
+	printf 'name: %s\non:\n  workflow_run: {workflows: [%s]}\njobs: {}\n' "$1" "$2" >"$str_tmp/wf/$1.yml"
+}
+
+str_from_relay="if: github.event.workflow_run.event == 'workflow_run'"
+str_from_pr="if: github.event.workflow_run.event == 'pull_request'"
+fixture
+relay r1 a
+relay r2 r1
+relay r3 r2
+while IFS=';' read -r str_desc str_source str_job int_want; do
+	poster "workflow_run: {workflows: [$str_source]}" "$str_job" "id: p"
+	str_needle="is posted by no workflow"
+	[ "$int_want" -eq 1 ] || str_needle="findings=0"
+	check "relay chain: $str_desc" "$int_rc" "$int_want" "$str_needle" "$str_out"
+done <<CASES
+a second relay counts;r1;$str_from_relay;0
+a second relay does not see the first event;r1;$str_from_pr;1
+the third level counts;r2;$str_from_relay;0
+a fourth level is past GitHub's limit;r3;id: j;1
+CASES
+fixture
+relay r1 r2
+relay r2 r1
+poster "workflow_run: {workflows: [r1]}" "id: j" "id: p"
+check "relay chain: a cycle ends and is refused" "$int_rc" 1 "is posted by no workflow" "$str_out"
+
 for str_tier in python-common ts-common bash-cli; do
 	int_rc=0
 	str_out="$(python3 "$GATE" --workflows "$REPO_ROOT/templates/$str_tier/.github/workflows" \
