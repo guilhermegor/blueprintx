@@ -58,7 +58,8 @@ of your public `__all__`. The internal imports are package-qualified
 its type hints is exported from a public module, such as
 `src/<project_name>/config.py` with `RetryPolicy`, `LogEmitter` and an `__all__`. Use a module,
 not a package `__init__.py`: `check-all-exports` bans `_internal` names in a package `__all__`.
-`tests/unit/test_public_signatures.py` fails otherwise.
+`tests/unit/test_public_signatures.py` fails otherwise; it does not inspect dunders other than
+`__init__` and `__call__`, `lru_cache` wrappers, `TypeVar` bounds, `NewType` or `type` aliases.
 
 **Consumer-built schema models stay in `_internal/config/schemas/`.** When the models are the
 library's product (consumers construct them), the file location is still an implementation

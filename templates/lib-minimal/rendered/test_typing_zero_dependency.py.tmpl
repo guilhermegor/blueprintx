@@ -441,7 +441,8 @@ def test_usable_protocol_member_rejects_other_value() -> None:
 
 def test_variadic_union_accepts_each_member() -> None:
     """``*args`` and ``**kwargs`` check each element against every union member."""
-    list_values, dict_named = [1, "a"], {"x": 2, "y": "b"}
+    list_values: list[int | str] = [1, "a"]
+    dict_named: dict[str, int | str] = {"x": 2, "y": "b"}
     int_given = len(list_values) + len(dict_named)
     assert _variadic_union(*list_values, **dict_named) == int_given
 

@@ -11,6 +11,24 @@ import pytest
 import ${PROJECT_PKG_NAME}
 
 
+def _is_own(str_module: str, *, str_package: str) -> bool:
+    """Return whether a module is the package or lives inside it.
+
+    Parameters
+    ----------
+    str_module : str
+        A dotted module name.
+    str_package : str
+        The package name.
+
+    Returns
+    -------
+    bool
+        ``False`` for a sibling whose name only starts the same way.
+    """
+    return str_module == str_package or str_module.startswith(f"{str_package}.")
+
+
 _STR_PACKAGE = ${PROJECT_PKG_NAME}.__name__
 _LIST_PATH = ${PROJECT_PKG_NAME}.__path__
 _LIST_MODULES = [${PROJECT_PKG_NAME}] + [
@@ -29,7 +47,7 @@ _DICT_PUBLIC = {
     for mod_public in _LIST_MODULES
     for str_name, obj_public in vars(mod_public).items()
     if (inspect.isclass(obj_public) or inspect.isfunction(obj_public))
-    and obj_public.__module__.startswith(_STR_PACKAGE)
+    and _is_own(obj_public.__module__, str_package=_STR_PACKAGE)
     and (
         str_name in getattr(mod_public, "__all__", [])
         or (not str_name.startswith("_") and obj_public.__module__ == mod_public.__name__)
@@ -72,6 +90,57 @@ class _Cached:
         return _Box()
 
 
+def _resolved_hints(  # complexity-ok: the handler only rewords the NameError
+    obj_annotated: object, *, dict_local: dict[str, object] | None = None
+) -> list[object]:
+    """Return the resolved annotations, or fail naming the one that does not resolve.
+
+    Parameters
+    ----------
+    obj_annotated : object
+        A class or a function.
+    dict_local : dict[str, object] | None
+        Names visible besides the module globals.
+
+    Returns
+    -------
+    list of object
+        The resolved annotations.
+
+    Raises
+    ------
+    AssertionError
+        If an annotation names something that does not exist at runtime.
+    """
+    try:
+        return list(typing.get_type_hints(obj_annotated, localns=dict_local).values())
+    except NameError as cls_error:
+        raise AssertionError(
+            f"{obj_annotated.__qualname__}: the annotation name '{cls_error.name}' does not "
+            "exist at runtime; import it outside TYPE_CHECKING"
+        ) from cls_error
+
+
+def _type_params(cls_public: type) -> dict[str, object]:
+    """Return the type parameters a class and its bases declare with ``class A[T]``.
+
+    Parameters
+    ----------
+    cls_public : type
+        A class.
+
+    Returns
+    -------
+    dict[str, object]
+        The parameters by name.
+    """
+    return {
+        obj_param.__name__: obj_param
+        for cls_base in cls_public.__mro__
+        for obj_param in vars(cls_base).get("__type_params__", ())
+    }
+
+
 def _attribute_hints(cls_base: type) -> list[object]:
     """Return the public annotations of one class body, nested forward references resolved.
 
@@ -95,7 +164,8 @@ def _attribute_hints(cls_base: type) -> list[object]:
     }
     dict_namespace = {"__module__": cls_base.__module__, "__annotations__": dict_public}
     cls_alone = type(cls_base.__name__, (), dict_namespace)
-    return list(typing.get_type_hints(cls_alone, localns=dict(vars(cls_base))).values())
+    dict_local = {**_type_params(cls_base), **vars(cls_base)}
+    return _resolved_hints(cls_alone, dict_local=dict_local)
 
 
 def _class_hints(cls_public: type, *, str_package: str = _STR_PACKAGE) -> list[object]:
@@ -116,7 +186,7 @@ def _class_hints(cls_public: type, *, str_package: str = _STR_PACKAGE) -> list[o
     list_attributes = [
         obj_hint
         for cls_base in cls_public.__mro__
-        if cls_base.__module__.startswith(str_package)
+        if _is_own(cls_base.__module__, str_package=str_package)
         for obj_hint in _attribute_hints(cls_base)
     ]
     list_members = [
@@ -132,8 +202,8 @@ def _class_hints(cls_public: type, *, str_package: str = _STR_PACKAGE) -> list[o
     return list_attributes + [
         obj_hint
         for fn_member in list_functions
-        if inspect.isfunction(fn_member) and fn_member.__module__.startswith(str_package)
-        for obj_hint in typing.get_type_hints(fn_member).values()
+        if inspect.isfunction(fn_member) and _is_own(fn_member.__module__, str_package=str_package)
+        for obj_hint in _resolved_hints(fn_member, dict_local=_type_params(cls_public))
     ]
 
 
@@ -154,6 +224,72 @@ def _named_types(obj_hint: object) -> set[type]:
     set_inner = {cls_type for obj_arg in tuple_args for cls_type in _named_types(obj_arg)}
     tuple_own = (obj_hint, typing.get_origin(obj_hint))
     return set_inner | {obj_own for obj_own in tuple_own if inspect.isclass(obj_own)}
+
+
+def _private_types(list_hints: list[object]) -> set[type]:
+    """Return the classes of this package that the hints name and no user can import.
+
+    Parameters
+    ----------
+    list_hints : list of object
+        Resolved annotations.
+
+    Returns
+    -------
+    set of type
+        Classes with a private module or class name that no public module exports.
+    """
+    return {
+        cls_type
+        for obj_hint in list_hints
+        for cls_type in _named_types(obj_hint)
+        if _is_own(cls_type.__module__, str_package=_STR_PACKAGE)
+        and "._" in f"{cls_type.__module__[len(_STR_PACKAGE) :]}.{cls_type.__qualname__}"
+    } - _SET_EXPORTED
+
+
+@pytest.mark.parametrize(
+    ("str_module", "str_name", "bool_private"),
+    [
+        (f"{_STR_PACKAGE}._helpers", "Row", True),
+        (f"{_STR_PACKAGE}.models", "_Row", True),
+        (f"{_STR_PACKAGE}.models", "Row", False),
+        (f"{_STR_PACKAGE}bar._helpers", "Row", False),
+    ],
+)
+def test_private_means_a_private_name_inside_this_package(
+    str_module: str, *, str_name: str, bool_private: bool
+) -> None:
+    """A private module or class name counts, and a sibling package does not.
+
+    Parameters
+    ----------
+    str_module : str
+        The module the probe class claims.
+    str_name : str
+        The name of the probe class.
+    bool_private : bool
+        Whether the check must report it.
+    """
+    cls_probe = type(str_name, (), {"__module__": str_module})
+    assert bool(_private_types([cls_probe])) is bool_private
+
+
+def test_a_name_missing_at_runtime_is_reported_by_name() -> None:
+    """A name imported only for type checkers gives a readable failure."""
+    dict_namespace = {"__module__": __name__, "__annotations__": {"value": "_Absent"}}
+    with pytest.raises(AssertionError, match="_Absent"):
+        _class_hints(type("_Probe", (), dict_namespace), str_package=__name__)
+
+
+def test_a_class_type_parameter_resolves_in_a_string_annotation() -> None:
+    """``class A[T]`` with a quoted ``T`` is read without a ``NameError``."""
+    dict_namespace = {
+        "__module__": __name__,
+        "__annotations__": {"value": "list[_Local]"},
+        "__type_params__": (typing.TypeVar("_Local"),),
+    }
+    assert _class_hints(type("_Probe", (), dict_namespace), str_package=__name__)
 
 
 def test_a_parameterized_generic_names_its_class() -> None:
@@ -180,7 +316,7 @@ def test_there_is_a_public_signature_to_check() -> None:
 
 @pytest.mark.parametrize("str_public", sorted(_DICT_PUBLIC))
 def test_a_public_signature_names_public_types_only(str_public: str) -> None:
-    """A user can build every argument without importing from ``_internal``.
+    """A user can build every argument without importing a private name.
 
     Parameters
     ----------
@@ -189,15 +325,7 @@ def test_a_public_signature_names_public_types_only(str_public: str) -> None:
     """
     obj_public = _DICT_PUBLIC[str_public]
     list_hints = (
-        _class_hints(obj_public)
-        if inspect.isclass(obj_public)
-        else list(typing.get_type_hints(obj_public).values())
+        _class_hints(obj_public) if inspect.isclass(obj_public) else _resolved_hints(obj_public)
     )
-    set_private = {
-        cls_type
-        for obj_hint in list_hints
-        for cls_type in _named_types(obj_hint)
-        if cls_type.__module__.startswith(f"{_STR_PACKAGE}._internal")
-    }
 
-    assert set_private - _SET_EXPORTED == set()
+    assert _private_types(list_hints) == set()
