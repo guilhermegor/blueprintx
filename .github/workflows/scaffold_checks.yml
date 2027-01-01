@@ -478,7 +478,7 @@ jobs:
       - name: No script writes the global git config
         run: bash tests/test_no_global_git_config.sh
 
-      - name: Local installs take the versions poetry.lock gives
+      - name: The template poetry.toml turns re-resolving off
         run: bash tests/test_poetry_toml_honours_lock.sh
 
       - name: Should-fail regression tests for check_final_tree.sh

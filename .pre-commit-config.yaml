@@ -172,7 +172,7 @@ repos:
         files: ^(templates/python-common/bin/(check_logo_sync\.sh|lib/common\.sh)|tests/test_check_logo_sync\.sh)$
 
       - id: poetry-toml-honours-lock
-        name: local installs take the versions poetry.lock gives (blueprintx#1486)
+        name: the template poetry.toml turns re-resolving off (blueprintx#1486)
         entry: bash tests/test_poetry_toml_honours_lock.sh
         language: system
         pass_filenames: false

@@ -19,8 +19,9 @@ poetry run poe init   # .env (when the tier ships one), venv, git hooks, GitHub 
 ```
 
 Local installs follow `poetry.lock` too: `poetry.toml` sets `installer.re-resolve = false`,
-because Poetry 2.0 to 2.2 otherwise resolve again at install time. If `pyproject.toml` changed
-after the lock was written, `poetry install` stops: run `poetry lock` and commit the result.
+because Poetry 2.0 to 2.2 otherwise resolve again at install time. If the dependencies in
+`pyproject.toml` changed after the lock was written, `poetry install` stops: run `poetry lock` and
+commit the result. Do the same with a lock written by Poetry 1.x, which is still resolved again.
 
 If `poetry` is not on `PATH`, `bash bin/poe_exec.sh <task>` does the same: it finds the venv's
 `poe` without depending on `poetry`, and wires the corporate CA bundle when `bin/corporate_ca.pem`

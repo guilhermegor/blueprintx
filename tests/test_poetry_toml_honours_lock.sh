@@ -13,5 +13,5 @@ with open(sys.argv[1], "rb") as cls_file:
 
 if dict_config.get("installer", {}).get("re-resolve") is not False:
     sys.exit("FAIL: poetry.toml must set [installer] re-resolve = false (blueprintx#1486)")
-print("ok: local installs take the versions poetry.lock gives")
+print("ok: poetry.toml turns re-resolving off")
 PY

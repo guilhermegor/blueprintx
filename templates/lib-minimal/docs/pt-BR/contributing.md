@@ -20,8 +20,9 @@ poetry run poe init   # .env (when the tier ships one), venv, git hooks, GitHub 
 
 As instalações locais também seguem o `poetry.lock`: o `poetry.toml` define
 `installer.re-resolve = false`, porque sem isso o Poetry 2.0 a 2.2 resolve de novo na
-instalação. Se o `pyproject.toml` mudou depois que o lock foi escrito, o `poetry install` para:
-rode `poetry lock` e faça commit do resultado.
+instalação. Se as dependências do `pyproject.toml` mudaram depois que o lock foi escrito, o
+`poetry install` para: rode `poetry lock` e faça commit do resultado. Faça o mesmo com um lock
+escrito pelo Poetry 1.x, que ainda é resolvido de novo.
 
 Se o `poetry` não estiver no `PATH`, `bash bin/poe_exec.sh <task>` faz o mesmo: ele encontra o
 `poe` do venv sem depender do `poetry` e monta o bundle de CAs corporativas quando
