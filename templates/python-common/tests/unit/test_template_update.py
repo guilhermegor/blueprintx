@@ -1109,15 +1109,15 @@ def test_an_interrupted_update_keeps_the_stamp(interrupted_update: tuple[Path, P
     assert drift.read_commit(path_project) == str_base
 
 
-def test_deleting_the_branch_of_an_interrupted_update_allows_a_new_one(
+def test_renaming_the_branch_of_an_interrupted_update_allows_a_new_one(
     interrupted_update: tuple[Path, Path],
 ) -> None:
     """The way out the error names works: the merge is written on the new branch."""
     path_project, path_bx = interrupted_update
-    str_branch = _git(path_project, "branch", "--show-current")
-    (path_project / "a.txt").write_text("mine\n", encoding="utf-8")
-    _git(path_project, "switch", "-q", "--detach")
-    _git(path_project, "branch", "-q", "-D", str_branch)
+    _git(path_project, "add", "-A")
+    _git(path_project, "commit", "-q", "-m", "half written")
+    _git(path_project, "branch", "-m", "saved-update")
+    _git(path_project, "switch", "-q", "--detach", "HEAD~1")
 
     _update(path_project, "--apply", path_bx=path_bx)
 

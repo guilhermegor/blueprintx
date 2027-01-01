@@ -570,7 +570,8 @@ def _apply(
     if bool_interrupted and _current_branch(path_root) == str_branch:
         print(
             f"ERROR: an earlier run stopped while writing on {str_branch}, so what it wrote is "
-            f"unknown. Save your work, delete the branch and run this again; nothing was changed."
+            f"unknown; nothing was changed. Commit everything there, rename the branch "
+            f"(git branch -m saved-update), switch back to your own branch and run this again."
         )
         return 1
     path_writing.touch()
