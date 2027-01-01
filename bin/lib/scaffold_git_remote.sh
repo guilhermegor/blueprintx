@@ -134,7 +134,8 @@ scaffold_create_github_repo() {
 		;;
 	esac
 
-	[ -z "$SCAFFOLD_GH_REQUIRED_SCOPES" ] || gh_require_workflow_for_https
+	[ -z "$SCAFFOLD_GH_REQUIRED_SCOPES" ] || gh_require_workflow_for_https \
+		"$(git -C "$str_project_path" remote get-url --push --all origin 2>/dev/null)"
 	gh_preflight
 	scaffold_kanban_check_duplicates "$str_slug"
 

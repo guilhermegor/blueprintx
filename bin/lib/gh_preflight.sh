@@ -129,8 +129,12 @@ gh_uses_ssh() {
 }
 
 gh_require_workflow_for_https() {
-	gh_uses_ssh ||
-		SCAFFOLD_GH_REQUIRED_SCOPES+=" workflow"
+	case "${1:-}" in
+	*https://*) ;;
+	"") ! gh_uses_ssh || return 0 ;;
+	*) return 0 ;;
+	esac
+	SCAFFOLD_GH_REQUIRED_SCOPES+=" workflow"
 }
 
 gh_reset_epoch() {

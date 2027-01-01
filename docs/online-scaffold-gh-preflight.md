@@ -40,8 +40,9 @@ guessing.
    it says `ssh`, otherwise `https://github.com/<slug>.git`.
    `bin/promote_offline_to_online.sh` runs `gh repo create --source=.`, which
    follows the same setting. Over HTTPS, GitHub rejects a push that adds
-   `.github/workflows/*` without `workflow`, so both require it unless the
-   protocol is `ssh` (the scaffold skips this when
+   `.github/workflows/*` without `workflow`. The promoter requires it unless the
+   protocol is `ssh`. The scaffold looks at the push URL of `origin`, because it
+   keeps an `origin` that already points at the repository (and skips this when
    `SCAFFOLD_GH_REQUIRED_SCOPES` is empty). An HTTPS push also needs git to
    have the token: run `gh auth setup-git` once if the push asks for a
    password. The promoter never sets up a board, so it does not require

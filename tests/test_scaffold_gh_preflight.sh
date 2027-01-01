@@ -262,6 +262,20 @@ test_an_https_scaffold_requires_the_workflow_scope_before_repo_create() {
     expect_not_said "ssh scaffold" "gh auth refresh -s workflow"
 }
 
+test_the_workflow_scope_follows_an_existing_origin_not_the_gh_setting() {
+    local str_repo="$WORK_DIR/kept-origin"
+    git init -q "$str_repo"
+    git -C "$str_repo" remote add origin https://github.com/octo/widget.git
+    run_fn 'y\n1\n' "GH_SCOPES=repo, project" "GH_PROTOCOL=ssh" "GIT_ALLOW_PROTOCOL=file" \
+        scaffold_create_github_repo "$str_repo"
+    expect_said "https origin, ssh gh" "gh auth refresh -s workflow"
+    expect_not_called "https origin, ssh gh" "repo create"
+    git -C "$str_repo" remote set-url origin git@github.com:octo/widget.git
+    run_fn 'y\n1\n' "GH_SCOPES=repo, project" "GIT_ALLOW_PROTOCOL=file" \
+        scaffold_create_github_repo "$str_repo"
+    expect_not_said "ssh origin, https gh" "gh auth refresh -s workflow"
+}
+
 run_promoter_gate() {
     run_fn '' "GH_SCOPES=$1" bash -c '
         source "$1/bin/promote_offline_to_online.sh"
@@ -523,6 +537,7 @@ main() {
     test_preflight_skips_the_scope_check_when_none_are_reported
     test_create_repo_never_runs_without_the_project_scope
     test_an_https_scaffold_requires_the_workflow_scope_before_repo_create
+    test_the_workflow_scope_follows_an_existing_origin_not_the_gh_setting
     test_preflight_reads_the_scopes_header_in_any_casing
     test_preflight_tolerates_any_spacing_in_the_scope_list
     test_an_https_promotion_requires_the_workflow_scope
