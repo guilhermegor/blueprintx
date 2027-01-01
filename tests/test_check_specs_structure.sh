@@ -171,6 +171,13 @@ test_fence_tracking() {
     printf '%s\n' '~~~' '- [?] tilde-fenced example' '~~~' '````' '```' '- [?] nested' '````' \
         >"$str_root/.specs/features/one-thing/tasks.md"
     expect "tilde fence and a longer backtick fence" "$str_root" pass
+
+    str_root="$(make_tree)"
+    feature "$str_root" "one-thing"
+    printf '%s\n' '```md' '- step' '    ```' '    code' '    ```' '```' \
+        >"$str_root/.specs/features/one-thing/tasks.md"
+    expect "a fence line indented four columns closes nothing" "$str_root" pass
+
     str_root="$(make_tree)"
     feature "$str_root" "one-thing"
     printf '%s\n' '```' '- [ ] opened and never closed' >"$str_root/.specs/features/one-thing/tasks.md"

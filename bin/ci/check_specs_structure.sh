@@ -58,7 +58,7 @@ check_tasks_markers() {
             col = match($0, /[^ ]/) - 1
         }
         fence && col >= fbase {
-            if (match($0, /^[[:space:]]*(```+|~~~+)[[:space:]]*$/)) {
+            if (col < fbase + 4 && match($0, /^[[:space:]]*(```+|~~~+)[[:space:]]*$/)) {
                 run = $0; gsub(/[[:space:]]/, "", run)
                 if (substr(run, 1, 1) == fchar && length(run) >= flen) fence = 0
             }
