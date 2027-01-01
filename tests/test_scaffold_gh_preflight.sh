@@ -35,7 +35,7 @@ case "$1 $2" in
         jq -R -s '{data:{repositoryOwner:{projectV2:{workflows:{nodes:(split("\n")|map(select(length>0)|split("|")|{enabled:(.[0]=="true"),name:.[1]}))}}}}}' |
         jq -r "$str_expr" ;;
 "api -i")
-    [ "${GH_SCOPES_HEADER:-on}" = off ] || printf 'HTTP/2.0 200 OK\r\n%s: %s\r\n\r\n{}\n' "${GH_SCOPES_NAME:-X-Oauth-Scopes}" "${GH_SCOPES-repo, project, read:org}" ;;
+    [ "${GH_SCOPES_HEADER:-on}" = off ] || printf 'HTTP/2.0 200 OK\r\n%s: %s\r\n\r\n{}\n' "${GH_SCOPES_NAME:-X-Oauth-Scopes}" "${GH_SCOPES-repo, project, read:org, workflow}" ;;
 "config get") case "$*" in *"-h github.com"*) echo "${GH_HOST_PROTOCOL:-${GH_PROTOCOL:-https}}" ;; *) echo "${GH_PROTOCOL:-https}" ;; esac ;;
 "api user")
     [ -z "${GH_USER_ERR:-}" ] || { echo "$GH_USER_ERR" >&2; exit 1; }
@@ -251,6 +251,15 @@ test_an_https_promotion_requires_the_workflow_scope() {
     [ "$int_rc" -eq 0 ] || fail "ssh promote: preflight stopped: $str_out"
     run_fn '' "GH_SCOPES=repo, project" "GH_PROTOCOL=https" "GH_HOST_PROTOCOL=ssh" bash -c "$str_cmd" _ "$REPO_ROOT"
     [ "$int_rc" -eq 0 ] || fail "per-host ssh: preflight stopped on the global https value: $str_out"
+}
+
+test_an_https_scaffold_requires_the_workflow_scope_before_repo_create() {
+    run_fn 'y\n1\n' "GH_SCOPES=repo, project" scaffold_create_github_repo "$WORK_DIR"
+    expect_stop "https scaffold"
+    expect_said "https scaffold" "gh auth refresh -s workflow"
+    expect_not_called "https scaffold" "repo create"
+    run_fn 'y\n1\n' "GH_SCOPES=repo, project" "GH_PROTOCOL=ssh" scaffold_create_github_repo "$WORK_DIR"
+    expect_not_said "ssh scaffold" "gh auth refresh -s workflow"
 }
 
 run_promoter_gate() {
@@ -513,6 +522,7 @@ main() {
     test_preflight_does_not_match_a_scope_by_substring
     test_preflight_skips_the_scope_check_when_none_are_reported
     test_create_repo_never_runs_without_the_project_scope
+    test_an_https_scaffold_requires_the_workflow_scope_before_repo_create
     test_preflight_reads_the_scopes_header_in_any_casing
     test_preflight_tolerates_any_spacing_in_the_scope_list
     test_an_https_promotion_requires_the_workflow_scope

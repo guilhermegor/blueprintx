@@ -13,6 +13,9 @@ GITHUB_USERNAME="octocat"
 DEFAULT_GITHUB_USERNAME="octocat"
 PROJECT_NAME="widget"
 int_failures=0
+str_protocol=""
+
+gh() { printf '%s' "$str_protocol"; }
 
 expect_slug() {
     local str_url="$1" str_want="$2" str_got
@@ -54,6 +57,20 @@ expect_add_remote() {
     if [ "$str_want" = "fail" ] && [ "$str_after" != "$str_url" ]; then
         print_status "error" \
             "refused origin='${str_url}' but rewrote it to '${str_after:-<none>}'"
+        int_failures=$((int_failures + 1))
+    fi
+}
+
+expect_origin_for_protocol() {
+    local str_path str_got
+    str_protocol="$1"
+    str_path="$(make_repo_with_origin)"
+    scaffold_add_git_remote "$str_path" >/dev/null 2>&1
+    str_got="$(git -C "$str_path" config remote.origin.url || true)"
+    rm -rf "$str_path"
+    str_protocol=""
+    if [ "$str_got" != "$2" ]; then
+        print_status "error" "git_protocol='$1' → origin '$str_got' (expected '$2')"
         int_failures=$((int_failures + 1))
     fi
 }
@@ -102,6 +119,9 @@ main() {
     expect_add_remote "git@gitlab.com:octocat/widget.git" "fail"
     expect_add_remote "https://evil.example/github.com/octocat/widget.git" "fail"
     expect_add_remote "https://github.com.evil.com/octocat/widget.git" "fail"
+    expect_origin_for_protocol "" "https://github.com/octocat/widget.git"
+    expect_origin_for_protocol "https" "https://github.com/octocat/widget.git"
+    expect_origin_for_protocol "ssh" "git@github.com:octocat/widget.git"
     expect_push_url_mismatch
     expect_absent_pat_does_not_abort
 
