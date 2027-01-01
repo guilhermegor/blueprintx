@@ -150,8 +150,10 @@ synchronize, and the job is unconditional: it has no `if:`, or its `if:` is know
 `pull_request`. The gate evaluates `true`/`false`, `||`, `&&`, `!`, parentheses, `==`/`!=` and
 `startsWith()` on the event name, and the status functions. Strings are compared without case, as
 GitHub does. A value that the workflow files do not
-say keeps the job conditional. A `needs:` on a skipped job skips the job too, unless its `if:` calls
-a status function such as `always()`. The names of a job that only `uses:` a reusable workflow
+say keeps the job conditional, and so does any construct the gate does not read as GitHub documents
+it, such as `!` before a comparison (`!` binds tighter) or `${{ }}` around only a part. A skipped job
+skips the whole chain of jobs that need it, unless an `if:` calls a status function such as
+`always()`. The names of a job that only `uses:` a reusable workflow
 cannot be told: this repository's modes fail on it, and the `--required-list` mode of a generated
 project reports it and fails only when a required name is missing. Only `.yml` and `.yaml` files are
 read.

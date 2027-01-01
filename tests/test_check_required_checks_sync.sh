@@ -559,6 +559,49 @@ check "relay: an unnamed source is named by its path" "$int_rc" 0 "findings=0" "
 poster "workflow_run: {workflows: [u.yml]}" "id: j" "id: p"
 check "relay: the bare file name is no workflow name" "$int_rc" 1 "is posted by no workflow" "$str_out"
 
+fixture
+printf '  skipped:\n    if: false\n    runs-on: x\n    steps: []\n  woken:\n    needs: skipped\n    if: always()\n    runs-on: x\n    steps: []\n  after:\n    name: After woken\n    needs: woken\n    runs-on: x\n    steps: []\n' >>"$str_tmp/wf/a.yml"
+list_mode "After woken"
+check "list mode: success() looks at every ancestor, not only direct needs" "$int_rc" 1 "no unconditional PR job emits it: After woken" "$str_out"
+
+conditional() {
+	fixture
+	printf '  probe:\n    name: Probe\n    if: >-\n      %s\n    runs-on: x\n    steps: []\n' "$1" >>"$str_tmp/wf/a.yml"
+	list_mode "Probe"
+}
+while IFS= read -r str_if; do
+	conditional "$str_if"
+	check "list mode: never unconditional: $str_if" "$int_rc" 1 "no unconditional PR job emits it: Probe" "$str_out"
+done <<'CASES'
+${{ !github.event_name == 'push' }}
+${{ !(false) == 'b' }}
+!startsWith(github.event_name, 'issue') == false
+(true || github.ref) == (true || github.ref)
+${{ true || false }} || ${{ false }}
+true || ${{ false }}
+TRUE
+CASES
+while IFS= read -r str_if; do
+	conditional "$str_if"
+	check "list mode: still unconditional: $str_if" "$int_rc" 0 "findings=0" "$str_out"
+done <<'CASES'
+${{ !false }}
+${{ !!true }}
+!(github.event_name == 'push' || github.event_name == 'schedule')
+!startsWith(github.event_name, 'issue') && (github.event_name != 'push' || github.x)
+CASES
+
+fixture
+printf '  skipped:\n    if: false\n    runs-on: x\n    steps: []\n  probe:\n    name: Probe\n    needs: skipped\n    if: "!success()"\n    runs-on: x\n    steps: []\n' >>"$str_tmp/wf/a.yml"
+list_mode "Probe"
+check "list mode: !success() after a skipped job is not known" "$int_rc" 1 "no unconditional PR job emits it: Probe" "$str_out"
+
+fixture
+list_mode ""
+int_rc=0
+str_out="$(python3 "$GATE" --workflows "$str_tmp/nowhere" --required-list "$str_tmp/req.txt" 2>&1)" || int_rc=$?
+check "list mode: a missing workflows directory fails, with an empty list too" "$int_rc" 1 "no workflows directory" "$str_out"
+
 for str_tier in python-common ts-common bash-cli; do
 	int_rc=0
 	str_out="$(python3 "$GATE" --workflows "$REPO_ROOT/templates/$str_tier/.github/workflows" \

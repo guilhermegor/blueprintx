@@ -43,9 +43,10 @@ FILTERS = ("branches", "branches-ignore", "paths", "paths-ignore")
 BASE_BRANCH = "main"
 CHECK_RUN_CONTEXTS = ("Review threads answered",)
 MAX_RELAY_LEVELS = 3
-RE_STATUS_CALL = re.compile(r"\b(always|cancelled|failure|success)\(\)")
+RE_STATUS_CALL = re.compile(r"\b(always|cancelled|failure|success)\s*\(", re.I)
 STATUS_ON_A_CLEAN_RUN = {"always()": True, "cancelled()": False, "failure()": False}
 RE_TOKEN = re.compile(r"'[^']*'|\|\||&&|[()]")
+RE_GROUP_OR_CALL = re.compile(r"^[A-Za-z]*\(")
 RE_COMPARISON = re.compile(r"^(github\.[a-z_.]+)\s*(==|!=)\s*'([^']*)'$")
 RE_STARTS_WITH = re.compile(r"^startsWith\(\s*(github\.[a-z_.]+)\s*,\s*'([^']*)'\s*\)$")
 
@@ -108,8 +109,8 @@ def eval_atom(str_atom: str, *, dict_context: dict) -> bool | None:
     bool or None
         ``None`` when the value cannot be known from the workflow files.
     """
-    if str_atom.lower() in {"true", "false"}:
-        return str_atom.lower() == "true"
+    if str_atom in {"true", "false"}:
+        return str_atom == "true"
     if str_atom == "success()" or str_atom in STATUS_ON_A_CLEAN_RUN:
         return (STATUS_ON_A_CLEAN_RUN | dict_context).get(str_atom)
     if cls_match := RE_COMPARISON.match(str_atom):
@@ -125,6 +126,49 @@ def eval_atom(str_atom: str, *, dict_context: dict) -> bool | None:
             None if str_value is None else str_value.casefold().startswith(cls_match[2].casefold())
         )
     return None
+
+
+def closes_last(str_expr: str) -> bool:
+    """Return whether the first parenthesis of an expression closes at its last character.
+
+    Parameters
+    ----------
+    str_expr : str
+        An expression that is a group or a call, or only looks like one.
+
+    Returns
+    -------
+    bool
+        ``False`` also when no parenthesis closes.
+    """
+    int_depth = 0
+    for cls_match in RE_TOKEN.finditer(str_expr):
+        int_depth += (cls_match.group() == "(") - (cls_match.group() == ")")
+        if cls_match.group() == ")" and int_depth == 0:
+            return cls_match.end() == len(str_expr)
+    return False
+
+
+def is_operand(str_expr: str) -> bool:
+    """Return whether ``!`` before an expression applies to all of it, as GitHub binds it.
+
+    Parameters
+    ----------
+    str_expr : str
+        What follows the ``!``.
+
+    Returns
+    -------
+    bool
+        ``True`` for a literal, a group or a call, each maybe negated; ``!`` binds tighter
+        than a comparison.
+    """
+    str_expr = str_expr.strip()
+    if str_expr.startswith("!"):
+        return is_operand(str_expr[1:])
+    if str_expr in {"true", "false"}:
+        return True
+    return RE_GROUP_OR_CALL.match(str_expr) is not None and closes_last(str_expr)
 
 
 def eval_if(str_expr: str, *, dict_context: dict) -> bool | None:
@@ -151,9 +195,12 @@ def eval_if(str_expr: str, *, dict_context: dict) -> bool | None:
                 return bool_settles
             return None if None in set_values else not bool_settles
     if str_expr.startswith("!"):
+        bool_doubtful = "success()" in str_expr and dict_context.get("success()") is not True
+        if bool_doubtful or not is_operand(str_expr[1:]):
+            return None
         bool_value = eval_if(str_expr[1:], dict_context=dict_context)
         return None if bool_value is None else not bool_value
-    if str_expr.startswith("(") and str_expr.endswith(")"):
+    if str_expr.startswith("(") and closes_last(str_expr):
         return eval_if(str_expr[1:-1], dict_context=dict_context)
     return eval_atom(str_expr, dict_context=dict_context)
 
@@ -173,9 +220,12 @@ def eval_job_if(obj_if: object, *, dict_context: dict) -> bool | None:
     bool or None
         ``None`` when it cannot be known from the workflow files.
     """
-    if obj_if is None:
-        return True
+    if obj_if is None or isinstance(obj_if, bool):
+        return obj_if is not False
     str_expr = re.sub(r"^\$\{\{\s*(.*?)\s*\}\}$", r"\1", str(obj_if).strip(), flags=re.S)
+    str_code = re.sub(r"'[^']*'", "", str_expr)
+    if "${{" in str_code or "}}" in str_code:
+        return None
     return eval_if(str_expr, dict_context=dict_context)
 
 
@@ -381,18 +431,19 @@ def job_states(dict_job_map: dict, *, dict_context: dict) -> dict:
         Job id to the result of ``job_runs``.
     """
     dict_states = {}
-    for str_id in dict_job_map:
-        job_runs(dict_job_map, str_id=str_id, dict_context=dict_context, dict_states=dict_states)
-    return dict_states
+    return {
+        str_id: job_runs(
+            dict_job_map, str_id=str_id, dict_context=dict_context, dict_states=dict_states
+        )[0]
+        for str_id in dict_job_map
+    }
 
 
-def job_runs(
-    dict_job_map: dict, *, str_id: str, dict_context: dict, dict_states: dict
-) -> bool | None:
+def job_runs(dict_job_map: dict, *, str_id: str, dict_context: dict, dict_states: dict) -> tuple:
     """Return whether a job runs in one event, on a run where nothing fails or is cancelled.
 
-    As on GitHub, a job whose needed jobs were skipped is skipped too, unless its ``if:`` calls
-    a status function such as ``always()``.
+    As on GitHub, a skip applies to the whole chain of jobs that need the skipped one, unless
+    an ``if:`` calls a status function such as ``always()``.
 
     Parameters
     ----------
@@ -407,31 +458,33 @@ def job_runs(
 
     Returns
     -------
-    bool or None
-        ``None`` when the workflow files do not say.
+    tuple
+        Whether the job runs, then whether it and every ancestor run, which is what
+        ``success()`` sees in the jobs that need it. ``None`` when the workflow files do not say.
     """
     if str_id not in dict_job_map:
-        return False
+        return False, False
     if str_id in dict_states:
         return dict_states[str_id]
-    dict_states[str_id] = None
+    dict_states[str_id] = (None, None)
     dict_job = dict_job_map[str_id]
     list_needs = dict_job.get("needs") or []
     list_needs = [list_needs] if isinstance(list_needs, str) else list_needs
-    bool_needs = all_of(
+    bool_ancestors = all_of(
         [
             job_runs(
                 dict_job_map, str_id=str_need, dict_context=dict_context, dict_states=dict_states
-            )
+            )[1]
             for str_need in list_needs
         ]
     )
     bool_if = eval_job_if(
-        dict_job.get("if"), dict_context=dict_context | {"success()": bool_needs}
+        dict_job.get("if"), dict_context=dict_context | {"success()": bool_ancestors}
     )
     str_code = re.sub(r"'[^']*'", "", str(dict_job.get("if")))
     bool_own_status = RE_STATUS_CALL.search(str_code) is not None
-    dict_states[str_id] = bool_if if bool_own_status else all_of([bool_needs, bool_if])
+    bool_runs = bool_if if bool_own_status else all_of([bool_ancestors, bool_if])
+    dict_states[str_id] = bool_runs, all_of([bool_runs, bool_ancestors])
     return dict_states[str_id]
 
 
@@ -1088,6 +1141,9 @@ def check_required_list(cls_args: argparse.Namespace) -> int:
     """
     if yaml is None:
         print("::error::PyYAML is not installed", file=sys.stderr)
+        return 1
+    if not pathlib.Path(cls_args.workflows).is_dir():
+        print(f"::error::no workflows directory {cls_args.workflows}", file=sys.stderr)
         return 1
     list_lines = pathlib.Path(cls_args.required_list).read_text(encoding="utf-8").splitlines()
     set_req = {
