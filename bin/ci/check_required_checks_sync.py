@@ -993,23 +993,23 @@ def reach_by_name(dict_workflows: dict) -> dict:
     Returns
     -------
     dict
-        Workflow name to event names, ``workflow_run`` for a relayed one. A chain is followed
-        up to one level short of GitHub's limit, which its last relay then fills.
+        Workflow name, or its path when unnamed, to the event names of every workflow so
+        named, ``workflow_run`` for a relayed one. A chain is followed up to one level short of
+        GitHub's limit, which its last relay then fills.
     """
-    dict_by_name = {
-        dict_wf.get("name", str_file): new_pr_events(dict_wf)
+    list_named = [
+        (dict_wf.get("name") or f".github/workflows/{str_file}", dict_wf)
         for str_file, dict_wf in dict_workflows.items()
-    }
-    for _ in range(MAX_RELAY_LEVELS - 1):
-        dict_by_name = {
-            dict_wf.get("name", str_file): list(
-                dict.fromkeys(
-                    dict_context["github.event_name"]
-                    for dict_context in new_pr_contexts(dict_wf, dict_events_by_name=dict_by_name)
-                )
+    ]
+    dict_by_name = {}
+    for _ in range(MAX_RELAY_LEVELS):
+        dict_next = {}
+        for str_name, dict_wf in list_named:
+            list_contexts = new_pr_contexts(dict_wf, dict_events_by_name=dict_by_name)
+            dict_next.setdefault(str_name, {}).update(
+                dict.fromkeys(dict_context["github.event_name"] for dict_context in list_contexts)
             )
-            for str_file, dict_wf in dict_workflows.items()
-        }
+        dict_by_name = dict_next
     return dict_by_name
 
 

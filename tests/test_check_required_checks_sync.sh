@@ -546,6 +546,19 @@ relay r2 r1
 poster "workflow_run: {workflows: [r1]}" "id: j" "id: p"
 check "relay chain: a cycle ends and is refused" "$int_rc" 1 "is posted by no workflow" "$str_out"
 
+fixture
+printf 'name: CI\non: pull_request\njobs: {}\n' >"$str_tmp/wf/c.yml"
+printf 'name: CI\non: push\njobs: {}\n' >"$str_tmp/wf/z.yml"
+poster "workflow_run: {workflows: [CI]}" "id: j" "id: p"
+check "relay: a namesake does not hide the PR source" "$int_rc" 0 "findings=0" "$str_out"
+
+fixture
+printf 'on: pull_request\njobs: {}\n' >"$str_tmp/wf/u.yml"
+poster "workflow_run: {workflows: [.github/workflows/u.yml]}" "id: j" "id: p"
+check "relay: an unnamed source is named by its path" "$int_rc" 0 "findings=0" "$str_out"
+poster "workflow_run: {workflows: [u.yml]}" "id: j" "id: p"
+check "relay: the bare file name is no workflow name" "$int_rc" 1 "is posted by no workflow" "$str_out"
+
 for str_tier in python-common ts-common bash-cli; do
 	int_rc=0
 	str_out="$(python3 "$GATE" --workflows "$REPO_ROOT/templates/$str_tier/.github/workflows" \
