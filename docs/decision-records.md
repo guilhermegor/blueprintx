@@ -526,7 +526,15 @@ test suite keep the contract; this section records the reasoning that lived besi
   them; a corporate image often provisions one, and replacing it is how a working box stops
   working. A bundle generated on a previous run is skipped, or the union grows forever.
   Certificates are deduplicated on the base64 body, never on the `BEGIN` line every certificate
-  shares.
+  shares. A file from the environment counts only for the certificates it adds, so a copy or a
+  part of the corporate file is no evidence of other trust. The system roots are Python's
+  defaults, read without `SSL_CERT_FILE`, which redirects them, often to the corporate CA
+  itself; they stand in for `certifi`, which cannot be installed before the CA is wired. A
+  corporate file is a full bundle only when it holds all of `certifi`'s roots, or all of the
+  system's, and more besides. Two limits: a file identical to the system store is refused
+  without `certifi`, and a system store holding only part of the corporate chain cannot be told
+  apart from a public one. A corporate file with no PEM certificate (DER is not read) and any
+  malformed certificate are refused: OpenSSL rejects a whole bundle for one bad block.
 - **`lib/pip_requirements.py`.** Poetry's caret and tilde grammar has no pip equivalent, so it is
   expanded to an explicit range and everything pip understands passes through. A dependency
   declared by path, git or url cannot be a plain requirement line without reproducing Poetry's
@@ -860,10 +868,9 @@ interchangeable until a class crosses between them. Affected modules: `test_dail
     - `bin/check_*.py` on Windows: cp1252 stdout must not crash the glyph that `check_dtypes`
       prints for a banned binary float dtype.
     - `bootstrap.sh`: a corporate CA must be unioned with the existing roots, never replace them.
-      A replacement writes exactly one block, while only a union carries the roots too. certifi's
-      absence is simulated by hiding it from the child with a finder written against the modern
-      protocol: the older two-method form was dropped in Python 3.12 and a finder shaped that
-      way is skipped without a warning. The supported path reads the store the browser trusts.
+      A replacement writes exactly one block, while only a union carries the roots too. The
+      system roots and `certifi` are faked in the child by a `sitecustomize`, so no test depends
+      on the machine's certificates. The supported path reads the store the browser trusts.
     - `get_corporate_ca.sh`: the refusal carries the remedy, not only the verdict, and nothing is
       written on the refusal path. `check-clean-index`: editing a tracked file without staging it
       leaves the tree dirty and the index empty, the routine state the guard must never block;
@@ -1094,6 +1101,10 @@ is shaped as it is; a generated project gets the behavior, not the history.
   not delete it as noise. A warning is ignored by source, never by class alone: a bare
   `ignore::DeprecationWarning` hides every deprecation, including ones aimed at this code.
   With the four blanket lines removed the suite emitted four warnings, all from one vendor.
+  `tmp_path_retention_policy = failed` removes a passing test's `tmp_path` (#1474): the gate
+  tests build many git repositories there, and on a tmpfs `/tmp` the limit reached first is the
+  inode count (`df -i`, not `df -h`). Measured on the unit suite: 10,368 files left before, 2
+  after. A killed run still leaves its folders; the setting only shrinks them.
 - **`requirements.txt`** is the bootstrap install. `poetry-plugin-export` is pinned here and not
   only as a dev dependency: a dev dependency reaches the project venv and nothing else, so the
   recipe would work from an activated shell and fail from cron, CI and the offline host it
@@ -1930,7 +1941,8 @@ is shaped as it is.
   forbid pyenv. `to_native_path` turns `/a/foo/bar` into `A:/foo/bar` through `cygpath` on Git
   Bash/MINGW, shell-only and stripping stray CR and LF; `POETRY_CMD` is an array so a `python -m
   poetry` fallback stays quotable. `build_union_ca_bundle` writes `bin/ca_bundle.pem` as the
-  union of certifi's roots, whatever bundle the host provisions and the corporate CA. Union is
+  union of certifi's and Python's roots, whatever bundle the host provisions and the corporate CA.
+  Union is
   the point: pointing `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE` and `PIP_CERT` at the corporate CA
   alone narrows trust to one certificate and breaks every connection not through the proxy's CA
   (Poetry went from "0 candidates" to "All attempts to connect to pypi.org failed" because the
