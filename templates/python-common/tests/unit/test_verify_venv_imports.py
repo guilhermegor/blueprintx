@@ -13,7 +13,7 @@ hits a real blocked proxy.
 import importlib.util
 from pathlib import Path
 import sys
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -164,9 +164,18 @@ def _run_main(path_req: Path) -> int:
         sys.argv = list_argv_saved
 
 
-def test_unevaluable_marker_is_verified_not_skipped(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Without ``packaging`` a marked requirement is still checked, never silently dropped."""
+def test_marker_is_evaluated_with_the_copy_pip_ships(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An offline venv has pip but not ``packaging``, and its markers still count."""
+    cls_pip_copy = SimpleNamespace(Marker=lambda _s: SimpleNamespace(evaluate=lambda: False))
     monkeypatch.setitem(sys.modules, "packaging.markers", None)
+    monkeypatch.setitem(sys.modules, "pip._vendor.packaging.markers", cls_pip_copy)
+    assert not MODULE.requirement_is_active("pywin32>=306 ; sys_platform == 'no-such-os'")
+
+
+def test_unevaluable_marker_is_verified_not_skipped(monkeypatch: pytest.MonkeyPatch) -> None:
+    """With no marker library a marked requirement is still checked, never silently dropped."""
+    monkeypatch.setitem(sys.modules, "packaging.markers", None)
+    monkeypatch.setitem(sys.modules, "pip._vendor.packaging.markers", None)
     assert MODULE.requirement_is_active('foo; python_version < "3.0"') is True
 
 

@@ -295,6 +295,177 @@ def _run_prune(tmp_path: Path, *, str_backend: str) -> list[str]:
     return [line for line in path_req.read_text(encoding="utf-8").splitlines() if line]
 
 
+def _run_with_wheelhouse(
+    tmp_path: Path, *, str_wheel: str, str_commands: str
+) -> subprocess.CompletedProcess[str]:
+    """Source the install libraries beside a wheelhouse manifest and run shell commands.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Stands in for the project root and the wheelhouse.
+    str_wheel : str
+        The single wheel name the manifest lists.
+    str_commands : str
+        Bash to run once the libraries are loaded.
+
+    Returns
+    -------
+    subprocess.CompletedProcess
+        The finished run, output captured.
+    """
+    path_lib = Path(__file__).resolve().parents[2] / "bin" / "lib"
+    (tmp_path / "manifest.json").write_text(f'["{str_wheel}"]', encoding="utf-8")
+    str_script = (
+        f'export PROJECT_ROOT="{tmp_path}" WHEELHOUSE_DIR="{tmp_path}" PY_VERSION=3.11.0; '
+        f'source "{path_lib}/pip_fallback.sh"; OS_TYPE=linux; '
+        "pip_fallback_write_requirements_file() { :; }; pyenv() { :; }; "
+        f'fake_python() {{ echo "$*" >>"{tmp_path}/calls.txt"; echo "Python 3.11.9"; }}; '
+        f"{str_commands}"
+    )
+    return subprocess.run(  # noqa: S603
+        [_STR_BASH, "-c", str_script],
+        check=False,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+
+
+@pytest.mark.parametrize(
+    ("str_wheel", "bool_offline"),
+    [
+        ("six-1.17.0-py2.py3-none-any.whl", True),
+        ("numpy-2.0-cp311-cp311-manylinux2014_x86_64.whl", True),
+        ("numpy-2.0-cp311-cp311-win_amd64.whl", False),
+    ],
+    ids=["pure", "this-os", "other-os"],
+)
+def test_a_wheelhouse_for_this_os_is_installed_without_an_index(
+    tmp_path: Path, *, str_wheel: str, bool_offline: bool
+) -> None:
+    """Every pip call is offline beside a usable wheelhouse, and none is beside a foreign one.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Holds the manifest and the recorded interpreter calls.
+    str_wheel : str
+        The wheel the manifest lists.
+    bool_offline : bool
+        Whether pip must stay away from the index.
+    """
+    _run_with_wheelhouse(
+        tmp_path,
+        str_wheel=str_wheel,
+        str_commands='pip_fallback_install_groups_in_venv fake_python "main,dev,docs"',
+    )
+    list_calls = (tmp_path / "calls.txt").read_text(encoding="utf-8").splitlines()
+    set_offline = {"--no-index" in str_call for str_call in list_calls if "-m pip" in str_call}
+    assert set_offline == {bool_offline}
+
+
+@pytest.mark.parametrize(
+    ("str_tag", "int_code"),
+    [("cp311-cp311", 0), ("cp399-cp399", 1)],
+    ids=["same-minor", "minor-not-installed"],
+)
+def test_the_wheelhouse_decides_which_python_is_accepted(
+    tmp_path: Path, *, str_tag: str, int_code: int
+) -> None:
+    """A Python the wheels were not built for stops the setup instead of failing later.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Holds the manifest.
+    str_tag : str
+        Python and ABI tags of the only compiled wheel.
+    int_code : int
+        Expected exit code.
+    """
+    cls_result = _run_with_wheelhouse(
+        tmp_path,
+        str_wheel=f"numpy-2.0-{str_tag}-manylinux2014_x86_64.whl",
+        str_commands="PYTHON=fake_python; select_wheelhouse_python",
+    )
+    assert cls_result.returncode == int_code
+
+
+def test_the_wheelhouse_python_is_never_taken_from_the_project_venv(tmp_path: Path) -> None:
+    """The fallback deletes ``.venv``, so an interpreter inside it must not be chosen.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Project root whose ``.venv`` holds the only Python of the wanted minor.
+    """
+    path_bin = tmp_path / ".venv" / "bin"
+    path_bin.mkdir(parents=True)
+    path_python = path_bin / "python3.99"
+    path_python.write_text(
+        f'#!/bin/sh\n[ "$1" = --version ] && echo "Python 3.99.0" || echo "{path_python}"\n',
+        encoding="utf-8",
+    )
+    path_python.chmod(0o755)
+    cls_result = _run_with_wheelhouse(
+        tmp_path,
+        str_wheel="numpy-2.0-cp399-cp399-manylinux2014_x86_64.whl",
+        str_commands=f'PATH="{path_bin}:$PATH"; PYTHON=fake_python; select_wheelhouse_python',
+    )
+    assert cls_result.returncode == 1
+
+
+@pytest.mark.parametrize(
+    "str_separator",
+    [" @ ", "@", " @", "@ ", "  @  "],
+    ids=["spaced", "none", "left", "right", "wide"],
+)
+def test_an_offline_install_does_not_follow_a_dependency_url(
+    tmp_path: Path, *, str_separator: str
+) -> None:
+    """``--no-index`` does not stop pip from opening a URL, so none may reach it.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Holds the manifest and a copy of the requirements pip was given.
+    str_separator : str
+        What stands between the name and the URL.
+    """
+    _run_with_wheelhouse(
+        tmp_path,
+        str_wheel="widget-1.0-py3-none-any.whl",
+        str_commands=(
+            "pip_fallback_write_requirements_file() { "
+            f'echo "widget[x]{str_separator}https://example.invalid/w.whl ; extra" >"$2"; }}; '
+            f'fake_python() {{ [ "$2" != pip ] || cat "${{@: -1}}" >"{tmp_path}/given.txt"; }}; '
+            "pip_fallback_install_groups_in_venv fake_python main"
+        ),
+    )
+    str_given = (tmp_path / "given.txt").read_text(encoding="utf-8")
+    assert str_given == "widget[x] ; extra\n"
+
+
+def test_an_offline_install_refuses_a_bare_url(tmp_path: Path) -> None:
+    """A URL with no dependency name cannot be installed by name, so pip must not see it.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Holds the manifest and the recorded interpreter calls.
+    """
+    _run_with_wheelhouse(
+        tmp_path,
+        str_wheel="widget-1.0-py3-none-any.whl",
+        str_commands=(
+            'pip_fallback_write_requirements_file() { echo https://example.invalid/w >"$2"; }; '
+            "pip_fallback_install_groups_in_venv fake_python main"
+        ),
+    )
+    assert "-m pip" not in (tmp_path / "calls.txt").read_text(encoding="utf-8")
+
+
 def test_prune_drops_every_db_driver_for_sqlite(tmp_path: Path) -> None:
     """A SQLite project asks the index for no DB driver at all.
 

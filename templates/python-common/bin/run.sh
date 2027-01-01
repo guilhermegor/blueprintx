@@ -105,6 +105,7 @@ bootstrap_runtime_with_pip() {
 	local str_venv_python
 
 	print_status "warning" "Falling back to stdlib venv + pip requirements install"
+	select_wheelhouse_python || return 1
 	rm -rf "$PROJECT_ROOT/.venv"
 	"$PYTHON" -m venv "$PROJECT_ROOT/.venv"
 
