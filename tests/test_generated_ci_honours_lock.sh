@@ -53,7 +53,7 @@ while IFS= read -r str_wf; do
 		int_installing=$((int_installing + 1))
 	fi
 	honours_lock "$str_wf" || {
-		echo "FAIL: ${str_wf#"$REPO_ROOT"/} installs without 'poetry check --lock' in the job or with re-resolve on, runs a poetry command outside check/install/run/env, or touches pyproject.toml or poetry.lock" >&2
+		echo "FAIL: ${str_wf#"$REPO_ROOT"/} installs without 'poetry check --lock' in the job or without re-resolve off in the step env, runs a poetry command outside check/install/run/env, or touches pyproject.toml or poetry.lock" >&2
 		int_failures=$((int_failures + 1))
 	}
 done < <(workflows_using_poetry "$REPO_ROOT"/templates)
