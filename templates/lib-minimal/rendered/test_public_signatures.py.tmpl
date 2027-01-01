@@ -1,9 +1,11 @@
 """The types that public signatures name are public too."""
 
+import builtins
 import functools
 import importlib
 import inspect
 import pkgutil
+import sys
 import typing
 
 import pytest
@@ -145,7 +147,8 @@ def _attribute_hints(cls_base: type) -> list[object]:
     """Return the public annotations of one class body, nested forward references resolved.
 
     A copy of the class with no bases keeps ``get_type_hints`` away from third-party bases,
-    which may name types that exist only for a type checker.
+    which may name types that exist only for a type checker. A module or built-in name wins
+    over a class attribute, as in ``get_type_hints``: ``date: date | None = None`` is valid.
 
     Parameters
     ----------
@@ -164,7 +167,8 @@ def _attribute_hints(cls_base: type) -> list[object]:
     }
     dict_namespace = {"__module__": cls_base.__module__, "__annotations__": dict_public}
     cls_alone = type(cls_base.__name__, (), dict_namespace)
-    dict_local = {**_type_params(cls_base), **vars(cls_base)}
+    dict_outer = vars(builtins) | vars(sys.modules[cls_base.__module__])
+    dict_local = {**vars(cls_base), **dict_outer, **_type_params(cls_base)}
     return _resolved_hints(cls_alone, dict_local=dict_local)
 
 
@@ -290,6 +294,18 @@ def test_a_class_type_parameter_resolves_in_a_string_annotation() -> None:
         "__type_params__": (typing.TypeVar("_Local"),),
     }
     assert _class_hints(type("_Probe", (), dict_namespace), str_package=__name__)
+
+
+def test_an_attribute_named_like_a_type_does_not_hide_the_type() -> None:
+    """``date: date | None = None`` is valid, and so is a method called ``list``."""
+    dict_namespace = {
+        "__module__": __name__,
+        "__annotations__": {"value": "list[_Box]"},
+        "_Box": None,
+        "list": None,
+    }
+    cls_probe = type("_Probe", (), dict_namespace)
+    assert _Box in _named_types(_class_hints(cls_probe, str_package=__name__)[0])
 
 
 def test_a_parameterized_generic_names_its_class() -> None:
