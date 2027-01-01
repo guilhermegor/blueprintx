@@ -13,6 +13,7 @@ from typing import (
     TypedDict,
     runtime_checkable,
 )
+from uuid import uuid4
 
 import pytest
 
@@ -700,7 +701,8 @@ def test_dataclass_accepts_right_types(dict_options: dict[str, bool]) -> None:
     dict_options : dict[str, bool]
         Options passed to ``@dataclass``.
     """
-    assert _position(**dict_options)("a", 2).quantity == 2
+    int_quantity = 2
+    assert _position(**dict_options)("a", int_quantity).quantity == int_quantity
 
 
 @pytest.mark.parametrize("dict_options", _DATACLASS_OPTIONS)
@@ -799,6 +801,9 @@ def _load_module(
 def tuple_modules(monkeypatch: pytest.MonkeyPatch) -> tuple[ModuleType, ModuleType]:
     """Return a parent and a child module that both define a ``Symbol`` class.
 
+    The module names are unique per call: beartype caches a ``Symbol | None`` hint by its
+    text, so a reused name would hand one test the class of another.
+
     Parameters
     ----------
     monkeypatch : pytest.MonkeyPatch
@@ -809,15 +814,16 @@ def tuple_modules(monkeypatch: pytest.MonkeyPatch) -> tuple[ModuleType, ModuleTy
     tuple[ModuleType, ModuleType]
         The parent module and the child module.
     """
+    str_suffix = uuid4().hex
     cls_parent = _load_module(
         monkeypatch=monkeypatch,
-        str_name="parent_mod",
+        str_name=f"parent_mod_{str_suffix}",
         str_source=_PARENT_SOURCE,
         TypeChecker=TypeChecker,
     )
     cls_child = _load_module(
         monkeypatch=monkeypatch,
-        str_name="child_mod",
+        str_name=f"child_mod_{str_suffix}",
         str_source=_CHILD_SOURCE,
         Base=cls_parent.Base,
     )

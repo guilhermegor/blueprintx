@@ -287,6 +287,8 @@ def _resolve_one(
 ) -> dict[str, object]:
     """Resolve a single annotation, or none when its name is unavailable.
 
+    The annotation goes on a class stub: ``get_type_hints`` rejects ``Final`` on a function.
+
     Parameters
     ----------
     fn_target : Callable[_P, _R]
@@ -302,7 +304,6 @@ def _resolve_one(
         The resolved annotation keyed by name; empty on ``NameError``.
     """
     dict_globals = getattr(fn_target, "__globals__", {})
-    # A class stub, unlike a function one, lets get_type_hints accept Final.
     cls_stub = type("_AnnotationHolder", (), {"__annotations__": {str_name: annotation}})
     try:
         return get_type_hints(cls_stub, globalns=dict_globals)
