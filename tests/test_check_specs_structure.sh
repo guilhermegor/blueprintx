@@ -220,7 +220,7 @@ with_lib() {
 test_markers_inside_list_items_and_code() {
     local str_root str_line
     for str_line in '-  [?] a' '-\t[?] a' '-  [~] agent-7' '- a\n    - [?] nested' \
-        '- ~~~\n  code\n  ~~~\n- [?] after a fence'; do
+        '- ~~~\n  code\n  ~~~\n- [?] after a fence' '- a\r\n\r\n    - [?] nested\r'; do
         str_root="$(make_tree)"
         feature "$str_root" "one-thing" design.md
         printf '%b\n' "$str_line" >"$str_root/.specs/features/one-thing/tasks.md"
@@ -232,6 +232,15 @@ test_markers_inside_list_items_and_code() {
         '  ~~~' '- ```x``` inline' '' 'text' '' '    - [?] indented code' '' '-     - [?] code' \
         >"$str_root/.specs/features/one-thing/tasks.md"
     expect "links, fences in items and indented code hold no marker" "$str_root" pass
+}
+
+test_windows_line_endings_keep_a_list_owned_fence() {
+    local str_root
+    str_root="$(make_tree)"
+    feature "$str_root" "one-thing" design.md
+    printf '%s\r\n' '- ~~~' '  code' '' '  - [?] fenced' '  ~~~' '- [x] done' \
+        >"$str_root/.specs/features/one-thing/tasks.md"
+    expect "a fence with a blank line and CRLF" "$str_root" pass
 }
 
 test_a_list_owned_fence_ends_with_its_item() {
@@ -402,6 +411,7 @@ main() {
     test_file_in_place_of_a_directory_fails
     test_pr_names_are_checked_whole
     test_a_list_owned_fence_ends_with_its_item
+    test_windows_line_endings_keep_a_list_owned_fence
     if [ "$int_failures" -gt 0 ]; then
         print_status "error" "$int_failures failure(s)"
         exit 1

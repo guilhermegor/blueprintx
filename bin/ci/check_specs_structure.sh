@@ -50,6 +50,7 @@ is_change_type() {
 check_tasks_markers() {
 	local file="$1" label="$2" bad line
 	bad="$(awk '
+        { sub(/\r$/, "") }
         !NF { next }
         {
             while (i = index($0, "\t"))
