@@ -103,8 +103,9 @@ network policy allows) so it sits **beside** the offline clone of the project â€
 sibling relationship it was built in.
 
 A zip made by `poe ship` already extracts to a folder named like the source one (`<repo-name>/`,
-underscores kept; only the archive's file name is kebab-case), so extract it beside `_wheels/` and
-do not rename it.
+underscores kept; only the archive's file name is kebab-case). That folder must sit directly beside
+`_wheels/`, with its name unchanged. "Extract All" in Windows Explorer adds an outer folder named
+after the archive: move the inner one out of it.
 
 ## Installing (on the OFFLINE target)
 
