@@ -122,12 +122,12 @@ Without a usable stamp, checkout or `blueprintx_commit` the command prints `SKIP
 ### Retrying after a conflict
 
 Run `poe template_update --apply` again while the update branch is still checked out. The
-branch is reused, a merge an earlier run wrote is never rewritten, a merge that is new to the
-plan is written, and a file counts as resolved once it holds no `<<<<<<<` or `>>>>>>>` marker
-line. Changed tracked files are checked for markers too. Only then does `blueprintx_commit`
-move. An unmergeable file keeps blocking until it is dealt with by hand.
+branch is reused, a file an earlier run wrote is never rewritten (your edits to it stay), a
+file that is new to the plan is written, and a file counts as resolved once it holds no
+`<<<<<<<` or `>>>>>>>` marker line. Only files the update wrote are checked. Only then does
+`blueprintx_commit` move. An unmergeable file keeps blocking until it is dealt with by hand.
 
-The merges written are recorded per update branch inside the git directory, and a resumed run
+The files written are recorded per update branch inside the git directory, and a resumed run
 is refused without that record. A run that stopped half way leaves a marker beside it and
 cannot be resumed: save your work, delete the branch and run again. Only one `--apply` runs at
 a time, held by an exclusive SQLite lock that ends with its process.

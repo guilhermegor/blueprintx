@@ -23,8 +23,8 @@ import contextlib
 import os
 import pathlib
 import re
-import sqlite3
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -44,8 +44,6 @@ _LABELS = {
 }
 _RE_STAMP_COMMIT = re.compile(r"^blueprintx_commit:.*$", re.MULTILINE)
 _RE_MARKERS = re.compile(r"^(<<<<<<< |>>>>>>> )", re.MULTILINE)
-_MERGE_ACTIONS = frozenset({"merged", "conflict"})
-_TRIVIAL = frozenset({"add", "fast_forward"})
 
 
 def _git_env() -> dict[str, str]:
@@ -290,37 +288,8 @@ def _has_markers(path_file: pathlib.Path) -> bool:
     return bool(_RE_MARKERS.search(path_file.read_text(encoding="utf-8", errors="replace")))
 
 
-def _changed_files(path_root: pathlib.Path) -> list[str]:
-    """List the tracked files that differ from the last commit.
-
-    Parameters
-    ----------
-    path_root : pathlib.Path
-        The project root.
-
-    Returns
-    -------
-    list of str
-            Project-relative paths that still exist.
-
-    Raises
-    ------
-    subprocess.CalledProcessError
-        If git cannot answer: an unread tree must not count as a resolved one.
-    """
-    cls_run = subprocess.run(  # noqa: S603
-        ["git", "-C", str(path_root), "diff", "--name-only", "--relative", "-z", "HEAD"],  # noqa: S607
-        capture_output=True,
-        encoding="utf-8",
-        check=True,
-        env=_git_env(),
-    )
-    list_changed = cls_run.stdout.split("\0")
-    return [str_rel for str_rel in list_changed if str_rel and (path_root / str_rel).is_file()]
-
-
 def _attempts_file(path_root: pathlib.Path, *, str_branch: str) -> pathlib.Path:
-    """Locate the record of the merges already written, kept inside the git directory.
+    """Locate the record of the files already written, kept inside the git directory.
 
     Parameters
     ----------
@@ -351,7 +320,7 @@ def _attempts_file(path_root: pathlib.Path, *, str_branch: str) -> pathlib.Path:
 
 
 def _attempted_merges(path_attempts: pathlib.Path) -> set[str] | None:
-    """Read the merges an earlier run wrote on this branch.
+    """Read the files earlier runs wrote on this branch.
 
     Parameters
     ----------
@@ -362,7 +331,7 @@ def _attempted_merges(path_attempts: pathlib.Path) -> set[str] | None:
     -------
     set of str or None
             Project-relative paths; ``None`` when there is no record for this branch, so a
-            resolution made by hand cannot be told from a merge that was never written.
+            resolution made by hand cannot be told from a file that was never written.
     """
     if not path_attempts.is_file():
         return None
@@ -370,14 +339,14 @@ def _attempted_merges(path_attempts: pathlib.Path) -> set[str] | None:
 
 
 def _record_merges(path_attempts: pathlib.Path, *, set_merges: set[str]) -> None:
-    """Replace the merge record in one step, so an interrupted write keeps the old one.
+    """Replace the record in one step, so an interrupted write keeps the old one.
 
     Parameters
     ----------
     path_attempts : pathlib.Path
         The result of :func:`_attempts_file`.
     set_merges : set[str]
-        Every merge written on the branch so far.
+        Every file written on the branch so far.
 
     Returns
     -------
@@ -391,7 +360,7 @@ def _record_merges(path_attempts: pathlib.Path, *, set_merges: set[str]) -> None
 
 
 def _blocked(
-    path_root: pathlib.Path, *, dict_plan: dict, bool_resume: bool, set_recorded: set[str]
+    path_root: pathlib.Path, *, dict_plan: dict, bool_resume: bool, set_written: set[str]
 ) -> list[str]:
     """List the files that still need a human.
 
@@ -404,24 +373,21 @@ def _blocked(
         Maps ``str`` to ``(str, bytes or None)``.
     bool_resume : bool
         Whether this run continues an earlier one on the same branch.
-    set_recorded : set[str]
-        The merges earlier runs wrote on this branch.
+    set_written : set[str]
+        Every file this run and the earlier ones wrote on this branch.
 
     Returns
     -------
     list of str
             On a fresh run, every conflict or error. On a resumed run, every error and every
-            merged, recorded or changed file that still holds markers. Recorded and changed
-            files count even outside the plan, since the package mapping may have moved in
-            between; git does not list a recorded file that was never tracked.
+            written file that still holds markers, in the plan or not, since the package
+            mapping may have moved in between. A file the update never wrote is not read.
     """
     if not bool_resume:
         return [k for k, v in dict_plan.items() if v[0] in _BLOCKING]
     set_errors = {k for k, v in dict_plan.items() if v[0] == "error"}
-    set_merged = {k for k, v in dict_plan.items() if v[0] in _MERGE_ACTIONS}
-    set_present = {str_rel for str_rel in set_recorded if (path_root / str_rel).is_file()}
-    set_written = set_merged | set_present | set(_changed_files(path_root))
-    return sorted(set_errors | {k for k in set_written if _has_markers(path_root / k)})
+    set_present = {str_rel for str_rel in set_written if (path_root / str_rel).is_file()}
+    return sorted(set_errors | {k for k in set_present if _has_markers(path_root / k)})
 
 
 def _current_branch(path_root: pathlib.Path) -> str:
@@ -523,7 +489,8 @@ def _move_stamp(path_root: pathlib.Path, *, str_commit: str) -> None:
     str_scaffold = drift.read_scaffold_commit(path_root)
     if str_scaffold and "scaffold_commit:" not in str_stamp:
         str_stamp = f"{str_stamp.rstrip()}\nscaffold_commit: {str_scaffold}\n"
-    path_stamp.write_text(_RE_STAMP_COMMIT.sub(f"blueprintx_commit: {str_commit}", str_stamp))
+    str_new = _RE_STAMP_COMMIT.sub(f"blueprintx_commit: {str_commit}", str_stamp)
+    path_stamp.write_text(str_new, encoding="utf-8")
 
 
 def _apply(
@@ -535,12 +502,13 @@ def _apply(
 ) -> int:
     """Enter the update branch, write the plan, and stamp the new commit if all was clean.
 
-    Running it again while the update branch is checked out resumes: a merge an earlier run
-    wrote is never rewritten, a merge that is new to the plan (the package mapping changed) is
-    written, and a file counts as resolved once it holds no conflict markers.
+    Running it again while the update branch is checked out resumes: a file an earlier run
+    wrote is never rewritten, whatever was done to it since, a file that is new to the plan
+    (the package mapping changed) is written, and a file counts as resolved once it holds no
+    conflict markers.
 
     A marker in the git directory stands from before the branch is created until every file and
-    the merge record are written. A run that finds it on the update branch was preceded by one
+    the record are written. A run that finds it on the update branch was preceded by one
     that stopped half way, so it refuses: what was written is unknown.
 
     Parameters
@@ -585,20 +553,20 @@ def _apply(
     if set_attempted is None:
         path_writing.unlink()
         print(
-            f"ERROR: there is no record of the merges already written on {str_branch}, so they "
+            f"ERROR: there is no record of the files already written on {str_branch}, so they "
             f"cannot be told from your own edits. Delete the branch and run this again; nothing "
             f"was changed."
         )
         return 1
-    dict_write = {k: v for k, v in dict_plan.items() if v[0] in _TRIVIAL or k not in set_attempted}
-    set_merges = {k for k, v in dict_write.items() if v[0] in _MERGE_ACTIONS}
+    dict_write = {k: v for k, v in dict_plan.items() if k not in set_attempted}
+    set_written = set_attempted | {k for k, v in dict_write.items() if v[1] is not None}
     _write_plan(
         path_root, path_blueprintx=path_blueprintx, dict_plan=dict_write, dict_sources=dict_sources
     )
-    _record_merges(path_attempts, set_merges=set_attempted | set_merges)
+    _record_merges(path_attempts, set_merges=set_written)
     path_writing.unlink()
     list_blocked = _blocked(
-        path_root, dict_plan=dict_plan, bool_resume=bool_resume, set_recorded=set_attempted
+        path_root, dict_plan=dict_plan, bool_resume=bool_resume, set_written=set_written
     )
     if list_blocked:
         print(
@@ -662,7 +630,11 @@ def main(list_argv: list) -> int:
         return _update(path_root, path_blueprintx=path_blueprintx, bool_apply=False)
     if _find_base(path_root, path_blueprintx=path_blueprintx) is None:
         return 0
-    path_lock = _attempts_file(path_root, str_branch="lock")
+    try:
+        path_lock = _attempts_file(path_root, str_branch="lock")
+    except subprocess.CalledProcessError as cls_error:
+        print(f"ERROR: git cannot read {path_root}: {cls_error.stderr.strip()}")
+        return 1
     with contextlib.closing(sqlite3.connect(path_lock, timeout=0)) as cls_lock:
         if not _take_lock(cls_lock):
             print(f"ERROR: another update is running in {path_root}; nothing was changed.")

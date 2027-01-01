@@ -1426,3 +1426,89 @@ def test_an_apply_whose_base_is_lost_before_the_lock_keeps_the_stamp(
     _update(path_project, "--apply", path_bx=path_bx)
 
     assert [drift.read_commit(path_project)] == list_stamp
+
+
+@pytest.fixture
+def edited_after_a_partial_apply(tmp_path: Path) -> tuple[Path, Path]:
+    """Apply an update with one conflict, then edit the other files the run wrote.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        A temporary directory to build under.
+
+    Returns
+    -------
+    tuple of (pathlib.Path, pathlib.Path)
+            The project root and the checkout root.
+    """
+    path_project, path_bx, _ = _scenario(
+        tmp_path,
+        dict_base={"a.txt": "base\n", "b.txt": "base\n"},
+        dict_ours={"a.txt": "base\n", "b.txt": "mine\n"},
+        dict_theirs={"a.txt": "new\n", "b.txt": "new\n", "c.txt": "fresh\n"},
+    )
+    _update(path_project, "--apply", path_bx=path_bx)
+    _write_all(
+        path_project,
+        dict_files={"a.txt": "new, tweaked\n", "b.txt": "resolved\n", "c.txt": "tweaked\n"},
+    )
+    return path_project, path_bx
+
+
+@pytest.mark.parametrize(
+    ("str_rel", "str_text"),
+    [("a.txt", "new, tweaked\n"), ("c.txt", "tweaked\n")],
+    ids=["fast-forwarded", "added"],
+)
+def test_a_resume_keeps_an_edit_to_a_file_the_update_wrote(
+    edited_after_a_partial_apply: tuple[Path, Path], *, str_rel: str, str_text: str
+) -> None:
+    """A file the first run wrote belongs to the person from then on."""
+    path_project, path_bx = edited_after_a_partial_apply
+
+    int_status = _update(path_project, "--apply", path_bx=path_bx)
+
+    assert (int_status, (path_project / str_rel).read_text(encoding="utf-8")) == (0, str_text)
+
+
+def test_a_marker_line_in_a_file_the_update_never_wrote_does_not_block(tmp_path: Path) -> None:
+    """The project's own files may hold a line that looks like a marker."""
+    path_project, path_bx, str_head = _scenario(
+        tmp_path,
+        dict_base=_BASE,
+        dict_ours={"a.txt": "mine\n", "notes.txt": "n\n"},
+        dict_theirs={"a.txt": "new\n"},
+    )
+    _update(path_project, "--apply", path_bx=path_bx)
+    _write_all(
+        path_project, dict_files={"a.txt": "resolved\n", "notes.txt": "<<<<<<< an example\n"}
+    )
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert drift.read_commit(path_project) == str_head
+
+
+def test_a_resume_in_a_repository_with_no_commit_finishes(tmp_path: Path) -> None:
+    """An unborn update branch has no ``HEAD`` to compare against, and needs none."""
+    path_project, path_bx, str_head = _conflict_then_resolve(tmp_path)
+    _git(path_project, "update-ref", "-d", "HEAD")
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert drift.read_commit(path_project) == str_head
+
+
+def test_an_apply_outside_a_git_repository_reports_and_fails(
+    tmp_path: Path, *, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Git's refusal is printed with an exit status, not a traceback."""
+    path_project, path_bx, _ = _scenario(
+        tmp_path, dict_base=_BASE, dict_ours=_BASE, dict_theirs={"a.txt": "new\n"}
+    )
+    (path_project / ".git").rename(tmp_path / "moved-git-dir")
+
+    int_status = _update(path_project, "--apply", path_bx=path_bx)
+
+    assert (int_status, "ERROR: git cannot read" in capsys.readouterr().out) == (1, True)
