@@ -64,7 +64,9 @@ _SRC_ROOT = "src"
 _RE_NOLOCK = re.compile(r"with\s*\(\s*nolock\s*\)", re.IGNORECASE)
 
 _RE_TRY_CAST = re.compile(r"\btry_cast\s*\(", re.IGNORECASE)
-_RE_SQL_NOISE = re.compile(r"--[^\n]*|/\*.*?\*/|'(?:[^']|'')*'", re.DOTALL)
+_RE_SQL_NOISE = re.compile(
+    r"""--[^\n]*|/\*.*?\*/|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*\"""", re.DOTALL
+)
 
 _MUTATION_NAMES = frozenset({"delete", "update"})
 _WHERE_NAMES = frozenset({"where", "filter", "filter_by"})

@@ -620,15 +620,29 @@ def _sql_file(path_root: Path, *, str_engine: str, str_sql: str) -> Path:
     return path_file
 
 
-def test_try_cast_with_a_bound_parameter_is_reported_for_databricks(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "str_sql",
+    [
+        _STR_TRY_CAST_BOUND,
+        r"SELECT 'it\'s -- text', TRY_CAST(a AS INT) FROM t WHERE b = ?;",
+        """SELECT "it's -- text", TRY_CAST(a AS INT) FROM t WHERE b = ?;""",
+        "SELECT 'it''s -- text', TRY_CAST(a AS INT) FROM t WHERE b = ?;",
+    ],
+    ids=["plain", "backslash-quote", "double-quoted", "doubled-quote"],
+)
+def test_try_cast_with_a_bound_parameter_is_reported_for_databricks(
+    tmp_path: Path, *, str_sql: str
+) -> None:
     """The Databricks driver leaves ``?`` unbound in a query that uses ``TRY_CAST``.
 
     Parameters
     ----------
     tmp_path : pathlib.Path
         A throwaway directory pytest provides per test.
+    str_sql : str
+        Query text; quoted text that looks like a comment must not hide the rest of the line.
     """
-    path_file = _sql_file(tmp_path, str_engine="databricks", str_sql=_STR_TRY_CAST_BOUND)
+    path_file = _sql_file(tmp_path, str_engine="databricks", str_sql=str_sql)
     list_problems = gate._try_cast_problems(path_file)
     assert "q.sql:1: TRY_CAST" in list_problems[0]
 
