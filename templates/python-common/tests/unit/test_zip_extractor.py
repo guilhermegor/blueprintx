@@ -1,5 +1,6 @@
 """Unit tests for the zip extraction seam."""
 
+import base64
 from pathlib import Path
 import zipfile
 
@@ -13,6 +14,15 @@ from src.utils.zip_extractor import (
     extract_members_to_memory,
     find_member,
     unzip_if_needed,
+)
+
+
+STR_ZIP_KEY = "secret"
+STR_ENCRYPTED_ZIP_B64 = (
+    "UEsDBAoACQAAAMNOIV5qOeDQEQAAAAUAAAAFABwAYS50eHRVVAkAA+2hN2vtoTdrdXgLAAEE6AMAAAToAwAA"
+    "5CCzd7bXoo/j7bqdAp83UpZQSwcIajng0BEAAAAFAAAAUEsBAh4DCgAJAAAAw04hXmo54NARAAAABQAAAAUA"
+    "GAAAAAAAAQAAALSBAAAAAGEudHh0VVQFAAPtoTdrdXgLAAEE6AMAAAToAwAAUEsFBgAAAAABAAEASwAAAGAA"
+    "AAAAAA=="
 )
 
 
@@ -50,6 +60,41 @@ def test_extract_all_writes_the_member_contents(tmp_path: Path) -> None:
     path_dest = tmp_path / "out"
     extract_all(path_zip, path_dest_dir=path_dest)
     assert (path_dest / "a.txt").read_text() == "alpha"
+
+
+def test_extract_all_returns_the_written_path_for_a_parent_member(tmp_path: Path) -> None:
+    """A ``../`` member is reported where it was written, inside the destination."""
+    path_zip = tmp_path / "evil.zip"
+    with zipfile.ZipFile(path_zip, "w") as cls_zip:
+        cls_zip.writestr("../outside.csv", "x")
+    path_dest = tmp_path / "out"
+    assert extract_all(path_zip, path_dest_dir=path_dest) == [path_dest / "outside.csv"]
+
+
+def test_extract_all_keeps_archive_order_and_directory_members(tmp_path: Path) -> None:
+    """Directory members are returned too, and the order is the archive's."""
+    path_zip = tmp_path / "tree.zip"
+    with zipfile.ZipFile(path_zip, "w") as cls_zip:
+        cls_zip.writestr("z.txt", "z")
+        cls_zip.writestr("sub/", "")
+        cls_zip.writestr("sub/a.txt", "a")
+    path_dest = tmp_path / "out"
+    assert extract_all(path_zip, path_dest_dir=path_dest) == [
+        path_dest / "z.txt",
+        path_dest / "sub",
+        path_dest / "sub" / "a.txt",
+    ]
+
+
+def test_extract_all_reads_an_encrypted_archive_with_its_password(tmp_path: Path) -> None:
+    """The password reaches the extraction of each member.
+
+    ``zipfile`` cannot write encrypted archives, so the fixture was made with ``zip -P``.
+    """
+    path_zip = tmp_path / "locked.zip"
+    path_zip.write_bytes(base64.b64decode(STR_ENCRYPTED_ZIP_B64))
+    list_out = extract_all(path_zip, path_dest_dir=tmp_path / "out", str_password=STR_ZIP_KEY)
+    assert list_out[0].read_text() == "alpha"
 
 
 def test_extract_members_selects_only_named(tmp_path: Path) -> None:
