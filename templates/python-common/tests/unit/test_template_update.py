@@ -1124,10 +1124,24 @@ def test_deleting_the_branch_of_an_interrupted_update_allows_a_new_one(
     assert "new\n" in (path_project / "a.txt").read_text(encoding="utf-8")
 
 
-def test_a_failed_record_write_keeps_the_previous_record(  # complexity-ok: nested stub
+@pytest.fixture
+def path_record_after_failed_write(  # complexity-ok: nested stub
     tmp_path: Path, *, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The record is replaced whole: a write that fails half way leaves the old one."""
+) -> Path:
+    """Fail a merge-record write half way; the error must reach the caller.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Holds the record.
+    monkeypatch : pytest.MonkeyPatch
+        Makes the write stop half way.
+
+    Returns
+    -------
+    pathlib.Path
+        The record that existed before the failed write.
+    """
     path_record = tmp_path / "record"
     path_record.write_bytes(b"a.txt\nb.txt\n")
 
@@ -1138,8 +1152,14 @@ def test_a_failed_record_write_keeps_the_previous_record(  # complexity-ok: nest
     monkeypatch.setattr(Path, "write_text", _fail)
     with pytest.raises(OSError, match="disk full"):
         updater._record_merges(path_record, set_merges={"a.txt", "b.txt", "c.txt"})
+    return path_record
 
-    assert path_record.read_bytes() == b"a.txt\nb.txt\n"
+
+def test_a_failed_record_write_keeps_the_previous_record(
+    path_record_after_failed_write: Path,
+) -> None:
+    """The record is replaced whole: a write that fails half way leaves the old one."""
+    assert path_record_after_failed_write.read_bytes() == b"a.txt\nb.txt\n"
 
 
 def test_a_resolution_that_restores_the_original_text_is_accepted(tmp_path: Path) -> None:
@@ -1152,8 +1172,8 @@ def test_a_resolution_that_restores_the_original_text_is_accepted(tmp_path: Path
 
     _update(path_project, "--apply", path_bx=path_bx)
 
-    assert drift.read_commit(path_project) == str_head
-    assert (path_project / "a.txt").read_text(encoding="utf-8") == "mine\n"
+    str_kept = (path_project / "a.txt").read_text(encoding="utf-8")
+    assert (drift.read_commit(path_project), str_kept) == (str_head, "mine\n")
 
 
 def test_a_later_update_leaves_the_earlier_branch_resumable(tmp_path: Path) -> None:
