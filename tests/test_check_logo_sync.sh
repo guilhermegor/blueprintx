@@ -114,4 +114,9 @@ make_project "$WORK_DIR/no_readme"
 rm "$WORK_DIR/no_readme/README.md"
 expect "absent README fails with the gate's own message" 1 "$WORK_DIR/no_readme" "README.md image: no logo reference found"
 
+make_project "$WORK_DIR/data_src"
+printf '<img src="assets/logo_lorem_ipsum.png" data-src="assets/nope.png">\n' >"$WORK_DIR/data_src/README.md"
+printf '# Proj <img src="assets/logo.png" data-src="assets/nope.png">\n' >"$WORK_DIR/data_src/docs/index.md"
+expect "a later data-src is not the source" 0 "$WORK_DIR/data_src" "same image"
+
 exit "$int_failures"
