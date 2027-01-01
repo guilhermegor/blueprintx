@@ -69,7 +69,9 @@ scaffold_add_git_remote() {
 	local -a list_urls=()
 	str_slug="$(scaffold_repo_slug)"
 	str_origin="https://github.com/${str_slug}.git"
-	! gh_uses_ssh || str_origin="git@github.com:${str_slug}.git"
+	if ! command -v gh >/dev/null 2>&1 || gh_uses_ssh; then
+		str_origin="git@github.com:${str_slug}.git"
+	fi
 
 	if git -C "$str_project_path" remote get-url origin >/dev/null 2>&1; then
 		mapfile -t list_urls < <(

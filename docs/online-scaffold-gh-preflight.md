@@ -37,7 +37,8 @@ guessing.
    The `workflow` scope depends on how the first push authenticates. The
    scaffold adds `origin` in the form `gh config get git_protocol -h github.com`
    names (the per-host value gh itself uses): `git@github.com:<slug>.git` when
-   it says `ssh`, otherwise `https://github.com/<slug>.git`.
+   it says `ssh`, otherwise `https://github.com/<slug>.git`. Without `gh`
+   installed it adds the SSH form.
    `bin/promote_offline_to_online.sh` runs `gh repo create --source=.`, which
    follows the same setting. Over HTTPS, GitHub rejects a push that adds
    `.github/workflows/*` without `workflow`. The promoter requires it unless the

@@ -75,6 +75,12 @@ expect_origin_for_protocol() {
     fi
 }
 
+expect_ssh_origin_without_gh() {
+    command() { [ "$*" != "-v gh" ] && builtin command "$@"; }
+    expect_origin_for_protocol "" "git@github.com:octocat/widget.git"
+    unset -f command
+}
+
 expect_push_url_mismatch() {
     local str_path str_got="pass"
     str_path="$(make_repo_with_origin "git@github.com:octocat/widget.git")"
@@ -122,6 +128,7 @@ main() {
     expect_origin_for_protocol "" "https://github.com/octocat/widget.git"
     expect_origin_for_protocol "https" "https://github.com/octocat/widget.git"
     expect_origin_for_protocol "ssh" "git@github.com:octocat/widget.git"
+    expect_ssh_origin_without_gh
     expect_push_url_mismatch
     expect_absent_pat_does_not_abort
 
