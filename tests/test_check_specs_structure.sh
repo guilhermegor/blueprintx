@@ -214,7 +214,7 @@ test_shipped_skeleton_passes() {
 
 with_lib() {
     mkdir -p "$1/bin/lib"
-    cp "$REPO_ROOT/bin/lib/common.sh" "$1/bin/lib/common.sh"
+    cp "$REPO_ROOT/templates/common/bin/lib/common.sh" "$1/bin/lib/common.sh"
 }
 
 test_markers_inside_list_items_and_code() {
@@ -232,6 +232,15 @@ test_markers_inside_list_items_and_code() {
         '  ~~~' '- ```x``` inline' '' 'text' '' '    - [?] indented code' '' '-     - [?] code' \
         >"$str_root/.specs/features/one-thing/tasks.md"
     expect "links, fences in items and indented code hold no marker" "$str_root" pass
+}
+
+test_a_list_owned_fence_ends_with_its_item() {
+    local str_root
+    str_root="$(make_tree)"
+    feature "$str_root" "one-thing" design.md
+    printf '%s\n' '- ~~~' '  code' '' '- [?] after the item' '~~~' \
+        >"$str_root/.specs/features/one-thing/tasks.md"
+    expect "a fence left open in a list item" "$str_root" fail "markers are [ ]"
 }
 
 test_file_in_place_of_a_directory_fails() {
@@ -357,10 +366,10 @@ print(int(bool(mod.CHECKBOX_RE.search(mod.FENCE_RE.sub("", text)))))' \
 ```|```|1|0
 ```|````|1|0
 ~~~|~~~~|1|0
-    ```|```|1|0
+    ```|```|0|0
 ```|~~~|0|0
 ```||0|0
-```x```|```|1|0
+```x```|```|0|0
 ```x```||0|0
 CASES
 }
@@ -392,6 +401,7 @@ main() {
     test_markers_inside_list_items_and_code
     test_file_in_place_of_a_directory_fails
     test_pr_names_are_checked_whole
+    test_a_list_owned_fence_ends_with_its_item
     if [ "$int_failures" -gt 0 ]; then
         print_status "error" "$int_failures failure(s)"
         exit 1

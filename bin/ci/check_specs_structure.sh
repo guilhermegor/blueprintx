@@ -50,18 +50,21 @@ is_change_type() {
 check_tasks_markers() {
 	local file="$1" label="$2" bad line
 	bad="$(awk '
-        fence {
+        !NF { next }
+        {
+            while (i = index($0, "\t"))
+                $0 = substr($0, 1, i - 1) sprintf("%" (4 - (i - 1) % 4) "s", "") substr($0, i + 1)
+            col = match($0, /[^ ]/) - 1
+        }
+        fence && col >= fbase {
             if (match($0, /^[[:space:]]*(```+|~~~+)[[:space:]]*$/)) {
                 run = $0; gsub(/[[:space:]]/, "", run)
                 if (substr(run, 1, 1) == fchar && length(run) >= flen) fence = 0
             }
             next
         }
-        !NF { next }
         {
-            while (i = index($0, "\t"))
-                $0 = substr($0, 1, i - 1) sprintf("%" (4 - (i - 1) % 4) "s", "") substr($0, i + 1)
-            col = match($0, /[^ ]/) - 1
+            fence = 0
             while (depth && col < content[depth]) depth--
             if (col >= (depth ? content[depth] : 0) + 4) next
             text = substr($0, col + 1); item = 0
@@ -72,7 +75,8 @@ check_tasks_markers() {
             }
         }
         match(text, /^(```+|~~~+)/) && (text ~ /^~/ || substr(text, RLENGTH + 1) !~ /`/) {
-            fence = 1; fchar = substr(text, 1, 1); flen = RLENGTH; fline = NR; next
+            fence = 1; fchar = substr(text, 1, 1); flen = RLENGTH; fline = NR
+            fbase = depth ? content[depth] : 0; next
         }
         item && match(text, /^\[[^]]*\]/) {
             mark = substr(text, 2, RLENGTH - 2)

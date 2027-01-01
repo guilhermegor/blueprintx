@@ -686,7 +686,8 @@ hand-copies the updated template files. Before adopting the new `mkdocs.yml` and
    a forgotten legacy page raises a warning that names the file. It fails only a build run
    with `mkdocs build --strict`, which no generated-project step does today.
 2. Change any uppercase `[X]` marker to `[x]`, and give every `[~]` a `<type>/<branch>`; the
-   ledger gate now shares the grammar of `check_specs_structure.sh`.
+   ledger gate now shares the grammar of `check_specs_structure.sh`, except that it still reads a
+   line with four spaces or with inline backticks as a fence.
 3. A branch already in flight with an old-path ledger needs it moved too; there is no
    transitional acceptance.
 
