@@ -2488,7 +2488,10 @@ scaffold scripts no longer append comment lines to a generated `pyproject.toml`.
       `allow_redirects=False`, so the former `max_redirects = 0` patch on its private `_session`
       (which no longer exists) is gone. `test_otel_logging.py` proves the behaviour against a
       loopback server that redirects, so an SDK release that follows redirects again fails there.
-      A `3xx` now counts as delivered upstream, so those records are dropped silently.
+      A `3xx` now counts as delivered upstream, so those records are dropped silently, where the
+      patched 1.44 exporter logged `Exceeded 0 redirects`. A warning was rejected: it needs a
+      `requests` session passed to the exporter, so `requests` allowed in `chassis/` in three tiers
+      and declared in six scaffolds, and that session would replace a configured credential provider.
     - Handler (blueprintx#1495): `LoggingHandler` left `opentelemetry-sdk` after 1.44, so the
       module uses the one of `opentelemetry-instrumentation-logging`, the replacement the SDK
       named. Its handler class patches nothing global (only `LoggingInstrumentor` does, and it is

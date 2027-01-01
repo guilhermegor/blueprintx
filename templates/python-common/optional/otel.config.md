@@ -12,7 +12,8 @@ exporter is logged as a warning and never stops the application.
 must be the one built for that line (`1.46.2` goes with `0.67b2`). Move all four together.
 
 The exporter does not follow redirects, so credential headers never reach a redirect target. It
-counts a `3xx` answer as delivered, so point the endpoint at its final URL.
+counts a `3xx` answer as delivered and logs nothing: those records are lost. Point the endpoint at
+its final URL.
 
 | Variable | In .env.example | Read when | Required | Default | Example | Notes |
 |---|---|---|---|---|---|---|

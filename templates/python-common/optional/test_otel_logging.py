@@ -73,20 +73,28 @@ def list_redirected_paths(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]
     class _RedirectingHandler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:  # noqa: N802
             list_paths.append(self.path)
+            self.rfile.read(int(self.headers["Content-Length"]))
             self.send_response(307)
             self.send_header("Location", "/elsewhere")
+            self.send_header("Content-Length", "0")
             self.end_headers()
 
     cls_server = HTTPServer(("127.0.0.1", 0), _RedirectingHandler)
     threading.Thread(target=cls_server.serve_forever, daemon=True).start()
-    monkeypatch.delenv("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", raising=False)
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", f"http://127.0.0.1:{cls_server.server_port}")
-    cls_handler = _build_otel_handler()
-    cls_handler.handle(logging.makeLogRecord({"msg": "probe", "levelno": logging.ERROR}))
-    cls_handler._logger_provider.shutdown()
-    yield list_paths
-    cls_server.shutdown()
-    cls_server.server_close()
+    try:
+        monkeypatch.delenv("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", raising=False)
+        monkeypatch.setenv(
+            "OTEL_EXPORTER_OTLP_ENDPOINT", f"http://127.0.0.1:{cls_server.server_port}"
+        )
+        monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+        monkeypatch.setenv("no_proxy", "127.0.0.1")
+        cls_handler = _build_otel_handler()
+        cls_handler.handle(logging.makeLogRecord({"msg": "probe", "levelno": logging.ERROR}))
+        cls_handler._logger_provider.shutdown()
+        yield list_paths
+    finally:
+        cls_server.shutdown()
+        cls_server.server_close()
 
 
 def test_exporter_never_follows_a_redirect(list_redirected_paths: list[str]) -> None:
@@ -99,11 +107,14 @@ def test_building_the_handler_leaves_global_logging_alone(
 ) -> None:
     """The handler is attached only where asked: no root handler, no patched logging call."""
     monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318")
-    tuple_before = (logging.basicConfig, list(logging.getLogger().handlers))
+    cls_root = logging.getLogger()
+    tuple_before = (logging.basicConfig, logging.getLogRecordFactory(), list(cls_root.handlers))
 
-    _build_otel_handler()
+    cls_handler = _build_otel_handler()
+    tuple_after = (logging.basicConfig, logging.getLogRecordFactory(), list(cls_root.handlers))
+    cls_handler._logger_provider.shutdown()
 
-    assert (logging.basicConfig, list(logging.getLogger().handlers)) == tuple_before
+    assert tuple_after == tuple_before
 
 
 def test_configure_otel_logging_no_endpoint_sends_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
