@@ -31,10 +31,6 @@ from typing import (
 )
 
 
-if sys.version_info >= (3, 14):
-    import annotationlib
-
-
 _P = ParamSpec("_P")
 _R = TypeVar("_R")
 _WIDENED = {float: (int, float), complex: (int, float, complex)}
@@ -302,7 +298,10 @@ def _read_signature(fn_target: Callable[_P, _R]) -> inspect.Signature:
         The signature; from Python 3.14, an unavailable name stays a ``ForwardRef``.
     """
     if sys.version_info >= (3, 14):
-        return inspect.signature(fn_target, annotation_format=annotationlib.Format.FORWARDREF)
+        return inspect.signature(
+            fn_target,
+            annotation_format=inspect.Format.FORWARDREF,  # type: ignore[attr-defined]
+        )
     return inspect.signature(fn_target)
 
 
@@ -320,7 +319,10 @@ def _read_annotations(fn_target: Callable[_P, _R]) -> dict[str, object]:
         Annotation per parameter name.
     """
     if sys.version_info >= (3, 14):
-        return annotationlib.get_annotations(fn_target, format=annotationlib.Format.FORWARDREF)
+        return inspect.get_annotations(
+            fn_target,
+            format=inspect.Format.FORWARDREF,  # type: ignore[attr-defined]
+        )
     return getattr(fn_target, "__annotations__", {})
 
 

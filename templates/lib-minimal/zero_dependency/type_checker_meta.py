@@ -4,14 +4,11 @@ from __future__ import annotations
 
 import builtins
 import contextlib
+import inspect
 import re
 import sys
 from types import FunctionType
 from typing import ForwardRef, NewType, get_origin, get_type_hints
-
-if sys.version_info >= (3, 14):
-    import annotationlib
-
 
 from .type_checker import type_checker
 
@@ -128,7 +125,10 @@ def _own_annotations(*, cls_owner: type) -> dict[str, object]:
         Annotation per name; inherited names are not included.
     """
     if sys.version_info >= (3, 14):
-        return annotationlib.get_annotations(cls_owner, format=annotationlib.Format.FORWARDREF)
+        return inspect.get_annotations(
+            cls_owner,
+            format=inspect.Format.FORWARDREF,  # type: ignore[attr-defined]
+        )
     return cls_owner.__dict__.get("__annotations__", {})
 
 
