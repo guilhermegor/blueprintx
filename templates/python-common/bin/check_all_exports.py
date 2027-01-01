@@ -962,6 +962,14 @@ def _extends_all(list_nodes: list[ast.stmt]) -> bool:
     )
 
 
+_OWN_SCOPE_OR_BLOCK = (
+    *_BLOCK_STATEMENTS,
+    ast.FunctionDef,
+    ast.AsyncFunctionDef,
+    ast.ClassDef,
+)
+
+
 def _all_is_conditional(list_body: list[ast.stmt]) -> bool:
     """Return whether ``__all__`` is bound inside a block, so it may not exist at runtime.
 
@@ -982,7 +990,9 @@ def _all_is_conditional(list_body: list[ast.stmt]) -> bool:
         and isinstance(cls_sub.ctx, ast.Store)
         for cls_node in list_body
         if isinstance(cls_node, _BLOCK_STATEMENTS)
-        for cls_sub in ast.walk(cls_node)
+        for cls_statement in _module_statements([cls_node])
+        if not isinstance(cls_statement, _OWN_SCOPE_OR_BLOCK)
+        for cls_sub in ast.walk(cls_statement)
     )
 
 

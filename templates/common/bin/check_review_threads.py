@@ -1298,11 +1298,16 @@ def reviewer_declared_completion(
     bool_states_head = _notice_states_head(str_body, str_head_oid=str_head_oid)
     if bool_states_head is False:
         return False
-    if classify_reviewer_notice(str_raw) != NOTICE_OK or (
+    bool_marked = bool(
+        bool_states_head and _RE_NOTICE_REVIEW_DONE.search(_RE_QUOTED.sub("", str_body))
+    )
+    str_class = classify_reviewer_notice(str_raw)
+    set_accepted = {NOTICE_OK, NOTICE_UNKNOWN} if bool_marked else {NOTICE_OK}
+    if str_class not in set_accepted or (
         bool_states_head is None and _notice_names_other_head(str_raw, str_head_oid=str_head_oid)
     ):
         return False
-    if bool_states_head and _RE_NOTICE_REVIEW_DONE.search(_RE_QUOTED.sub("", str_body)):
+    if bool_marked and str_class == NOTICE_OK:
         return True
     str_when = newest_roster_notice_date(list_notices, set_roster=set_roster)
     return bool(str_when) and str_when >= str_push_time

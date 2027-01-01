@@ -470,6 +470,36 @@ def _checkout_dirty(path_blueprintx: pathlib.Path) -> bool:
     return cls_run.returncode != 0 or bool(cls_run.stdout.strip())
 
 
+def _print_missing_record(
+    path_root: pathlib.Path, *, path_blueprintx: pathlib.Path, str_branch: str
+) -> None:
+    """Say how to restart an update whose branch has no record of the files written.
+
+    Parameters
+    ----------
+    path_root : pathlib.Path
+        The project root.
+    path_blueprintx : pathlib.Path
+        Root of a BlueprintX checkout.
+    str_branch : str
+        The update branch.
+
+    Returns
+    -------
+    None
+    """
+    path_script = path_blueprintx / "templates" / "python-common" / "bin" / "template_update.py"
+    print(
+        f"ERROR: there is no record of the files already written on {str_branch} (an older "
+        f"updater wrote them, or the record is gone), so nothing was changed. To restart:\n"
+        f"  1. commit your work there and rename the branch: git branch -m saved-update\n"
+        f"  2. switch back to your own branch\n"
+        f'  3. python -B "{path_script}" --root "{path_root}" '
+        f'--blueprintx-root "{path_blueprintx}" --apply\n'
+        f"  4. bring your resolutions back (git show saved-update:<file>) and run it again"
+    )
+
+
 def _move_stamp(path_root: pathlib.Path, *, str_commit: str) -> None:
     """Point ``blueprintx_commit`` at the applied commit, keeping ``scaffold_commit``.
 
@@ -552,11 +582,7 @@ def _apply(
     set_attempted = _attempted_merges(path_attempts) if bool_resume else set()
     if set_attempted is None:
         path_writing.unlink()
-        print(
-            f"ERROR: there is no record of the files already written on {str_branch}, so they "
-            f"cannot be told from your own edits. Delete the branch and run this again; nothing "
-            f"was changed."
-        )
+        _print_missing_record(path_root, path_blueprintx=path_blueprintx, str_branch=str_branch)
         return 1
     dict_write = {k: v for k, v in dict_plan.items() if k not in set_attempted}
     set_written = set_attempted | {k for k, v in dict_write.items() if v[1] is not None}

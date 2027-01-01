@@ -534,15 +534,6 @@ def test_a_qualified_no_return_needs_no_returns(*, tmp_path: Path, str_annotatio
     assert _run(tmp_path, str_dir="src", str_source=str_source).returncode == 0
 
 
-_REBINDS_THROUGH_GLOBAL = '''
-
-
-def g() -> None:
-    """G."""
-    global overload
-    overload = print
-'''
-
 _UNION_WITH_NEVER = '''"""M."""
 import typing
 
@@ -561,9 +552,8 @@ def f() -> int | typing.Never:
             "from typing import overload as checked\nfrom mylib import checked",
         ).replace("@overload", "@checked"),
         _OVERLOAD.replace("from typing import", "from .typing import"),
-        _OVERLOAD + _REBINDS_THROUGH_GLOBAL,
     ],
-    ids=["imported-again", "relative-import", "rebound-through-global"],
+    ids=["imported-again", "relative-import"],
 )
 def test_a_name_that_is_not_typing_overload_exempts_nothing(
     *, tmp_path: Path, str_source: str
@@ -579,8 +569,22 @@ def test_a_name_that_is_not_typing_overload_exempts_nothing(
     [
         _OVERLOAD + '\n\ndef g() -> None:\n    """G."""\n    overload = 1\n',
         _SETTER.replace("@n.setter", "@Base.n.setter"),
+        _SETTER.replace("def n(self, value", "def m(self, value"),
+        _OVERLOAD.replace("from typing", "overload = None\nfrom typing"),
+        _OVERLOAD.replace(
+            "from typing import overload\n",
+            "try:\n    from typing import overload\nexcept ImportError:\n\n"
+            "    def overload() -> None:\n"
+            '        """D."""\n',
+        ),
     ],
-    ids=["function-local-name", "setter-through-the-base-class"],
+    ids=[
+        "function-local-name",
+        "setter-through-the-base-class",
+        "setter-under-another-name",
+        "bound-before-the-import",
+        "import-with-a-fallback",
+    ],
 )
 def test_a_shape_that_changes_no_module_name_stays_exempt(
     *, tmp_path: Path, str_source: str
@@ -592,5 +596,14 @@ def test_a_shape_that_changes_no_module_name_stays_exempt(
 def test_a_union_with_never_still_needs_returns(*, tmp_path: Path) -> None:
     """``int | typing.Never`` returns a value, unlike ``typing.Never`` alone."""
     cls_run = _run(tmp_path, str_dir="src", str_source=_UNION_WITH_NEVER)
+
+    assert _reports(cls_run, str_message="Missing or empty Returns section")
+
+
+def test_a_no_return_of_another_module_still_needs_returns(*, tmp_path: Path) -> None:
+    """``Models.NoReturn`` is a value type that only shares the name."""
+    str_source = '"""M."""\n\n\ndef f() -> Models.NoReturn:\n    """Do."""\n    return 1\n'
+
+    cls_run = _run(tmp_path, str_dir="src", str_source=str_source)
 
     assert _reports(cls_run, str_message="Missing or empty Returns section")

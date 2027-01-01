@@ -838,7 +838,7 @@ def test_poe_exec_resolves_the_print_status_it_calls(tmp_path: Path) -> None:
         encoding="utf-8",
         check=False,
         cwd=str(path_exec.parents[1]),
-        env={**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"},
+        env={**os.environ, "LC_ALL": "C", "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"},
     )
     str_output = cls_result.stdout + cls_result.stderr
     assert "print_status: command not found" not in str_output

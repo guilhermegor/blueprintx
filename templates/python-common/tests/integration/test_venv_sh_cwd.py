@@ -99,8 +99,9 @@ def test_venv_sh_never_trusts_a_folder_owned_by_someone_else(tmp_path: Path) -> 
     str_text = path_script.read_text(encoding="utf-8")
     path_script.write_text(str_text.replace('\nmain "$@"\n', "\n"), encoding="utf-8")
     path_config = tmp_path / "gitconfig"
+    dict_env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     subprocess.run(  # noqa: S603
-        [str(shutil.which("git")), "init", "-q", str(path_bin.parent)], check=True
+        [str(shutil.which("git")), "init", "-q", str(path_bin.parent)], check=True, env=dict_env
     )
 
     subprocess.run(  # noqa: S603
@@ -109,7 +110,8 @@ def test_venv_sh_never_trusts_a_folder_owned_by_someone_else(tmp_path: Path) -> 
         check=True,
         cwd=path_bin.parent,
         env={
-            **os.environ,
+            **dict_env,
+            "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_TEST_ASSUME_DIFFERENT_OWNER": "1",
             "GIT_CONFIG_GLOBAL": str(path_config),
             "HOME": str(tmp_path),

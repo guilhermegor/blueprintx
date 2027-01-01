@@ -1102,11 +1102,11 @@ def test_a_lock_that_fails_for_another_reason_is_not_reported_as_held() -> None:
 def test_an_interrupted_update_keeps_the_stamp(interrupted_update: tuple[Path, Path]) -> None:
     """A run that does not know what was written never claims the update is complete."""
     path_project, path_bx = interrupted_update
-    str_before = drift.read_commit(path_project)
+    str_base = _git(path_bx, "rev-parse", "HEAD~1")
 
     _update(path_project, "--apply", path_bx=path_bx)
 
-    assert drift.read_commit(path_project) == str_before
+    assert drift.read_commit(path_project) == str_base
 
 
 def test_deleting_the_branch_of_an_interrupted_update_allows_a_new_one(
@@ -1204,6 +1204,21 @@ def test_resuming_without_a_record_of_the_merges_is_refused(tmp_path: Path) -> N
 
     str_kept = (path_project / "a.txt").read_text(encoding="utf-8")
     assert (int_status, str_kept) == (1, "resolved\n")
+
+
+def test_the_missing_record_error_names_the_checkout_updater(
+    tmp_path: Path, *, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An older updater leaves no record, and only the checkout's script can start one."""
+    path_project, path_bx, _ = _conflict_then_resolve(tmp_path)
+    str_branch = _git(path_project, "branch", "--show-current").replace("/", "-")
+    (path_project / f".git/template-update-merges-{str_branch}").unlink()
+    capsys.readouterr()
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    str_script = str(path_bx / _COMMON / "bin" / "template_update.py")
+    assert str_script in capsys.readouterr().out
 
 
 def test_the_drift_summary_says_the_package_was_not_compared(

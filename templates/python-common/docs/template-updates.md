@@ -132,6 +132,18 @@ is refused without that record. A run that stopped half way leaves a marker besi
 cannot be resumed: save your work, delete the branch and run again. Only one `--apply` runs at
 a time, held by an exclusive SQLite lock that ends with its process.
 
+#### A branch with no record
+
+A project whose updater predates the record gets the new script from its own first run, so the
+second run finds no record and stops. Restart with the checkout's updater, which writes one:
+
+1. Commit your work on the update branch and rename it: `git branch -m saved-update`.
+2. Switch back to your own branch.
+3. Run `python -B <checkout>/templates/python-common/bin/template_update.py --root . \
+   --blueprintx-root <checkout> --apply`.
+4. Take your resolutions from `saved-update` (`git show saved-update:<file>`), then run
+   `poe template_update --apply` again.
+
 Files of the placeholder package in a project whose real package cannot be named are listed
 as errors and block the stamp; `poe template_drift` then says that not every check ran.
 

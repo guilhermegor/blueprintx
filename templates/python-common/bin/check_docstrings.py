@@ -551,15 +551,14 @@ def _decorator_names(node: ast.AST) -> set[str]:
     Returns
     -------
     set[str]
-        Decorator names, e.g. ``{"overload", "setter"}``. ``setter``, ``getter`` and
-        ``deleter`` are listed only when they belong to the property of the same name.
+        Decorator names, e.g. ``{"overload", "setter"}``. A bare ``setter``, ``getter`` or
+        ``deleter`` is left out, since an accessor is always reached through its property.
     """
     set_names: set[str] = set()
     for deco in node.decorator_list:
         target = deco.func if isinstance(deco, ast.Call) else deco
         str_name = getattr(target, "attr", getattr(target, "id", ""))
-        list_tail = ast.unparse(deco).split(".")[-2:]
-        if str_name not in _ACCESSORS or list_tail == [node.name, str_name]:
+        if str_name not in _ACCESSORS or isinstance(target, ast.Attribute):
             set_names.add(str_name)
     return set_names
 
@@ -601,7 +600,8 @@ def _returns_value(node: ast.AST) -> bool:
     if node.returns is None:
         return False
     str_annotation = ast.unparse(node.returns).strip("'\"")
-    return re.sub(r"^(\w+\.)+(?=\w+$)", "", str_annotation) not in _NO_VALUE_RETURNS
+    str_name = re.sub(r"^(typing|typing_extensions|t)\.", "", str_annotation)
+    return str_name not in _NO_VALUE_RETURNS
 
 
 def _required_sections(node: ast.AST) -> list[str]:
@@ -662,32 +662,8 @@ def _check_required(node: ast.AST, *, docstring: str | None, filepath: str) -> i
     return errors
 
 
-def _module_level_nodes(tree: ast.AST) -> list[ast.AST]:
-    """Return the nodes that can bind a module name: outside functions, plus ``global``.
-
-    Parameters
-    ----------
-    tree : ast.AST
-        The parsed module.
-
-    Returns
-    -------
-    list[ast.AST]
-        Every node that is not inside a function body, and each ``global`` declaration.
-        Class bodies are kept, so a name bound in one still counts as bound again.
-    """
-    set_local = {
-        id(sub)
-        for node in ast.walk(tree)
-        if isinstance(node, _FUNC_TYPES)
-        for statement in node.body
-        for sub in ast.walk(statement)
-    }
-    return [n for n in ast.walk(tree) if id(n) not in set_local or isinstance(n, ast.Global)]
-
-
 def _bindings(node: ast.AST) -> list[tuple[str, str]]:
-    """Return the names a node binds, each with the dotted origin of an import.
+    """Return the names a statement binds, each with the dotted origin of an import.
 
     Parameters
     ----------
@@ -705,42 +681,47 @@ def _bindings(node: ast.AST) -> list[tuple[str, str]]:
         return [(a.asname or a.name, f"{str_module}.{a.name}") for a in node.names]
     if isinstance(node, ast.Import):
         return [(a.asname or a.name.split(".")[0], a.name) for a in node.names]
-    if isinstance(node, ast.Global):
-        return [(str_name, "") for str_name in node.names]
     if isinstance(node, (*_FUNC_TYPES, ast.ClassDef)):
         return [(node.name, "")]
-    if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
-        return [(node.id, "")]
+    if isinstance(node, ast.Assign | ast.AnnAssign):
+        list_targets = getattr(node, "targets", None) or [node.target]
+        return [(n.id, "") for t in list_targets for n in ast.walk(t) if isinstance(n, ast.Name)]
     return []
 
 
-def _overload_spellings(tree: ast.AST) -> set[str]:
+def _overload_spellings(tree: ast.Module) -> set[str]:
     """Return how the module spells ``typing.overload``.
+
+    The statements of the module body are read in order, so a later one that binds the name
+    again takes the exemption away and a later import gives it back. An import inside an
+    ``if`` or ``try`` counts; any other binding inside a block does not.
 
     Parameters
     ----------
-    tree : ast.AST
+    tree : ast.Module
         The parsed module.
 
     Returns
     -------
     set[str]
-        E.g. ``{"overload", "t.overload"}``; empty when the module imports it in no form or
-        binds the imported name again, so a decorator that only shares the name exempts nothing.
+        E.g. ``{"overload", "t.overload"}``; empty when the module does not import it or the
+        last statement that binds the name is not that import.
     """
     set_modules = {"typing", "typing_extensions"}
     set_overloads = {f"{str_module}.overload" for str_module in set_modules}
     set_names: set[str] = set()
-    set_rebound: set[str] = set()
-    for node in _module_level_nodes(tree):
-        for str_bound, str_origin in _bindings(node):
-            if str_origin in set_overloads:
-                set_names.add(str_bound)
-            elif str_origin in set_modules:
-                set_names.add(f"{str_bound}.overload")
-            else:
-                set_rebound.add(str_bound)
-    return {str_name for str_name in set_names if str_name.split(".")[0] not in set_rebound}
+    for statement in tree.body:
+        for str_bound, _ in _bindings(statement):
+            set_names -= {str_bound, f"{str_bound}.overload"}
+        if isinstance(statement, (*_FUNC_TYPES, ast.ClassDef)):
+            continue
+        for node in ast.walk(statement):
+            for str_bound, str_origin in _bindings(node):
+                if str_origin in set_overloads:
+                    set_names.add(str_bound)
+                elif str_origin in set_modules:
+                    set_names.add(f"{str_bound}.overload")
+    return set_names
 
 
 def _strict_applies(node: ast.AST, *, nested: set[int], overloads: set[str]) -> bool:

@@ -1653,6 +1653,29 @@ _NOTICE_RANGE_ONLY = _NOTICE_CLEAN_SUMMARY.replace("final_review_risk_coverage:"
 )
 
 
+@pytest.mark.parametrize(
+    ("str_body", "bool_accepted"),
+    [
+        (f"{_NOTICE_CLEAN_SUMMARY}\nSummary: add rate limiting to the API.", True),
+        (f"{_NOTICE_CLEAN_SUMMARY}\nReview rate limited.", False),
+        (f"{_NOTICE_RANGE_ONLY}\nRate limit exceeded.", False),
+    ],
+    ids=["summary-topic-with-marker", "known-refusal-with-marker", "reworded-refusal"],
+)
+def test_a_rate_limit_mention_passes_only_beside_the_head_marker(
+    str_body: str, *, bool_accepted: bool
+) -> None:
+    """A generic mention is content only where the notice proves the head was reviewed."""
+    bool_done = _load_gate().reviewer_declared_completion(
+        [_notice("coderabbitai", str_body=str_body, str_created="2026-01-02T00:00:00Z")],
+        set_roster=_ROSTER_NORMALISED,
+        str_push_time=_HEAD_DATE,
+        str_head_oid=_STATED_HEAD,
+    )
+
+    assert bool_done is bool_accepted
+
+
 def test_a_refusal_posted_after_the_push_is_not_a_review() -> None:
     """A limit notice naming the head's range is refused however new it is."""
     assert not _load_gate().reviewer_declared_completion(
