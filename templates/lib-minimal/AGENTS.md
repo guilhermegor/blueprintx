@@ -43,7 +43,7 @@ src/<project_name>/
             # schemas/     # (opt-in) Pydantic models mirroring an external standard, or the
                            #   library's own product — the ONLY home of pydantic models
                            #   (check-layer-imports allows pydantic only in config and utils);
-                           #   never re-exported: check-all-exports bans `_internal` names in __all__
+                           #   not in a package __all__: re-export from a public module (below)
 tests/
     unit/  integration/  performance/
 ```
@@ -54,10 +54,16 @@ resolve after `pip install`), but the leading underscore marks it off-limits —
 of your public `__all__`. The internal imports are package-qualified
 (`from <project_name>._internal.utils.dtypes import …`).
 
+**A public signature names public types only.** A type that a public class or function names in
+its type hints is exported from a public module, such as
+`src/<project_name>/config.py` with `RetryPolicy`, `LogEmitter` and an `__all__`. Use a module,
+not a package `__init__.py`: `check-all-exports` bans `_internal` names in a package `__all__`.
+`tests/unit/test_public_signatures.py` fails otherwise.
+
 **Consumer-built schema models stay in `_internal/config/schemas/`.** When the models are the
 library's product (consumers construct them), the file location is still an implementation
-detail: re-export each class from the package `__all__` and let consumers write
-`from <project_name> import X`, never the `_internal` path. Do not move them to a public
+detail: re-export each class from a public module (as above) and let consumers write
+`from <project_name>.config import X`, never the `_internal` path. Do not move them to a public
 `schemas/` package. Accepted cost: the class's `__module__` (tracebacks, mkdocstrings paths,
 pickles) shows the `_internal` path, so moving the file later is a pickle-compatibility change.
 

@@ -49,14 +49,14 @@
     note: "check_function_length.py already measures shell (name() { to the column-0 }), but bash-cli does not ship it or wire it into its pre-commit/CI, so a bash-cli project has no function-length gate."
 
 - id: magic-numbers
-  intent: "A bare numeric/string literal standing in for a meaning (a status code, a threshold) is forbidden outside tests; name it instead."
+  intent: "A bare numeric/string literal standing in for a meaning (a status code, a threshold) is forbidden; name it instead (TypeScript tests keep their own exemption)."
   docs: docs/quality-rules.md#magic-numbers
   python:
     tool: ruff
     rule: PLR2004
     file: templates/python-common/ruff.toml
     pattern: "\"PL\","
-    note: "Ignored in tests/**/*.py per-file-ignores: a literal in a test IS the case under test, not a magic value to name."
+    note: "Enforced in tests/ too since #1463: derive the value from the test input or name it."
   typescript:
     tool: eslint
     rule: "@typescript-eslint/no-magic-numbers"

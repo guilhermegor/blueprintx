@@ -132,6 +132,10 @@ create_python_files() {
         < "$BLUEPRINTX_ROOT/templates/lib-minimal/rendered/$(lib_minimal_typing_test_template)" \
         > "$project_path/tests/unit/test_typing.py"
 
+    PROJECT_PKG_NAME="$PROJECT_PKG_NAME" envsubst '${PROJECT_PKG_NAME}' \
+        < "$BLUEPRINTX_ROOT/templates/lib-minimal/rendered/test_public_signatures.py.tmpl" \
+        > "$project_path/tests/unit/test_public_signatures.py"
+
     print_status "success" "Python files created"
 }
 

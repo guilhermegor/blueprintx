@@ -271,7 +271,10 @@ def test_empty_contract_constrains_nothing(tmp_path: Path) -> None:
         dict_dtypes={"code": "str", "amount": "int64"},
         cls_contract=cls_contract,
     )
-    assert len(df_out) == 2
+    assert len(df_out) == len(path_csv.read_text(encoding="utf-8").splitlines()[1:])
+
+
+_INT_MALFORMED_CSV_ROWS = 3  # data rows the malformed CSV below holds
 
 
 def _write_malformed_quote_csv(path_dir: Path) -> Path:
@@ -338,7 +341,7 @@ def test_read_table_quote_none_keeps_every_row(df_quote_none_read: object) -> No
     df_quote_none_read : object
         The frame read with ``QUOTE_NONE``.
     """
-    assert len(df_quote_none_read) == 3
+    assert len(df_quote_none_read) == _INT_MALFORMED_CSV_ROWS
 
 
 def test_read_table_quote_none_keeps_the_stray_quote_literal(df_quote_none_read: object) -> None:

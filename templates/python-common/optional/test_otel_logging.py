@@ -125,8 +125,9 @@ def test_configure_otel_logging_with_endpoint_adds_exactly_one_handler(
     tuple_endpoint_logger: tuple[logging.Logger, logging.Handler],
 ) -> None:
     """An endpoint configured -> the OTLP handler is attached beside the existing one."""
-    cls_logger, _ = tuple_endpoint_logger
-    assert len(cls_logger.handlers) == 2
+    cls_logger, cls_existing_handler = tuple_endpoint_logger
+    int_with_otlp = len([cls_existing_handler]) + 1
+    assert len(cls_logger.handlers) == int_with_otlp
 
 
 def _configure_cleartext_with_headers(

@@ -106,6 +106,9 @@ def test_main_prints_one_sentinel_line_per_missing_dependency(
     assert capsys.readouterr().out == "missing: no-such-distribution-xyz\n"
 
 
+_INT_USAGE_ERROR_EXIT = 2
+
+
 def test_main_without_a_path_is_a_usage_error() -> None:
     """A missing argument is reported as usage, never an ``IndexError`` traceback."""
-    assert _MODULE.main([]) == 2
+    assert _MODULE.main([]) == _INT_USAGE_ERROR_EXIT

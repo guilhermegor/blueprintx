@@ -96,6 +96,9 @@ def _http_error(int_code: int) -> error.HTTPError:
     return error.HTTPError("http://example.test/x", int_code, "boom", None, None)  # type: ignore[arg-type]
 
 
+_INT_DEFAULT_ATTEMPTS = 3  # download_file's default attempt limit
+
+
 def _count_download_calls(
     *, mocker: MockerFixture, tmp_path: Path, exc_raised: OSError
 ) -> tuple[int, type[BaseException]]:
@@ -152,7 +155,7 @@ def test_download_file_http_5xx_is_retried(
     int_calls, _ = _count_download_calls(
         mocker=mocker, tmp_path=tmp_path, exc_raised=_http_error(int_code)
     )
-    assert int_calls == 3
+    assert int_calls == _INT_DEFAULT_ATTEMPTS
 
 
 def test_download_file_timeout_is_retried(*, mocker: MockerFixture, tmp_path: Path) -> None:
@@ -160,4 +163,4 @@ def test_download_file_timeout_is_retried(*, mocker: MockerFixture, tmp_path: Pa
     int_calls, _ = _count_download_calls(
         mocker=mocker, tmp_path=tmp_path, exc_raised=error.URLError(TimeoutError("slow"))
     )
-    assert int_calls == 3
+    assert int_calls == _INT_DEFAULT_ATTEMPTS

@@ -1041,14 +1041,14 @@ def test_two_statements_on_one_line_are_reported_separately(tmp_path: Path) -> N
     path_src = tmp_path / "src"
     (path_src / "chassis").mkdir(parents=True)
     (path_src / "utils").mkdir()
-    (path_src / "utils" / "mod.py").write_text(
-        "import chassis.a; import chassis.b\n", encoding="utf-8"
-    )
+    str_source = "import chassis.a; import chassis.b\n"
+    (path_src / "utils" / "mod.py").write_text(str_source, encoding="utf-8")
     (tmp_path / ".layer-policy.yaml").write_text(
         'layers:\n  utils:\n    allow: {}\n    deny_layers:\n      chassis: "no"\n',
         encoding="utf-8",
     )
-    assert _output_at(_run_main(tmp_path), int_expected=1).count("must not import") == 2
+    str_output = _output_at(_run_main(tmp_path), int_expected=1)
+    assert str_output.count("must not import") == str_source.count("import ")
 
 
 def test_dotted_deny_rejects_the_from_form_under_a_prefixed_layout(tmp_path: Path) -> None:

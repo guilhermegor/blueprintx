@@ -1,0 +1,121 @@
+"""The types that public signatures name are public too."""
+
+import importlib
+import inspect
+import pkgutil
+import typing
+
+import pytest
+
+import ${PROJECT_PKG_NAME}
+
+
+_STR_PACKAGE = ${PROJECT_PKG_NAME}.__name__
+_LIST_MODULES = [${PROJECT_PKG_NAME}] + [
+    importlib.import_module(info_module.name)
+    for info_module in pkgutil.walk_packages(${PROJECT_PKG_NAME}.__path__, f"{_STR_PACKAGE}.")
+    if "._" not in info_module.name
+]
+_SET_EXPORTED = {
+    obj_export
+    for mod_public in _LIST_MODULES
+    for str_name in getattr(mod_public, "__all__", [])
+    if inspect.isclass(obj_export := getattr(mod_public, str_name))
+}
+_DICT_PUBLIC = {
+    f"{obj_public.__module__}.{obj_public.__qualname__}": obj_public
+    for mod_public in _LIST_MODULES
+    for str_name, obj_public in vars(mod_public).items()
+    if (inspect.isclass(obj_public) or inspect.isfunction(obj_public))
+    and obj_public.__module__.startswith(_STR_PACKAGE)
+    and (
+        str_name in getattr(mod_public, "__all__", [])
+        or (not str_name.startswith("_") and obj_public.__module__ == mod_public.__name__)
+    )
+}
+
+
+def _class_hints(cls_public: type) -> list[object]:
+    """Return the annotations of a class: its public attributes and methods.
+
+    Parameters
+    ----------
+    cls_public : type
+        A public class.
+
+    Returns
+    -------
+    list of object
+        The resolved annotations, inherited ones from this package included.
+    """
+    list_attributes = [
+        obj_hint
+        for cls_base in cls_public.__mro__
+        if cls_base.__module__.startswith(_STR_PACKAGE)
+        for str_name, obj_hint in inspect.get_annotations(cls_base, eval_str=True).items()
+        if not str_name.startswith("_")
+    ]
+    list_members = [
+        inspect.getattr_static(cls_public, str_name)
+        for str_name in dir(cls_public)
+        if str_name in {"__init__", "__call__"} or not str_name.startswith("_")
+    ]
+    list_functions = [
+        getattr(obj_member, "__func__", getattr(obj_member, "fget", obj_member))
+        for obj_member in list_members
+    ]
+    return list_attributes + [
+        obj_hint
+        for fn_member in list_functions
+        if inspect.isfunction(fn_member) and fn_member.__module__.startswith(_STR_PACKAGE)
+        for obj_hint in typing.get_type_hints(fn_member).values()
+    ]
+
+
+def _named_types(obj_hint: object) -> set[type]:
+    """Return the classes an annotation names, inside unions and containers too.
+
+    Parameters
+    ----------
+    obj_hint : object
+        A resolved annotation.
+
+    Returns
+    -------
+    set of type
+        The classes.
+    """
+    # ``Callable[[A], B]`` carries its parameters as a list.
+    tuple_args = tuple(obj_hint) if isinstance(obj_hint, list) else typing.get_args(obj_hint)
+    set_inner = {cls_type for obj_arg in tuple_args for cls_type in _named_types(obj_arg)}
+    return set_inner | ({obj_hint} if inspect.isclass(obj_hint) else set())
+
+
+def test_there_is_a_public_signature_to_check() -> None:
+    """An empty list would make the test below pass without a case."""
+    assert _DICT_PUBLIC
+
+
+@pytest.mark.parametrize("str_public", sorted(_DICT_PUBLIC))
+def test_a_public_signature_names_public_types_only(str_public: str) -> None:
+    """A user can build every argument without importing from ``_internal``.
+
+    Parameters
+    ----------
+    str_public : str
+        The dotted name of a public class or function.
+    """
+    obj_public = _DICT_PUBLIC[str_public]
+    list_hints = (
+        _class_hints(obj_public)
+        if inspect.isclass(obj_public)
+        else list(typing.get_type_hints(obj_public).values())
+    )
+    set_private = {
+        cls_type
+        for obj_hint in list_hints
+        for cls_type in _named_types(obj_hint)
+        if cls_type.__module__.startswith(f"{_STR_PACKAGE}._internal")
+    }
+
+    assert set_private - _SET_EXPORTED == set()
