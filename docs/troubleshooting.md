@@ -33,7 +33,7 @@ The defect is reported upstream as
 [nat-n/poethepoet#474](https://github.com/nat-n/poethepoet/issues/474).
 
 **An existing project** needs `cwd = "."` added to the tasks in its `poe_tasks*.toml` files.
-Until then, `bash bin/run.sh` runs the project without `poe`.
+Until then, `bash bin/run.sh` runs a service without `poe`; a library has no such script.
 
 **Not verified:** a run from a real Windows share. The same parser failure and the fix were
 reproduced on Linux with a folder whose name holds two backslashes.
