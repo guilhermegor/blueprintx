@@ -33,12 +33,12 @@ purecalendars = ">=3.0.1"
 defusedxml = ">=0.7"
 purepii-br = ">=2.0.0"
 pure-schema-regimes = ">=0.1.0,<0.2"
+poethepoet = ">=0.35"
 pymsteams = ">=0.2.5"
 pyyaml = ">=6.0"
 pywin32 = {version = ">=306", markers = "sys_platform == 'win32'"}
 
 [tool.poetry.group.dev.dependencies]
-poethepoet = ">=0.35"
 pre-commit = ">=4.1.0"
 pretty-errors = ">=1.2.25"
 commitizen = ">=4.4.1"
@@ -69,6 +69,9 @@ known_first_party = ["src"]
 
 [tool.deptry.package_module_name_map]
 pywin32 = ["win32com", "win32api", "pythoncom", "pywintypes"]
+
+[tool.deptry.per_rule_ignores]
+DEP002 = ["poethepoet"]
 
 [build-system]
 requires = ["poetry-core>=1.7.0"]

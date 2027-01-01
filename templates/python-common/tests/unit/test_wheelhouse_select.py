@@ -240,6 +240,7 @@ def test_pack_then_assemble_round_trips_the_wheels(tmp_path: Path) -> None:
             source=str(tmp_path / "out"),
             wheels_out=str(dir_out),
             manifest=str(tmp_path / "out" / "manifest.json"),
+            verified=False,
         )
     )
 
@@ -291,6 +292,7 @@ def test_a_zip_name_that_collides_with_a_part_is_refused(tmp_path: Path) -> None
                 source=str(tmp_path / "out"),
                 wheels_out=str(tmp_path / "wheels"),
                 manifest=str(path_manifest),
+                verified=False,
             )
         )
 
@@ -324,6 +326,7 @@ def _assemble_args(tmp_path: Path) -> argparse.Namespace:
         source=str(tmp_path / "out"),
         wheels_out=str(tmp_path / "wheels"),
         manifest=str(tmp_path / "out" / "manifest.json"),
+        verified=False,
     )
 
 
@@ -368,6 +371,22 @@ def test_stale_wheels_of_the_same_count_do_not_short_circuit_assemble(tmp_path: 
     gate.assemble_wheelhouse(_assemble_args(tmp_path))
 
     assert (dir_out / "a-1.0-py3-none-any.whl").is_file()
+
+
+def test_a_verified_assembly_replaces_a_wheel_changed_under_the_same_name(tmp_path: Path) -> None:
+    """The automatic installer must hand pip the archived bytes, not a leftover with that name."""
+    dir_wheels = _wheel_dir(tmp_path, "a-1.0-py3-none-any.whl")
+    gate.pack_wheelhouse(_pack_args(tmp_path, dir_wheels=dir_wheels))
+    path_original = dir_wheels / "a-1.0-py3-none-any.whl"
+    bytes_original = path_original.read_bytes()
+    path_leftover = tmp_path / "wheels" / path_original.name
+    path_leftover.parent.mkdir(exist_ok=True)
+    path_leftover.write_bytes(b"changed")
+    args = _assemble_args(tmp_path)
+    args.verified = True
+    gate.assemble_wheelhouse(args)
+
+    assert path_leftover.read_bytes() == bytes_original
 
 
 def test_stale_wheels_are_removed_once_the_payload_is_verified(tmp_path: Path) -> None:
