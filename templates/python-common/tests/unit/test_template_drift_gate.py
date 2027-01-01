@@ -338,6 +338,23 @@ def test_a_failing_dry_run_is_skipped_not_reported_clean(
     assert "SKIPPED" in capsys.readouterr().out
 
 
+def test_a_source_map_emptied_by_the_package_mapping_is_skipped(
+    tmp_path: Path, *, capsys: pytest.CaptureFixture
+) -> None:
+    """With every path under the placeholder package and no real one, nothing is compared."""
+    str_source = f"{_COMMON}/src/project/loader.py"
+    path_bx = _checkout(
+        tmp_path / "bx",
+        list_off=[_copy(str_source, str_dst="src/project/loader.py")],
+        list_files=(str_source,),
+    )
+    path_project = _project(tmp_path, str_stamp="tier: mvc-service-native-db\n")
+
+    gate.main(["--root", str(path_project), "--blueprintx-root", str(path_bx)])
+
+    assert "SKIPPED: every required path" in capsys.readouterr().out
+
+
 def test_roster_opt_in_against_a_checkout_without_the_lib_skips_instead_of_crashing(
     tmp_path: Path, *, capsys: pytest.CaptureFixture
 ) -> None:
