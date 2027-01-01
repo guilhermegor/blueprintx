@@ -2964,7 +2964,7 @@ branch is checked since #1339, so its approval takes the same path.
 
 ## Indirect dependency overrides in the TypeScript templates (blueprintx#1434)
 
-> **Decision.** `ts-common` overrides `minimatch@>=7` to `^11.0.8` and `test-exclude`'s `glob` to
+> **Decision.** `ts-common` overrides `minimatch@>=7` to `^11.0.25` and `test-exclude`'s `glob` to
 > exactly `13.0.6`, and its lockfile holds `eslint-plugin-import-x` 4.18.1.
 >
 > **Why the version key.** `eslint-plugin-jsx-a11y` needs the `minimatch` 3 API. An override nested
