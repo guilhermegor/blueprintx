@@ -4564,7 +4564,15 @@ package.
   them; a corporate image often provisions one, and replacing it is how a working box stops
   working. A bundle generated on a previous run is skipped, or the union grows forever.
   Certificates are deduplicated on the base64 body, never on the <code>BEGIN</code> line every certificate
-  shares.
+  shares. A file from the environment counts only for the certificates it adds, so a copy or a
+  part of the corporate file is no evidence of other trust. The system roots are Python's
+  defaults, read without <code>SSL_CERT_FILE</code>, which redirects them, often to the corporate CA
+  itself; they stand in for <code>certifi</code>, which cannot be installed before the CA is wired. A
+  corporate file is a full bundle only when it holds all of <code>certifi</code>'s roots, or all of the
+  system's, and more besides. Two limits: a file identical to the system store is refused
+  without <code>certifi</code>, and a system store holding only part of the corporate chain cannot be told
+  apart from a public one. A corporate file with no PEM certificate (DER is not read) and any
+  malformed certificate are refused: OpenSSL rejects a whole bundle for one bad block.
 - <strong><code>lib/pip_requirements.py</code>.</strong> Poetry's caret and tilde grammar has no pip equivalent, so it is
   expanded to an explicit range and everything pip understands passes through. A dependency
   declared by path, git or url cannot be a plain requirement line without reproducing Poetry's
@@ -4892,10 +4900,9 @@ interchangeable until a class crosses between them. Affected modules: <code>test
 <li><code>bin/check_*.py</code> on Windows: cp1252 stdout must not crash the glyph that <code>check_dtypes</code>
   prints for a banned binary float dtype.</li>
 <li><code>bootstrap.sh</code>: a corporate CA must be unioned with the existing roots, never replace them.
-  A replacement writes exactly one block, while only a union carries the roots too. certifi's
-  absence is simulated by hiding it from the child with a finder written against the modern
-  protocol: the older two-method form was dropped in Python 3.12 and a finder shaped that
-  way is skipped without a warning. The supported path reads the store the browser trusts.</li>
+  A replacement writes exactly one block, while only a union carries the roots too. The
+  system roots and <code>certifi</code> are faked in the child by a <code>sitecustomize</code>, so no test depends
+  on the machine's certificates. The supported path reads the store the browser trusts.</li>
 <li><code>get_corporate_ca.sh</code>: the refusal carries the remedy, not only the verdict, and nothing is
   written on the refusal path. <code>check-clean-index</code>: editing a tracked file without staging it
   leaves the tree dirty and the index empty, the routine state the guard must never block;
@@ -5963,7 +5970,8 @@ is shaped as it is.</p>
   falls back to the system interpreter with a version-mismatch warning for corporate hosts that
   forbid pyenv. <code>to_native_path</code> turns <code>/a/foo/bar</code> into <code>A:/foo/bar</code> through <code>cygpath</code> on Git
   Bash/MINGW, shell-only and stripping stray CR and LF; <code>POETRY_CMD</code> is an array so a <code>python -m poetry</code> fallback stays quotable. <code>build_union_ca_bundle</code> writes <code>bin/ca_bundle.pem</code> as the
-  union of certifi's roots, whatever bundle the host provisions and the corporate CA. Union is
+  union of certifi's and Python's roots, whatever bundle the host provisions and the corporate CA.
+  Union is
   the point: pointing <code>SSL_CERT_FILE</code>, <code>REQUESTS_CA_BUNDLE</code> and <code>PIP_CERT</code> at the corporate CA
   alone narrows trust to one certificate and breaks every connection not through the proxy's CA
   (Poetry went from "0 candidates" to "All attempts to connect to pypi.org failed" because the
