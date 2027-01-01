@@ -586,7 +586,13 @@ def _context():
         base64.b64decode(str_body)
         for str_body in re.findall(r"-----BEGIN CERTIFICATE-----(.*?)-----END", str_text, re.S)
     ]
-    return types.SimpleNamespace(get_ca_certs=lambda binary_form: list_der)
+    return types.SimpleNamespace(
+        get_ca_certs=lambda binary_form: list_der, load_verify_locations=_load
+    )
+
+def _load(cadata):
+    if "TUFMRk9STUVE" in cadata:
+        raise ssl.SSLError("PEM lib")
 
 ssl.create_default_context = _context
 path_certifi = path_here / "certifi.pem"
@@ -834,6 +840,38 @@ def test_ca_bundle_refuses_system_roots_that_only_repeat_the_corporate_file(
         Throwaway directory.
     """
     cls_run, str_bundle = _build_ca_bundle(tmp_path, tuple_system=(_STR_CORPORATE,))
+
+    assert (cls_run.returncode, str_bundle) == (1, ""), cls_run.stderr
+
+
+@pytest.mark.parametrize(
+    ("tuple_corporate", "mapping_env_files"),
+    [
+        ((), {}),
+        ((_STR_CORPORATE, "TUFMRk9STUVE"), {}),
+        ((_STR_CORPORATE,), {"PIP_CERT": ("TUFMRk9STUVE",)}),
+    ],
+)
+def test_ca_bundle_refuses_a_missing_or_malformed_certificate(
+    tmp_path: Path, *, tuple_corporate: tuple, mapping_env_files: dict
+) -> None:
+    """No corporate certificate, or one bad block, would give a bundle that cannot work.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Throwaway directory.
+    tuple_corporate : tuple
+        Markers in the corporate file.
+    mapping_env_files : dict
+        CA variables and the markers of their files.
+    """
+    cls_run, str_bundle = _build_ca_bundle(
+        tmp_path,
+        tuple_corporate=tuple_corporate,
+        tuple_system=(_STR_ROOT,),
+        mapping_env_files=mapping_env_files,
+    )
 
     assert (cls_run.returncode, str_bundle) == (1, ""), cls_run.stderr
 

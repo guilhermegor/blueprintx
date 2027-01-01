@@ -533,7 +533,8 @@ test suite keep the contract; this section records the reasoning that lived besi
   corporate file is a full bundle only when it holds all of `certifi`'s roots, or all of the
   system's, and more besides. Two limits: a file identical to the system store is refused
   without `certifi`, and a system store holding only part of the corporate chain cannot be told
-  apart from a public one.
+  apart from a public one. A corporate file with no PEM certificate (DER is not read) and any
+  malformed certificate are refused: OpenSSL rejects a whole bundle for one bad block.
 - **`lib/pip_requirements.py`.** Poetry's caret and tilde grammar has no pip equivalent, so it is
   expanded to an explicit range and everything pip understands passes through. A dependency
   declared by path, git or url cannot be a plain requirement line without reproducing Poetry's

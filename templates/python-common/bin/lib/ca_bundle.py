@@ -156,21 +156,46 @@ def merge_certificates(list_sources: list) -> tuple:
     return list(dict_union.values()), bool_narrow
 
 
+def is_loadable(str_pem: str) -> bool:
+    """Tell whether OpenSSL accepts the certificates; one bad block makes it reject a bundle.
+
+    Parameters
+    ----------
+    str_pem : str
+        PEM certificates.
+
+    Returns
+    -------
+    bool
+        False when there is none, or one is malformed.
+    """
+    try:
+        ssl.create_default_context().load_verify_locations(cadata=str_pem)
+    except (ssl.SSLError, TypeError, ValueError):
+        return False
+    return True
+
+
 def main() -> int:
     """Write the union bundle, or refuse and explain why.
 
     Returns
     -------
     int
-        0 after writing, 1 when there is nothing to write or the union would be a
-        replacement.
+        0 after writing, 1 when the corporate file has no certificate, a certificate is
+        malformed, or the union would be a replacement.
     """
     path_out = pathlib.Path(os.environ["BX_CA_OUT"])
     list_sources = collect_sources(os.environ["BX_CA_CORPORATE"], path_out=path_out)
     list_blocks, bool_narrow = merge_certificates(list_sources)
 
-    if not list_blocks:
-        print("No certificates found for the union bundle", file=sys.stderr)
+    bool_corporate = bool(index_certificates(read_source(list_sources[0])))
+    if not (bool_corporate and is_loadable("\n".join(list_blocks))):
+        print(
+            "Refusing to write a CA bundle: the corporate file has no PEM certificate (DER is "
+            "not read), or a CA file holds a malformed one.",
+            file=sys.stderr,
+        )
         return 1
 
     if bool_narrow:
