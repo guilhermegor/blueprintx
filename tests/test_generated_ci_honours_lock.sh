@@ -8,10 +8,11 @@ honours_lock() {
 	awk '
 		function flush() { if (installs && !off) bad = 1; installs = 0; off = 0 }
 		/^[[:space:]]*#/ { next }
-		/^[[:space:]]*- (name|uses|id|run|if|env):/ { flush() }
+		/^[[:space:]]*- [a-z-]+:([[:space:]]|$)/ { flush() }
 		/poetry install/ && !/echo / { installs = 1 }
 		/POETRY_INSTALLER_RE_RESOLVE: "false"/ { off = 1 }
-		/^[[:space:]]*(run: )?poetry lock([[:space:]]|$)/ { bad = 1 }
+		/poetry lock([[:space:];&|)]|$)/ { bad = 1 }
+		/(>[[:space:]]*|sed -i.*|tee .*)pyproject\.toml/ { bad = 1 }
 		/^[[:space:]]*(path: )?poetry\.lock[[:space:]]*$/ { bad = 1 }
 		END { flush(); exit bad }
 	' "$1"
@@ -32,7 +33,7 @@ int_checked=0
 while IFS= read -r str_wf; do
 	int_checked=$((int_checked + 1))
 	honours_lock "$str_wf" || {
-		echo "FAIL: ${str_wf#"$REPO_ROOT"/} can install versions poetry.lock does not give" >&2
+		echo "FAIL: ${str_wf#"$REPO_ROOT"/} can install versions poetry.lock does not give, or edits pyproject.toml" >&2
 		int_failures=$((int_failures + 1))
 	}
 done < <(grep -rl 'poetry install' --include='*.yml' --include='*.yaml' "$REPO_ROOT"/templates)
@@ -41,13 +42,6 @@ if [ "$int_checked" -eq 0 ]; then
 	echo "FAIL: no workflow with 'poetry install' found to check" >&2
 	exit 1
 fi
-
-for str_wf in "$REPO_ROOT"/templates/lib-minimal/.github/workflows/release-*pypi.yaml; do
-	if grep -q '> *pyproject\.toml' "$str_wf"; then
-		echo "FAIL: ${str_wf#"$REPO_ROOT"/} rewrites pyproject.toml, so the locked install stops" >&2
-		int_failures=$((int_failures + 1))
-	fi
-done
 
 str_off='        env:
           POETRY_INSTALLER_RE_RESOLVE: "false"'
@@ -62,6 +56,21 @@ $str_off
       - name: b
         run: poetry install" reject
 expect_witness "lock regenerated" "            poetry lock --no-cache" reject
+for str_key in shell with working-directory continue-on-error timeout-minutes; do
+	expect_witness "step starting with $str_key" "      - name: a
+$str_off
+        run: true
+      - $str_key: x
+        run: poetry install" reject
+done
+expect_witness "lock on a list item" "      - run: poetry lock" reject
+expect_witness "lock after &&" "          true && poetry lock" reject
+expect_witness "lock in a condition" "          if ! poetry lock; then" reject
+expect_witness "lock check only" "          if ! poetry check --lock; then" accept
+expect_witness "lock named in a message" "          echo \"run 'poetry lock' locally\"" accept
+expect_witness "manifest redirected" "          print(content)
+          ' > pyproject.toml" reject
+expect_witness "manifest edited in place" "          sed -i '/pywin32/d' pyproject.toml" reject
 expect_witness "lock file cached" "          path: |
             .venv
             poetry.lock" reject

@@ -163,7 +163,7 @@ jobs:
       - name: Check lockfile is in sync
         run: |
           if ! poetry check --lock; then
-            echo "::error::poetry.lock is out of sync with pyproject.toml — run 'poetry lock' locally and commit the result." >&2
+            echo "::error::'poetry check --lock' failed (reason above). If the lock is outdated or missing, run 'poetry lock' and commit it." >&2
             exit 1
           fi
 
