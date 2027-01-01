@@ -190,7 +190,7 @@ expect "a malformed branches value is a clean finding, not a traceback" 1 "Base 
 
 fixture
 printf 'name: d\non: pull_request\njobs:\n  call:\n    uses: ./.github/workflows/x.yml\n' >"$str_tmp/wf/d.yml"
-expect "reusable-workflow job fails loudly" 1 "unsupported"
+expect "reusable-workflow job fails loudly" 1 "cannot be told here"
 
 fixture
 printf 'name: e\non: pull_request_target\njobs:\n  t:\n    name: Target gate\n    runs-on: x\n    steps: []\n' >"$str_tmp/wf/e.yml"
@@ -339,7 +339,7 @@ cat >"$str_tmp/wf/poster.yml" <<'EOF'
 name: Poster
 on:
   workflow_run:
-    workflows: ["Other"]
+    workflows: ["a"]
     types: [completed]
 jobs:
   post:
@@ -448,6 +448,62 @@ printf 'name: Poster\non:\n  pull_request_target:\njobs:\n  post:\n    runs-on: 
 int_rc=0
 str_out="$(run_gate)" || int_rc=$?
 check "default mode: a continuation with trailing space is joined" "$int_rc" 0 "findings=0" "$str_out"
+
+poster() {
+	printf 'name: Poster\non:\n  %s\njobs:\n  post:\n    runs-on: ubuntu-latest\n    %s\n    steps:\n      - %s\n        run: gh api repos/o/r/check-runs -f name="Review threads answered"\n' \
+		"$1" "$2" "$3" >"$str_tmp/wf/poster.yml"
+	list_mode "Review threads answered"
+}
+
+str_pr='pull_request_target:'
+fixture
+while IFS=';' read -r str_desc str_on str_job str_step int_want; do
+	poster "$str_on" "$str_job" "$str_step"
+	str_needle="is posted by no workflow"
+	[ "$int_want" -eq 1 ] || str_needle="findings=0"
+	check "producer: $str_desc" "$int_rc" "$int_want" "$str_needle" "$str_out"
+done <<CASES
+a closed-only trigger is refused;pull_request_target: {types: [closed]};if: always();id: p;1
+a path filter is refused;pull_request: {paths: [src/**]};if: always();id: p;1
+a review-only job is refused;$str_pr;if: startsWith(github.event_name, 'pull_request_review');id: p;1
+a step that never runs is refused;$str_pr;if: true;if: false;1
+a step that may run counts;$str_pr;if: true;if: x.y;0
+a relay of an unknown workflow is refused;workflow_run: {workflows: [nightly]};if: true;id: p;1
+a relay with a branch filter is refused;workflow_run: {workflows: [a], branches: [main]};if: true;id: p;1
+a relay of a PR workflow counts;workflow_run: {workflows: [a]};if: true;id: p;0
+a job that needs an unreachable job is refused;$str_pr;needs: gone;id: p;1
+CASES
+
+fixture
+printf '  skipped:\n    if: false\n    runs-on: x\n    steps: []\n  woken:\n    name: Woken\n    needs: skipped\n    if: always()\n    runs-on: x\n    steps: []\n  literal:\n    name: Literal true\n    if: true\n    runs-on: x\n    steps: []\n' >>"$str_tmp/wf/a.yml"
+list_mode "Woken"
+check "list mode: always() runs after a skipped dependency" "$int_rc" 0 "findings=0" "$str_out"
+list_mode "Literal true"
+check "list mode: if: true is unconditional" "$int_rc" 0 "findings=0" "$str_out"
+check "list mode: says the live ruleset was not read" "$int_rc" 0 "not with the live ruleset" "$str_out"
+
+fixture
+printf 'name: d\non: pull_request\njobs:\n  call:\n    uses: ./x.yml\n' >"$str_tmp/wf/d.yml"
+list_mode "Lint gate"
+check "list mode: an unrelated reusable workflow does not fail" "$int_rc" 0 "::notice::not checked" "$str_out"
+
+fixture
+printf 'name: z\non: pull_request\njobs:\n  t:\n    name: Not a workflow\n    runs-on: x\n    steps: []\n' >"$str_tmp/wf/x.yml.toml"
+expect "a file GitHub does not read is ignored" 0 "findings=0"
+
+fixture
+printf '{"classic": [' >"$str_tmp/exp.json"
+expect "invalid JSON in the expected file fails" 1 "failing closed"
+rm "$str_tmp/exp.json"
+expect "a missing expected file fails" 1 "failing closed"
+fixture
+printf '{"classic": 1, "ruleset": []}' >"$str_tmp/exp.json"
+expect "a non-list layer fails" 1 "failing closed"
+fixture
+printf 'external|App check|x\n' >"$str_tmp/policy.txt"
+expected '"App check"' ''
+rm -rf "$str_tmp/wf"
+expect "a missing workflows directory fails" 1 "no workflows directory"
 
 for str_tier in python-common ts-common bash-cli; do
 	int_rc=0

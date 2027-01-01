@@ -146,11 +146,23 @@ PR, with no token and no secret. "Every PR" means the workflow triggers on `pull
 with no `branches-ignore:`/`paths:`/`paths-ignore:` filter, a `branches:` filter only if it
 is a string or list of strings containing literal `main` with no `!` entry, and either no
 `types:` or a `types:` (a scalar counts as a one-item list) covering opened, reopened and
-synchronize, and the job is unconditional: it has no `if:`, or its `if:` (a surrounding
-`${{ }}` is stripped) has a `||` alternative that is a bare `github.event_name ==
-'pull_request'` or `!= '<other event>'` test. Any other `if:` makes the job conditional,
-and so does a `needs:` on a conditional job. A job that only `uses:` a reusable workflow
-fails the gate loudly; list its emitted names in the policy file by hand. A matrix job is
+synchronize, and the job is unconditional: it has no `if:`, or its `if:` is known to be true on a
+`pull_request`. The gate evaluates `true`/`false`, `||`, `&&`, `!`, parentheses, `==`/`!=` and
+`startsWith()` on the event name, and the status functions. A value that the workflow files do not
+say keeps the job conditional. A `needs:` on a skipped job skips the job too, unless its `if:` calls
+a status function such as `always()`. The names of a job that only `uses:` a reusable workflow
+cannot be told: this repository's modes fail on it, and the `--required-list` mode of a generated
+project reports it and fails only when a required name is missing. Only `.yml` and `.yaml` files are
+read.
+
+A required check-run, such as `Review threads answered`, needs a posting step that can run, in a
+job that every new pull request reaches: by an unfiltered `pull_request` or `pull_request_target`
+trigger, or by a `workflow_run` relay, without a branch filter, of a workflow that has one.
+
+A local input that cannot be read fails the gate: the expected file, the workflows directory, or a
+missing PyYAML. Only an unreadable API is skipped, and only outside CI.
+
+A matrix job is
 expanded to the names GitHub reports: `${{ matrix.k }}` is interpolated, and a `name:` without
 one gets the ` (v1, v2)` suffix per combination. A matrix with `include`/`exclude` or a
 dynamic `fromJSON` one is reported as unsupported for that workflow. Duplicate or conflicting
