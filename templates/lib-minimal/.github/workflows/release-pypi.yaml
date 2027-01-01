@@ -293,7 +293,9 @@ jobs:
       - name: Install Docs Dependencies
         env:
           POETRY_INSTALLER_RE_RESOLVE: "false"
-        run: poetry install --with docs
+        run: |
+          poetry check --lock
+          poetry install --with docs
 
       - name: Configure Git Identity
         run: |

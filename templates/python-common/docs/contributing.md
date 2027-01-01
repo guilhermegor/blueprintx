@@ -46,7 +46,9 @@ poe lint                # ruff + mypy + codespell + pydocstyle + shell/sql/yaml 
 CI runs the same gates on every pull request; keep them green locally before pushing.
 
 CI installs what `poetry.lock` gives for its Python: Poetry 2.0 to 2.2 resolve again at install
-time by default, so the workflows set `POETRY_INSTALLER_RE_RESOLVE: "false"`. Commit `poetry.lock`.
+time by default, so the workflows set `POETRY_INSTALLER_RE_RESOLVE: "false"`. Commit `poetry.lock`:
+every job that installs runs `poetry check --lock` first and stops without an up-to-date one. A
+Windows-only dependency needs a platform marker (`sys_platform == 'win32'`).
 
 ## Publishing the documentation (GitHub Pages)
 

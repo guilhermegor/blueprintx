@@ -126,7 +126,9 @@ do GitHub:
   nenhum segredo de token é necessário.
 - O CI e os workflows de release instalam o que o `poetry.lock` define para o Python de cada um
   (`POETRY_INSTALLER_RE_RESOLVE: "false"`; o Poetry 2.0 a 2.2 resolve de novo na instalação).
-  Um release para com um lock desatualizado: rode `poetry lock` e faça commit do resultado.
+  Todo job que instala roda antes `poetry check --lock`, então um lock ausente ou desatualizado
+  o interrompe: rode `poetry lock` e faça commit do resultado. Uma dependência só de Windows
+  precisa de um marcador de plataforma (`sys_platform == 'win32'`).
 - O changelog é regenerado a partir das tags no momento do release/build (`poe changelog`
   localmente); o CI nunca faz commit do `CHANGELOG.md` na branch padrão protegida.
 
