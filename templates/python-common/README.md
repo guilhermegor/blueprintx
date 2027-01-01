@@ -22,6 +22,29 @@
 
 ${PROJECT_DESCRIPTION}
 
+<!-- only: opendata integrations layouts -->
+### Boundary
+
+<!-- /only -->
+<!-- only: opendata -->
+- Family: `opendata` (reads data that others publish).
+- Network and database: it makes network calls to fetch the published data.
+- Direction: read.
+
+<!-- /only -->
+<!-- only: integrations -->
+- Family: `integrations` (client of a system).
+- Network and database: it makes network calls to that system.
+- Direction: TODO(boundary): read, write, or read and write.
+
+<!-- /only -->
+<!-- only: layouts -->
+- Scope: TODO(boundary): say whether the file is a regulatory filing or a market standard.
+- Family: `layouts` (pure codec: a file or bytes becomes a model, and the reverse).
+- Network and database: none. Fetching or sending the file belongs to an `integrations` package.
+- Direction: read and write.
+
+<!-- /only -->
 <!-- optional section: delete it when the project has no feature list -->
 <!-- slug: features -->
 ## Features

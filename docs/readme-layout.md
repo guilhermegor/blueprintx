@@ -119,6 +119,22 @@ archetype is listed, so a service gets `Configuration` and a library gets `Publi
 `Publishing`. `--template` mode accepts `${...}` placeholders, so the template READMEs are
 checked unrendered; the archetype slugs are only enforced on the rendered README.
 
+## Package family boundary
+
+A library whose package name starts with a family prefix (`-` or `_`) gets a `Boundary` block
+(`Fronteira` in pt-BR) under `Overview`. Any other name, and every service README, gets nothing.
+
+| Prefix | Decided by the prefix | Left for the author |
+|--------|-----------------------|---------------------|
+| `opendata` | reads published data, makes network calls, read | nothing |
+| `integrations` | client of a system, makes calls | direction: read, write or both |
+| `layouts` | pure codec, no network or database, read and write | regulatory filing or market standard |
+
+Open questions are marked `TODO(boundary):`. `bin/check_template_residue.py` fails on any such
+line left in `README.md`. It runs in the release and Test PyPI workflows, not in lint or CI, so a
+fresh project stays green until the first release. Only the Python library skeleton does this;
+`ts-lib` does not.
+
 ## `LINKEDIN_URL`
 
 The scaffold resolves it once, in `resolve_linkedin_url`:
