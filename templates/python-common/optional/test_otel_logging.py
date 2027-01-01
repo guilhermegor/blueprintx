@@ -54,6 +54,19 @@ def test_signal_override_falls_back_when_the_signal_variable_is_absent(
     )
 
 
+class _RedirectingHandler(BaseHTTPRequestHandler):
+    """Record each POST path on the server and answer with a redirect."""
+
+    def do_POST(self) -> None:  # noqa: N802
+        """Consume the body, then send the caller elsewhere."""
+        self.server.list_paths.append(self.path)
+        self.rfile.read(int(self.headers["Content-Length"]))
+        self.send_response(307)
+        self.send_header("Location", "/elsewhere")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+
 @pytest.fixture
 def list_redirected_paths(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
     """Export one record to a loopback collector that answers with a redirect.
@@ -68,18 +81,8 @@ def list_redirected_paths(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]
     list[str]
         The request paths the server received.
     """
-    list_paths: list[str] = []
-
-    class _RedirectingHandler(BaseHTTPRequestHandler):
-        def do_POST(self) -> None:  # noqa: N802
-            list_paths.append(self.path)
-            self.rfile.read(int(self.headers["Content-Length"]))
-            self.send_response(307)
-            self.send_header("Location", "/elsewhere")
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-
     cls_server = HTTPServer(("127.0.0.1", 0), _RedirectingHandler)
+    cls_server.list_paths = []
     threading.Thread(target=cls_server.serve_forever, daemon=True).start()
     try:
         monkeypatch.delenv("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", raising=False)
@@ -91,12 +94,13 @@ def list_redirected_paths(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]
         cls_handler = _build_otel_handler()
         cls_handler.handle(logging.makeLogRecord({"msg": "probe", "levelno": logging.ERROR}))
         cls_handler._logger_provider.shutdown()
-        yield list_paths
+        yield cls_server.list_paths
     finally:
         cls_server.shutdown()
         cls_server.server_close()
 
 
+@pytest.mark.allow_network
 def test_exporter_never_follows_a_redirect(list_redirected_paths: list[str]) -> None:
     """A 3xx must not carry the credential headers to the redirect target (CWE-319)."""
     assert list_redirected_paths == ["/v1/logs"]
