@@ -133,7 +133,14 @@ def test_dataclass_rejects_a_wrong_initvar_type() -> None:
 
 
 @dataclass
-class _Child(_position()):
+class _Base(metaclass=TypeChecker):
+    """Checked dataclass used as a parent."""
+
+    symbol: str
+
+
+@dataclass
+class _Child(_Base):
     """Dataclass that inherits from a checked one and adds a field."""
 
     price: float = 0.0

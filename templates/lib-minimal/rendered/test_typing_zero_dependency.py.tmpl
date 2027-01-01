@@ -667,7 +667,14 @@ def test_dataclass_rejects_a_wrong_initvar_type() -> None:
 
 
 @dataclass
-class _Child(_position()):
+class _Base(metaclass=TypeChecker):
+    """Checked dataclass used as a parent."""
+
+    symbol: str
+
+
+@dataclass
+class _Child(_Base):
     """Dataclass that inherits from a checked one and adds a field."""
 
     price: float = 0.0
@@ -676,4 +683,4 @@ class _Child(_position()):
 def test_child_dataclass_rejects_a_wrong_inherited_field_type() -> None:
     """A dataclass subclass gets a checked ``__init__`` of its own."""
     with pytest.raises(TypeError):
-        _Child(1)
+        _Child(1)  # type: ignore[arg-type]
