@@ -4149,8 +4149,7 @@ so nothing but the changelog framing is lost by trimming it.</p>
 <strong>false</strong> below because a cancelled run publishes a <code>cancelled</code> conclusion. There is no
 concurrency block at all now, and the reason is worse than that: see the note above <code>jobs:</code>.
 <code>false</code> does not stop a QUEUED run being cancelled by the next one, and a run cancelled before
-it starts publishes NOTHING — leaving the required context <code>Expected — Waiting for status to
-be reported</code>, which no re-run clears.
+it starts publishes NOTHING — leaving the required context <code>Expected — Waiting for status to be reported</code>, which no re-run clears.
 Closing this properly inside Actions needs a webhook receiver or GitHub App dispatching a
 <code>repository_dispatch</code> on <code>resolved</code>; not worth a always-on listener for this repo.</p>
 <p>⚠️ REVERSED 2026-11-25 (blueprintx#1319, owner decision; shipped with #1345). The always-running
@@ -4181,8 +4180,7 @@ bypass is closed only when branch protection requires <code>Review threads answe
 review-gate App rather than from <code>github-actions</code>. Without the App, the hole remains.</p>
 <ul>
 <li><strong>The relay must be its own file.</strong> #1331 put the <code>workflow_run</code> trigger inside the workflow it
-  listens to. GitHub rejects that at load time (<code>Workflow 'Review Threads' cannot listen to
-  itself.</code>), so the whole file was invalid and no event ran it. actionlint passes such a file;
+  listens to. GitHub rejects that at load time (<code>Workflow 'Review Threads' cannot listen to itself.</code>), so the whole file was invalid and no event ran it. actionlint passes such a file;
   <code>tests/test_review_workflow_shape.sh</code> carries the should-fail check actionlint lacks.</li>
 <li><strong><code>ts-common</code> differs by design from <code>python-common</code> only where its main workflow already did:</strong>
   no review-gate App publisher job and a staged review-bot roster step. Its relay mirrors that.</li>
@@ -4958,8 +4956,7 @@ interchangeable until a class crosses between them. Affected modules: <code>test
   (#289 is the live example). The <code>#334</code> review added three ways the guard could be defeated or
   misfire.</li>
 <li><strong><code>test_pr_gate</code>.</strong> Terminality differs from display state: <code>{"a": "failure", "b": "pending"}</code>
-  displays as failure while not terminal, and breaking the poll loop on <code>gate_state() !=
-  "pending"</code> would stop on the first transient red while other checks run, with nothing
+  displays as failure while not terminal, and breaking the poll loop on <code>gate_state() != "pending"</code> would stop on the first transient red while other checks run, with nothing
   re-rendering the comment afterwards.</li>
 <li><strong><code>test_regime_adapters</code> (removed in #1161; the logic now lives in <code>pure-schema-regimes</code>).</strong> <code>resolve</code> returns the first covering window while the registry
   promises windows may arrive in any order, so two overlapping windows bind a period to whichever
@@ -5022,8 +5019,7 @@ interchangeable until a class crosses between them. Affected modules: <code>test
   <code>test_docs_code_refs_gate</code> and <code>test_verify_venv_imports</code>: <code>in None</code> raises, so a missing
   finding fails there too. <code>test_dead_code_gate</code>: the duck-typed stand-ins for vulture's <code>Item</code>
   are a flat literal down to the one field read, not a comprehension.
-  <code>test_family_convention_example</code>: the illustrative family stands in for <code>import myproj.section
-  as family</code>; in a real project it is <code>family.__all__</code>, the declared public surface, and the
+  <code>test_family_convention_example</code>: the illustrative family stands in for <code>import myproj.section as family</code>; in a real project it is <code>family.__all__</code>, the declared public surface, and the
   members are discovered from it, never hand-listed. <code>test_env_config</code>: only <code>_dev</code> exists.
   <code>test_ruff_ret_rule</code>: the shipped config the test is the witness for is found by walking
   <code>tests/unit/ -&gt; tests/ -&gt; python-common/</code>. <code>test_wheelhouse_select</code>: built through <code>map</code>.</li>
@@ -5175,8 +5171,7 @@ is shaped as it is; a generated project gets the behavior, not the history.</p>
   a file resolves twice ("found twice under different module names") on the deeper DDD tree.</li>
 <li><strong>No <code>python_version</code> pin.</strong> Pinning below the running interpreter makes mypy parse the
   installed third-party stubs under older syntax rules. On Python 3.12 Poetry resolves
-  numpy 2.5 or newer, whose <code>.pyi</code> files use PEP 695 <code>type</code> statements, and <code>python_version =
-  3.10</code> fails on <code>numpy/__init__.pyi</code> in every tier that imports pandas. Capping numpy would
+  numpy 2.5 or newer, whose <code>.pyi</code> files use PEP 695 <code>type</code> statements, and <code>python_version = 3.10</code> fails on <code>numpy/__init__.pyi</code> in every tier that imports pandas. Capping numpy would
   move the break to the next dependency that adopts PEP 695. The floor is enforced where it is
   sound: the CI 3.11 matrix leg runs mypy on 3.11, and ruff's <code>target-version = py311</code> catches
   too-new syntax in our own code.</li>
@@ -5228,9 +5223,7 @@ is shaped as it is; a generated project gets the behavior, not the history.</p>
   files" to "20 errors in 5 files", none in a file the change touched. Those 20 were fixed (#190),
   which is why no <code>[mypy-chassis.*]</code> section exists. Do not add one to quiet a new error.</li>
 <li><strong>The typing-engine sections carry <code>ignore_missing_imports</code> as well as <code>ignore_errors</code></strong>
-  (#376). Every shared <code>src/utils/*.py</code> helper reaches the engine through one <code>try: from
-  utils.typing import type_checker / except ModuleNotFoundError: from chassis.typing import
-  type_checker</code>; a separate <code>TYPE_CHECKING</code> branch was measured not to change which import mypy
+  (#376). Every shared <code>src/utils/*.py</code> helper reaches the engine through one <code>try: from utils.typing import type_checker / except ModuleNotFoundError: from chassis.typing import type_checker</code>; a separate <code>TYPE_CHECKING</code> branch was measured not to change which import mypy
   reports (#360). mypy always tries <code>utils.typing</code> first, and on a DDD layout it genuinely does
   not exist: a deliberate shim, the one first-party import still tolerated. Narrowing <code>[mypy]</code>
   alone turned every shared <code>utils/*.py</code> red on DDD; MVC reports 0 errors either way.</li>
@@ -5286,8 +5279,7 @@ is shaped as it is; a generated project gets the behavior, not the history.</p>
 <li><code>RET</code> (#426): 0 RET505 and 11 RET501 (a trailing <code>return None</code> in a <code>-&gt; None</code> function),
   all removed; 5 were reachable from <code>templates/python-common</code>, the other 6 needed a scaffold.</li>
 <li><code>A</code> (#418): <code>from re import compile</code> shadows a builtin with no signal today; zero findings
-  across <code>src/ bin/ tests/ optional/</code>. Do not also set <code>[lint.flake8-builtins]
-  strict-checking = true</code>: it enables A005 and fires on <code>utils/typing</code> and <code>chassis/typing</code>,
+  across <code>src/ bin/ tests/ optional/</code>. Do not also set <code>[lint.flake8-builtins] strict-checking = true</code>: it enables A005 and fires on <code>utils/typing</code> and <code>chassis/typing</code>,
   which shadow stdlib <code>typing</code> on purpose as the engine's layout shim (#360), putting a gate
   violation on correct design and teaching everyone to disable it.</li>
 <li><code>BLE</code> (#440): <code>E722</code> only catches bare <code>except:</code>. Two <code>BLE001</code> findings, both the
@@ -5444,8 +5436,7 @@ is shaped as it is; a generated project gets the behavior, not the history.</p>
   <code>lib-minimal</code>) and <code>poe_tasks.offline.toml</code> (<code>new_branch</code>, <code>git_merge_to_main</code>,
   <code>git_diff_*</code>, only when scaffolded without a GitHub remote). The Makefile declared both with
   <code>-include make/*.mk</code>, whose leading <code>-</code> made a missing file silent. Poe's <code>include</code> is not
-  equivalent: a missing path does not fail but prints <code>Warning: Poe could not include file from
-  invalid path</code> on every invocation (measured), which teaches a team to read past warnings. So
+  equivalent: a missing path does not fail but prints <code>Warning: Poe could not include file from invalid path</code> on every invocation (measured), which teaches a team to read past warnings. So
   the scaffold appends the include list, naming only the fragments it copied
   (<code>add_poe_include</code> in <code>bin/lib/common.sh</code>); a <code>[tool.poe]</code> table declared after the task
   subtables is valid TOML and is how the appended block lands.</li>
@@ -5694,8 +5685,7 @@ is shaped as it is.</p>
   so a wrapper whose glob matched nothing reports success forever. Zero discovered files fails
   (<code>lint_actions.sh</code>, <code>lint_deps.sh</code>, <code>check_unix_filenames.sh</code>, <code>check_complexity.sh</code>);
   <code>lint_docker.sh</code> is the one deliberate exception, below.</li>
-<li><strong>Group a <code>find</code> expression.</strong> <code>-name '*.yaml' -o -name '*.yml' -type f</code> parses as <code>(-name
-  '*.yaml') OR (-name '*.yml' AND -type f)</code>, so a directory named <code>*.yaml</code> enters the list and
+<li><strong>Group a <code>find</code> expression.</strong> <code>-name '*.yaml' -o -name '*.yml' -type f</code> parses as <code>(-name '*.yaml') OR (-name '*.yml' AND -type f)</code>, so a directory named <code>*.yaml</code> enters the list and
   fails the gate for an unrelated reason. The <code>\( ... \)</code> is load-bearing. A prune group must
   also come first with no test before it: a leading <code>-type f</code> is false for a directory, so
   <code>-prune</code> is never evaluated and <code>.venv</code> and <code>node_modules</code> get linted
@@ -5866,8 +5856,7 @@ is shaped as it is.</p>
   Dockerfile skips; Dockerfiles with no tool skips unless <code>LINT_DOCKER_REQUIRED=1</code>; both present
   lints. The count is asserted before the tool runs, so hadolint is never handed an empty list.
   The image is pinned by digest, not tag: the tag pins what is asked for, the digest what
-  arrives, and the image is pulled and executed on the gate's machine (re-resolve with <code>docker
-  buildx imagetools inspect hadolint/hadolint:&lt;tag&gt;</code>). It probes <code>docker info</code>, since the client
+  arrives, and the image is pulled and executed on the gate's machine (re-resolve with <code>docker buildx imagetools inspect hadolint/hadolint:&lt;tag&gt;</code>). It probes <code>docker info</code>, since the client
   binary is present on machines whose daemon is stopped. The tree is mounted read-only and the
   run happens inside it, so hadolint finds <code>.hadolint.yaml</code> and reports file names (stdin
   reports <code>-</code>); <code>--no-fail</code> is not passed, the container's status is the verdict.</li>
@@ -5930,8 +5919,7 @@ is shaped as it is.</p>
   in a subshell, so a hard failure could only exit that subshell, the loop would read
   nothing and the gate would be blind a second time.</li>
 <li>Colour: ruff wraps every <code>path:line:col:</code> separator in ANSI escapes when colour is on,
-  and those travel into <code>cut -d:</code> and an arithmetic expansion, which dies with <code>[0m101[36m:
-  syntax error: operand expected</code>, naming neither ruff, colour nor this gate (6 of 6 tiers
+  and those travel into <code>cut -d:</code> and an arithmetic expansion, which dies with <code>[0m101[36m: syntax error: operand expected</code>, naming neither ruff, colour nor this gate (6 of 6 tiers
   red on 2026-08-23 because a shell exported <code>FORCE_COLOR</code>). <code>NO_COLOR=1</code> alone does not fix
   it: with <code>FORCE_COLOR=3</code> also set ruff still colours, and <code>TERM=dumb</code> does not change that.
   So the forcing variables are unset, in a subshell rather than <code>env -u</code> (the poetry branch
@@ -5974,8 +5962,7 @@ is shaped as it is.</p>
 <li><strong><code>lib/bootstrap.sh</code>.</strong> <code>ensure_python_version</code> prefers pyenv (pinning the project version) and
   falls back to the system interpreter with a version-mismatch warning for corporate hosts that
   forbid pyenv. <code>to_native_path</code> turns <code>/a/foo/bar</code> into <code>A:/foo/bar</code> through <code>cygpath</code> on Git
-  Bash/MINGW, shell-only and stripping stray CR and LF; <code>POETRY_CMD</code> is an array so a <code>python -m
-  poetry</code> fallback stays quotable. <code>build_union_ca_bundle</code> writes <code>bin/ca_bundle.pem</code> as the
+  Bash/MINGW, shell-only and stripping stray CR and LF; <code>POETRY_CMD</code> is an array so a <code>python -m poetry</code> fallback stays quotable. <code>build_union_ca_bundle</code> writes <code>bin/ca_bundle.pem</code> as the
   union of certifi's roots, whatever bundle the host provisions and the corporate CA. Union is
   the point: pointing <code>SSL_CERT_FILE</code>, <code>REQUESTS_CA_BUNDLE</code> and <code>PIP_CERT</code> at the corporate CA
   alone narrows trust to one certificate and breaks every connection not through the proxy's CA
@@ -6032,8 +6019,7 @@ is shaped as it is.</p>
   <code>.venv</code> first (load-bearing: <code>poetry.toml</code> forces in-project, <code>poetry install</code> does not put poe
   on <code>PATH</code>, and <code>$PYTHON</code> is the system interpreter, so in CI after <code>poetry install --with dev</code>
   neither later route can see it), then <code>poe</code> on <code>PATH</code> or <code>$PYTHON -m poethepoet</code> (the module is
-  <code>poethepoet</code>, not <code>poe</code>: <code>python -m poe</code> fails), probed by running the module because a <code>pip
-  install --user</code> layout puts the package where the interpreter finds it but the console script
+  <code>poethepoet</code>, not <code>poe</code>: <code>python -m poe</code> fails), probed by running the module because a <code>pip install --user</code> layout puts the package where the interpreter finds it but the console script
   nowhere useful, then <code>poetry poe</code> last. The plugin is no longer declared: a project-scoped
   <code>[tool.poetry.requires-plugins]</code> breaks <code>poetry install</code> (a plugin env keyed by project name,
   not path, measured), it is the slowest route, and poe's docs advise against it because
@@ -6057,8 +6043,7 @@ is shaped as it is.</p>
   both branches use it. Tokens after the entrypoint are the user's argv: <code>poe run backfill</code>
   forwards <code>backfill</code>, and dropping it makes <code>main.py</code> run the default intent (#317).
   The Playwright install in <code>venv.sh</code> is best-effort and never aborts <code>init</code>: it warns and points
-  at <code>poe fix_playwright</code>, since the environment is usable without browsers and <code>playwright
-  install</code> fails on hosts without a compatible toolchain (<code>Error: spawn UNKNOWN</code> under Git Bash
+  at <code>poe fix_playwright</code>, since the environment is usable without browsers and <code>playwright install</code> fails on hosts without a compatible toolchain (<code>Error: spawn UNKNOWN</code> under Git Bash
   on Windows). <code>--with-deps</code> installs apt packages and is valid on Debian and Ubuntu only, so it
   is added on Linux only. <code>fix_playwright.sh</code> cleans and reinstalls the browsers.</li>
 <li><strong><code>ensure_env.sh</code></strong> seeds <code>.env</code> from <code>.env.example</code> when <code>.env</code> is absent; if the template is
@@ -6110,8 +6095,7 @@ is shaped as it is.</p>
   the aggregate, so the push-time failure keeps the PR <code>BLOCKED</code> however many later runs pass
   (#262 one stale failure, #264 five, #265 seven; <code>gh run rerun &lt;id&gt; --failed</code> on only the stale
   failures flipped each to <code>CLEAN</code>). <code>concurrency:</code> was tried and is strictly worse: a queued run
-  cancelled before it starts publishes no check run, leaving the required context at <code>Expected
-  — Waiting for status to be reported</code>, which no re-run clears; a stale red is at least
+  cancelled before it starts publishes no check run, leaving the required context at <code>Expected — Waiting for status to be reported</code>, which no re-run clears; a stale red is at least
   clickable. It exits 0 even when it cannot do its job, and that is not failing open: it is a
   janitor, if it fails the run stays red and the PR stays blocked (the status quo, visible),
   whereas failing the step would deposit one more failed run into the rollup it came to clean.
@@ -6791,8 +6775,7 @@ AND the body statements are at least 0.6 similar (statement lists, docstring exc
 empty bodies never pair). A paired rename is judged under its new name by both gates.</p>
 <p>Scope, stated so it is not mistaken for more: a rename that also edits a literal in a short
 test (one changed statement out of one or two) does not clear the body threshold. It stays a
-finding, but the message now names the probable target (<code>possible rename to '&lt;new&gt;', bodies
-differ</code>), so the human sees what to confirm instead of a bare deletion. Loosening the body
+finding, but the message now names the probable target (<code>possible rename to '&lt;new&gt;', bodies differ</code>), so the human sees what to confirm instead of a bare deletion. Loosening the body
 threshold would let <code>v1</code> replaced by an unrelated <code>v2</code> pass, which is the deletion the gates
 exist to catch. Because a pair also suppresses the deletion finding, a rename that drops some
 statements but keeps 0.6 of them is accepted by the integrity gate; lost assertions are still

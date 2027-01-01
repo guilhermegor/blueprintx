@@ -3383,12 +3383,10 @@ ambiguous it counts the comment as a review, so a valid review is never dropped.
 <h3 id="how-the-gate-classifies-a-review">How the gate classifies a review<a class="headerlink" href="#how-the-gate-classifies-a-review" title="Permanent link">&para;</a></h3>
 <p>A roster author's review (on any commit, as threads are; a <code>DISMISSED</code> one is skipped) or issue
 comment is a review when it has one of these shapes. A roster issue comment counts only with the
-ladder attribution line or a CodeRabbit header, so a status notice such as <code>Review ladder: all
-rungs failed</code> is not a review. A printed count wins over everything else:</p>
+ladder attribution line or a CodeRabbit header, so a status notice such as <code>Review ladder: all rungs failed</code> is not a review. A printed count wins over everything else:</p>
 <ul>
 <li>CodeRabbit's body sections <code>Outside diff range comments (N)</code> and <code>Duplicate comments (N)</code>
-  with <code>N &gt; 0</code>: these live only in the body, so they need a reply even when <code>Actionable comments
-  posted: 0</code>;</li>
+  with <code>N &gt; 0</code>: these live only in the body, so they need a reply even when <code>Actionable comments posted: 0</code>;</li>
 <li><code>Actionable comments posted: N</code> alone: the N findings are inline threads, which the thread
   check already holds (reply and resolve), so the body needs no extra reply for them;</li>
 <li><code>N finding(s) across M reviewed file(s)</code> at the start of a line (the ladder posts no
@@ -3431,8 +3429,7 @@ has an answer shape at any length: a line that opens with <code>Reply to review 
 <code>Answer(s) to ... review</code>, <code>Re: review</code>, <code>Verdicts</code>/<code>Judgment on the ... review</code>, or a
 <code>review &lt;id&gt;</code> citation,
 <code>Addressed in &lt;sha&gt;</code>/<code>Fixed in &lt;sha&gt;</code>, a <code>Finding N:</code> heading, or a <code>&gt; quoted finding</code>
-followed by a response. A review request (<code>@coderabbitai re-review</code>, <code>Ready for re-review</code>) or a status line (<code>Not
-answered yet</code>) is neither. One reply after the latest
+followed by a response. A review request (<code>@coderabbitai re-review</code>, <code>Ready for re-review</code>) or a status line (<code>Not answered yet</code>) is neither. One reply after the latest
 review answers the earlier ones; a body has no thread, so nothing needs resolving. When threads
 are also open, the failure lists both. Re-run the check after replying. The tests in
 <code>test_review_threads_gate.py</code> list every shape with a witness that fails without its marker.

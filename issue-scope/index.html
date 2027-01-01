@@ -3106,8 +3106,7 @@ commit trailer:</p>
 reason printed alongside them — an override is loud, not invisible.</p>
 <h2 id="unreadable-api-unknown-never-a-silent-pass">Unreadable API: UNKNOWN, never a silent pass<a class="headerlink" href="#unreadable-api-unknown-never-a-silent-pass" title="Permanent link">&para;</a></h2>
 <p>If <code>gh</code> fails (rate limit, auth, network, malformed JSON) at any point — fetching the PR
-snapshot or an issue body — the check prints <code>::error::UNKNOWN — could not verify issue scope:
-&lt;reason&gt;</code> and exits non-zero. This follows the same rule <code>bin/ci/check_actions.sh</code> already
+snapshot or an issue body — the check prints <code>::error::UNKNOWN — could not verify issue scope: &lt;reason&gt;</code> and exits non-zero. This follows the same rule <code>bin/ci/check_actions.sh</code> already
 applies to a missing <code>actionlint</code>: a gate that goes quiet under a real failure and reports
 green is a gate reporting its own blindness as OK. An unreadable API is never treated as "no
 violation found."</p>

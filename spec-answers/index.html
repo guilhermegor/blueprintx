@@ -3427,8 +3427,7 @@ scaffold derives. Visibility defaults to <code>private</code>, not to the intera
 because a repo made public by omission cannot be taken back; say <code>public</code> to publish.
 <code>kanban</code> exists because the scaffold asks that question right after a successful push,
 before it asks about protection, so a hidden constant would shift every later answer.</p>
-<p><strong>Preflight (<code>create_repo=y</code> only).</strong> Before any directory is made, the run needs <code>gh auth
-status</code> to succeed and <code>gh repo view &lt;owner&gt;/&lt;project_name&gt;</code> to fail with a not-found error (the repo must not
+<p><strong>Preflight (<code>create_repo=y</code> only).</strong> Before any directory is made, the run needs <code>gh auth status</code> to succeed and <code>gh repo view &lt;owner&gt;/&lt;project_name&gt;</code> to fail with a not-found error (the repo must not
 exist). Any other lookup failure (network, token scope) is not read as "absent". Every
 failure stops the run, names the cause and creates nothing. A missing
 <code>github_username</code> is taken from <code>gh api user</code>. A GraphQL rate-limit answer during the preflight, or a

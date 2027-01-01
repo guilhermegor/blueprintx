@@ -3076,8 +3076,7 @@ compromised publisher.</p>
 (<code>images.zip</code> holding <code>persistence_ext4_&lt;N&gt;GB_&lt;label&gt;.dat.7z</code>; the release notes list their
 sha256). The build downloads the one matching the configured size and label, verifies the 7z
 against the release notes and extracts it. Only when no published image matches (for example a
-size that is not 1, 2 or 4 GB) does it fall back to Ventoy's <code>CreatePersistentImg.sh -s &lt;MB&gt; -t
-ext4 -l &lt;label&gt; -o &lt;path&gt;</code>, which needs root for a loop device.</p>
+size that is not 1, 2 or 4 GB) does it fall back to Ventoy's <code>CreatePersistentImg.sh -s &lt;MB&gt; -t ext4 -l &lt;label&gt; -o &lt;path&gt;</code>, which needs root for a loop device.</p>
 <p>The release the image came from is recorded in <code>persistance/.persistence-release</code>. When a newer
 <code>ventoy/backend</code> release exists, both <code>build</code> and the drive sync replace the image by default
 and print a warning that its saved session data is lost; <code>--keep-persistence</code> (or

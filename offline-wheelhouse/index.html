@@ -810,13 +810,30 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#assembling-and-installing-on-the-offline-target" class="md-nav__link">
+  <a href="#installing-on-the-offline-target" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Assembling and installing (on the OFFLINE target)
+        Installing (on the OFFLINE target)
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Installing (on the OFFLINE target)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#installing-by-hand" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Installing by hand
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -2871,13 +2888,30 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#assembling-and-installing-on-the-offline-target" class="md-nav__link">
+  <a href="#installing-on-the-offline-target" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Assembling and installing (on the OFFLINE target)
+        Installing (on the OFFLINE target)
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Installing (on the OFFLINE target)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#installing-by-hand" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Installing by hand
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -2972,8 +3006,7 @@ per-repo because sibling projects pin different versions.</p>
    differently, pip may download two versions and both stay in the pack.</li>
 <li><strong>Pack</strong> — zip the downloaded wheels, split into fixed-size parts, and write
    <code>manifest.json</code> recording every part's sha256 plus the whole archive's sha256. A truncated
-   <code>cat</code> of 1-of-5 parts otherwise writes a zip whose only symptom is <code>End-of-central-directory
-   signature not found</code> — a message naming nothing useful. The manifest is what lets the
+   <code>cat</code> of 1-of-5 parts otherwise writes a zip whose only symptom is <code>End-of-central-directory signature not found</code> — a message naming nothing useful. The manifest is what lets the
    install side catch that <em>before</em> writing a broken archive.</li>
 </ol>
 <h3 id="targeting-a-different-machine-than-the-one-youre-building-on">Targeting a different machine than the one you're building on<a class="headerlink" href="#targeting-a-different-machine-than-the-one-youre-building-on" title="Permanent link">&para;</a></h3>
@@ -3046,9 +3079,39 @@ building and installing on the same OS never need to set it.</p>
 <p>Copy <code>../_wheels/&lt;repo-name&gt;/</code> (USB drive, internal file share, whatever the corporate
 network policy allows) so it sits <strong>beside</strong> the offline clone of the project — the same
 sibling relationship it was built in.</p>
-<h2 id="assembling-and-installing-on-the-offline-target">Assembling and installing (on the OFFLINE target)<a class="headerlink" href="#assembling-and-installing-on-the-offline-target" title="Permanent link">&para;</a></h2>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>poe<span class="w"> </span>wheelhouse_assemble
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>pip<span class="w"> </span>install<span class="w"> </span>--no-index<span class="w"> </span>--find-links<span class="w"> </span>../_wheels/&lt;repo-name&gt;/wheels<span class="w"> </span>-r<span class="w"> </span>requirements-lock.txt
+<h2 id="installing-on-the-offline-target">Installing (on the OFFLINE target)<a class="headerlink" href="#installing-on-the-offline-target" title="Permanent link">&para;</a></h2>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>bash<span class="w"> </span>bin/venv.sh
+</span></code></pre></div>
+<p>When Poetry cannot build the environment, <code>bin/venv.sh</code> looks for
+<code>../_wheels/&lt;repo-name&gt;/manifest.json</code> (or <code>WHEELHOUSE_DIR</code>). If it is there and its wheels fit this
+operating system (see below), the script assembles the payload and installs the <strong>main</strong> group with
+<code>--no-index</code>, so this install never contacts an index. A dependency declared by URL is installed by
+name from the wheelhouse. The <code>dev</code> and <code>docs</code> groups are skipped, because the wheelhouse does not
+carry them.</p>
+<p>Poetry is still tried first, and that attempt may wait on the network. A machine that built its own
+wheelhouse has one beside the project too, and must keep getting the full Poetry environment.</p>
+<p>The manifest detects a damaged transfer: when every part is present, each checksum is verified and
+the wheels are extracted again. It does not prove where the payload came from, because someone who
+replaces the archive can replace the manifest too. When parts are missing but <code>wheels/</code> already
+holds files with the names the manifest lists, those files are used and their contents are <strong>not</strong>
+checked.</p>
+<p><code>poe</code> is a main dependency of the five service tiers, so this step installs it in <code>.venv</code>. Run tasks
+with <code>bash bin/poe_exec.sh &lt;task&gt;</code>, which finds it there; <code>bin/venv.sh</code> does not change your <code>PATH</code>.
+In <code>lib-minimal</code> it stays a dev dependency, because a main dependency there would be installed by
+everyone who installs the published library; offline, call the <code>bin/</code> scripts directly.</p>
+<p>Two checks apply to this offline install, and never to the Poetry attempt before it:</p>
+<ul>
+<li><strong>Python version.</strong> Compiled wheels fit one Python minor. <code>bin/venv.sh</code> and <code>bin/run.sh</code> look for
+  that minor (<code>py -3.x</code>, <code>python3.x</code>, <code>python3</code>, <code>python</code>), never inside a virtualenv, and stop,
+  naming the version to install, when it is missing.</li>
+<li><strong>Operating system.</strong> A wheelhouse whose compiled wheels are all for another system is ignored, so
+  a Linux machine that built a Windows payload keeps installing from the index.</li>
+</ul>
+<p>Without a wheelhouse nothing changes: the pip fallback uses the index and tolerates another Python
+version with a warning.</p>
+<h3 id="installing-by-hand">Installing by hand<a class="headerlink" href="#installing-by-hand" title="Permanent link">&para;</a></h3>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>poe<span class="w"> </span>wheelhouse_assemble
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>pip<span class="w"> </span>install<span class="w"> </span>--no-index<span class="w"> </span>--find-links<span class="w"> </span>../_wheels/&lt;repo-name&gt;/wheels<span class="w"> </span>-r<span class="w"> </span>requirements-lock.txt
 </span></code></pre></div>
 <p><code>poe</code> itself comes from PyPI, so it may be missing on the offline target. The task only runs
 <code>bash bin/build_wheelhouse.sh assemble</code>, which you can call directly.</p>
@@ -3056,7 +3119,7 @@ sibling relationship it was built in.</p>
 file still names the pruned drivers, and <code>--no-index</code> cannot fetch them, so pip fails with
 <code>No matching distribution found</code>. Install the wheel set itself instead — it is a complete
 dependency closure:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>pip<span class="w"> </span>install<span class="w"> </span>--no-index<span class="w"> </span>--find-links<span class="w"> </span>../_wheels/&lt;repo-name&gt;/wheels<span class="w"> </span>../_wheels/&lt;repo-name&gt;/wheels/*.whl
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>pip<span class="w"> </span>install<span class="w"> </span>--no-index<span class="w"> </span>--find-links<span class="w"> </span>../_wheels/&lt;repo-name&gt;/wheels<span class="w"> </span>../_wheels/&lt;repo-name&gt;/wheels/*.whl
 </span></code></pre></div>
 <p><code>wheelhouse_assemble</code> accepts three payload shapes, tried in order, and <strong>REFUSES</strong> rather
 than writing a broken result:</p>
@@ -3074,9 +3137,9 @@ than writing a broken result:</p>
 <h2 id="should-fail-witness">Should-fail witness<a class="headerlink" href="#should-fail-witness" title="Permanent link">&para;</a></h2>
 <p>Verified against an actually blocked index, not merely an absent one — a reachable-but-empty
 index still looks like success to a probe that never asked for the right thing:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>poe<span class="w"> </span>wheelhouse_assemble
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nv">dir_witness</span><span class="o">=</span><span class="s2">"</span><span class="k">$(</span>mktemp<span class="w"> </span>-d<span class="k">)</span><span class="s2">"</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span><span class="s2">"</span><span class="nv">$dir_witness</span><span class="s2">"</span><span class="w">   </span><span class="c1"># fresh: nothing pre-installed</span>
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="nv">PIP_INDEX_URL</span><span class="o">=</span>http://127.0.0.1:1/simple<span class="w"> </span><span class="s2">"</span><span class="nv">$dir_witness</span><span class="s2">/bin/pip"</span><span class="w"> </span>install<span class="w"> </span>--find-links<span class="w"> </span>../_wheels/&lt;repo-name&gt;/wheels<span class="w"> </span>-r<span class="w"> </span>requirements-lock.txt
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>poe<span class="w"> </span>wheelhouse_assemble
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nv">dir_witness</span><span class="o">=</span><span class="s2">"</span><span class="k">$(</span>mktemp<span class="w"> </span>-d<span class="k">)</span><span class="s2">"</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span><span class="s2">"</span><span class="nv">$dir_witness</span><span class="s2">"</span><span class="w">   </span><span class="c1"># fresh: nothing pre-installed</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="nv">PIP_INDEX_URL</span><span class="o">=</span>http://127.0.0.1:1/simple<span class="w"> </span><span class="s2">"</span><span class="nv">$dir_witness</span><span class="s2">/bin/pip"</span><span class="w"> </span>install<span class="w"> </span>--find-links<span class="w"> </span>../_wheels/&lt;repo-name&gt;/wheels<span class="w"> </span>-r<span class="w"> </span>requirements-lock.txt
 </span></code></pre></div>
 <p>The venv must be fresh: in an environment that already holds the requirements, pip is satisfied
 locally and passes without ever reading the wheelhouse, so a missing wheel goes unnoticed (the

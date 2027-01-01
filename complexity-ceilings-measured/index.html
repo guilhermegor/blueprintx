@@ -2946,8 +2946,7 @@ file shows the raw per-construct numbers below. This page is that missing table,
 both held files per the collision constraint on this branch.</p>
 <h2 id="what-enforces-the-ceilings-today">What enforces the ceilings today<a class="headerlink" href="#what-enforces-the-ceilings-today" title="Permanent link">&para;</a></h2>
 <ul>
-<li><code>templates/python-common/bin/check_complexity.sh</code> — <code>DICT_MAX_COMPLEXITY = {tests: 1,
-  src: 2, bin: 8}</code>, one <code>ruff check --select C901 --config lint.mccabe.max-complexity=&lt;n&gt;</code>
+<li><code>templates/python-common/bin/check_complexity.sh</code> — <code>DICT_MAX_COMPLEXITY = {tests: 1, src: 2, bin: 8}</code>, one <code>ruff check --select C901 --config lint.mccabe.max-complexity=&lt;n&gt;</code>
   invocation per tree (a per-file-ignore can turn <code>C901</code> off for a path but cannot give it a
   different ceiling, hence two invocations rather than one config).</li>
 <li><code>templates/python-common/ruff.toml</code> — <code>C901</code> reaches the tree via <code>select</code> (<code>"PL"</code> does not

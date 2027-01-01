@@ -3203,8 +3203,7 @@ with no <code>branches-ignore:</code>/<code>paths:</code>/<code>paths-ignore:</c
 is a string or list of strings containing literal <code>main</code> with no <code>!</code> entry, and either no
 <code>types:</code> or a <code>types:</code> (a scalar counts as a one-item list) covering opened, reopened and
 synchronize, and the job is unconditional: it has no <code>if:</code>, or its <code>if:</code> (a surrounding
-<code>${{ }}</code> is stripped) has a <code>||</code> alternative that is a bare <code>github.event_name ==
-'pull_request'</code> or <code>!= '&lt;other event&gt;'</code> test. Any other <code>if:</code> makes the job conditional,
+<code>${{ }}</code> is stripped) has a <code>||</code> alternative that is a bare <code>github.event_name == 'pull_request'</code> or <code>!= '&lt;other event&gt;'</code> test. Any other <code>if:</code> makes the job conditional,
 and so does a <code>needs:</code> on a conditional job. A job that only <code>uses:</code> a reusable workflow
 fails the gate loudly; list its emitted names in the policy file by hand. A matrix job is
 expanded to the names GitHub reports: <code>${{ matrix.k }}</code> is interpolated, and a <code>name:</code> without

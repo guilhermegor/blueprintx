@@ -3056,8 +3056,7 @@ the exact files each adoption would touch.</p>
 <li><strong>BlueprintX itself</strong> — repo root, checked out at
   <code>docs/ci-scanner-gap-analysis-305</code> (branched from <code>origin/main</code>).</li>
 <li><strong>A freshly generated project</strong> — <code>lib-minimal</code> Python skeleton, scaffolded via
-  <code>bash bin/scaffold/python_lib_minimal.sh &lt;tmp&gt; ci-scanner-probe "gap analysis probe project"
-  0.0.1</code>, no GitHub remote (offline mode). Chosen because it is the fastest tier to scaffold and
+  <code>bash bin/scaffold/python_lib_minimal.sh &lt;tmp&gt; ci-scanner-probe "gap analysis probe project" 0.0.1</code>, no GitHub remote (offline mode). Chosen because it is the fastest tier to scaffold and
   still ships <code>pyproject.toml</code> → <code>poetry.lock</code>, the artifact several of these tools need.</li>
 </ul>
 <p>Environment: gitleaks 8.30.1 (already on <code>$PATH</code> via Homebrew), osv-scanner 2.6.0 (installed via
@@ -3081,8 +3080,7 @@ the gitleaks slice of #305 has already landed:</p>
 <li><code>templates/python-common/.pre-commit-config.yaml</code> — the same wiring copied into every
   generated Python project.</li>
 <li>GitGuardian (#155/#286) references are <strong>gone</strong> from every <code>.yml</code>/<code>.pre-commit-config.yaml</code>
-  on <code>origin/main</code> — <code>grep -rn "GitGuardian\|ggshield\|GITGUARDIAN" --include=*.yml
-  --include=*.yaml --include=*.md .</code> (excluding this worktree path) matches only historical
+  on <code>origin/main</code> — <code>grep -rn "GitGuardian\|ggshield\|GITGUARDIAN" --include=*.yml --include=*.yaml --include=*.md .</code> (excluding this worktree path) matches only historical
   <code>docs/backlog/*.md</code> entries, never a live config. gitleaks fully replaced it, exactly as
   the issue recommended (#305), additive — GitGuardian is not blocked for anyone who still
   wants it.</li>
@@ -3107,8 +3105,7 @@ worktree — <code>gitleaks git</code> trips that guard even when run correctly.
 literal one the CI workflow and pre-commit hook run (<code>check_secrets.sh --root .</code>, invoked via
 <code>bash</code>, not <code>gitleaks</code> directly) and it passed the guard and executed for real — 1054 commits,
 64.8s, the real number, not an estimate. A secondary check, <code>gitleaks dir .</code> (working-tree-only,
-no git history, so unaffected by the guard), also came back clean: <code>scanned ~4.37 MB in 1.2s, no
-leaks found</code>.</p>
+no git history, so unaffected by the guard), also came back clean: <code>scanned ~4.37 MB in 1.2s, no leaks found</code>.</p>
 <p><strong>Generated project</strong> (<code>ci-scanner-probe</code>, offline mode, own git history from the scaffold's
 first commit):</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>$ gitleaks dir /tmp/.../scan-project/ci-scanner-probe
@@ -3221,8 +3218,7 @@ this dependency unused or undeclared?" — a static, structural question about t
 Nothing in the current stack answers "is a <em>declared, used</em> dependency sitting on a version
 with a known CVE?" — osv-scanner is the only tool here that reads a lockfile against a
 vulnerability database. ruff/mypy/CodeQL never inspect resolved dependency versions.</p>
-<p><strong>Recommendation: adopt.</strong> Uncontested gap, zero installation friction (<code>brew install
-osv-scanner</code>, no API key, reads <code>poetry.lock</code> and <code>package-lock.json</code> natively so one tool
+<p><strong>Recommendation: adopt.</strong> Uncontested gap, zero installation friction (<code>brew install osv-scanner</code>, no API key, reads <code>poetry.lock</code> and <code>package-lock.json</code> natively so one tool
 covers both the Python and TypeScript sides), and it found 14 real, currently-unmonitored
 CVEs in this repo's own tree on the first run — including one Critical/9.8-CVSS finding
 (<code>handlebars</code>, GHSA-2w6w-674q-4c4q) that has been sitting in a template shipped to every new
@@ -3473,8 +3469,7 @@ be written.</p>
   negation block for <code>templates/</code> is not honoured by jscpd's matcher, so a gate configured
   that way would report a clean-looking number for about a quarter of the repo. The adoption
   PR must use explicit <code>ignore</code> globs and assert the scanned-file count.</li>
-<li><strong>osv-scanner: <code>--offline</code> is a false green.</strong> With no cached database, <code>scan source
-  --offline</code> exits 127 with "Total 0 packages affected", which reads as a clean scan.
+<li><strong>osv-scanner: <code>--offline</code> is a false green.</strong> With no cached database, <code>scan source --offline</code> exits 127 with "Total 0 packages affected", which reads as a clean scan.
   A TS library scaffold with no lockfile exits 128 ("No package sources found"), and a fresh
   Python scaffold ships no <code>poetry.lock</code>, only the 3-line bootstrap <code>requirements.txt</code>. The
   gate must run after <code>poetry lock</code>/<code>npm install</code>, treat 127 and 128 as failures, and never
@@ -3497,8 +3492,7 @@ be written.</p>
 </ul>
 <p>Commands behind the other three findings, run from the repository root of <code>e5b9f01a</code>:</p>
 <ul>
-<li>jscpd: <code>jscpd . --min-tokens 50 --min-lines 5 --mode strict --gitignore --ignore
-  "**/.git/**,**/node_modules/**,**/.venv/**,**/package-lock.json,**/poetry.lock"</code> reads 252
+<li>jscpd: <code>jscpd . --min-tokens 50 --min-lines 5 --mode strict --gitignore --ignore "**/.git/**,**/node_modules/**,**/.venv/**,**/package-lock.json,**/poetry.lock"</code> reads 252
   files; the same command on a <code>git archive HEAD</code> copy with <code>.gitignore</code> removed reads 961.</li>
 <li>osv-scanner: <code>osv-scanner scan source -r &lt;project&gt;</code> and the same with <code>--offline</code>, on the
   scaffolds (exit codes 1, 127 and 128 as described above).</li>
