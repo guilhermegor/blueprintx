@@ -569,114 +569,311 @@ def test_every_glyph_printing_gate_reconfigures_its_streams(str_script: str) -> 
 
 _CA_ENV_VARS = ("PIP_CERT", "REQUESTS_CA_BUNDLE", "SSL_CERT_FILE", "CURL_CA_BUNDLE")
 
+_STR_CORPORATE = "Q09SUE9SQVRFQ0E="
+_STR_CHAIN = "SU5URVJNRURJQVRF"
+_STR_ROOT = "U1lTVEVNUk9PVA=="
+_STR_CERTIFI = "Q0VSVElGSVJPT1Q="
 
-def _fake_pem(str_marker: str) -> str:
-    """Build a syntactically valid PEM block whose body identifies it.
+_STR_FAKE_TRUST = """
+import base64, os, pathlib, re, ssl, sys, types
+
+path_here = pathlib.Path(__file__).parent
+
+def _context():
+    path_roots = pathlib.Path(os.environ.get("SSL_CERT_FILE") or path_here / "system.pem")
+    str_text = path_roots.read_text(encoding="utf-8")
+    list_der = [
+        base64.b64decode(str_body)
+        for str_body in re.findall(r"-----BEGIN CERTIFICATE-----(.*?)-----END", str_text, re.S)
+    ]
+    return types.SimpleNamespace(
+        get_ca_certs=lambda binary_form: list_der, load_verify_locations=_load
+    )
+
+def _load(cadata):
+    if "TUFMRk9STUVE" in cadata:
+        raise ssl.SSLError("PEM lib")
+
+ssl.create_default_context = _context
+path_certifi = path_here / "certifi.pem"
+bool_certifi = bool(path_certifi.read_text(encoding="utf-8"))
+sys.modules["certifi"] = (
+    types.SimpleNamespace(where=lambda: str(path_certifi)) if bool_certifi else None
+)
+"""
+
+
+def _fake_pem(*tuple_markers: str) -> str:
+    """Build syntactically valid PEM blocks whose bodies identify them.
 
     Parameters
     ----------
-    str_marker : str
-        A base64-safe token embedded in the certificate body so the test can find it.
+    *tuple_markers : str
+        Base64-safe tokens, one per certificate.
 
     Returns
     -------
     str
-        One ``BEGIN/END CERTIFICATE`` block.
+        One ``BEGIN/END CERTIFICATE`` block per marker.
     """
-    return f"-----BEGIN CERTIFICATE-----\n{str_marker}\n-----END CERTIFICATE-----\n"
+    return "".join(
+        f"-----BEGIN CERTIFICATE-----\n{str_marker}\n-----END CERTIFICATE-----\n"
+        for str_marker in tuple_markers
+    )
+
+
+def _write_pem(path_pem: Path, *, tuple_markers: tuple) -> str:
+    """Write fake certificates to a file.
+
+    Parameters
+    ----------
+    path_pem : pathlib.Path
+        Destination.
+    tuple_markers : tuple
+        One marker per certificate.
+
+    Returns
+    -------
+    str
+        The destination path.
+    """
+    path_pem.write_text(_fake_pem(*tuple_markers), encoding="utf-8")
+    return str(path_pem)
+
+
+def _build_ca_bundle(
+    tmp_path: Path,
+    *,
+    tuple_corporate: tuple = (_STR_CORPORATE,),
+    tuple_system: tuple = (),
+    tuple_certifi: tuple = (),
+    mapping_env_files: Mapping[str, object] = MappingProxyType({}),
+) -> tuple:
+    """Run ``build_union_ca_bundle`` against fake system and ``certifi`` roots.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Throwaway directory.
+    tuple_corporate : tuple
+        Markers in the corporate file.
+    tuple_system : tuple
+        Markers Python trusts by default; empty for none.
+    tuple_certifi : tuple
+        Markers ``certifi`` ships; empty for not installed.
+    mapping_env_files : Mapping[str, object]
+        CA variable to the markers of the file it names; ``None`` names the corporate file.
+
+    Returns
+    -------
+    tuple
+        ``(CompletedProcess, bundle text)``; the text is empty when nothing was written.
+    """
+    path_bin = tmp_path / "bin"
+    _materialise_bin_lib(path_bin)
+    str_corporate = _write_pem(path_bin / "corporate_ca.pem", tuple_markers=tuple_corporate)
+    _write_pem(tmp_path / "system.pem", tuple_markers=tuple_system)
+    _write_pem(tmp_path / "certifi.pem", tuple_markers=tuple_certifi)
+    (tmp_path / "sitecustomize.py").write_text(_STR_FAKE_TRUST, encoding="utf-8")
+
+    dict_env = {k: v for k, v in os.environ.items() if k not in _CA_ENV_VARS}
+    dict_env["PYTHONPATH"] = str(tmp_path)
+    dict_env.update(
+        {
+            str_var: str_corporate
+            if tuple_markers is None
+            else _write_pem(tmp_path / f"{str_var}.pem", tuple_markers=tuple_markers)
+            for str_var, tuple_markers in mapping_env_files.items()
+        }
+    )
+
+    str_script = (
+        f'source "{path_bin}/lib/common.sh"; source "{path_bin}/lib/bootstrap.sh"; '
+        f'BIN_DIR="{path_bin}"; PYTHON="$(command -v python3 || command -v python)"; '
+        f'build_union_ca_bundle "{str_corporate}"'
+    )
+    cls_run = subprocess.run(  # noqa: S603
+        [_STR_BASH, "-c", str_script],
+        env=dict_env,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    path_bundle = path_bin / "ca_bundle.pem"
+    return cls_run, path_bundle.read_text(encoding="utf-8") if path_bundle.exists() else ""
 
 
 def test_corporate_ca_bundle_is_a_union_not_a_replacement(tmp_path: Path) -> None:
-    """The generated bundle must ADD the corporate CA to the existing trust, never replace it.
+    """The bundle adds the corporate CA to the existing trust, never replaces it.
 
-    Pointing SSL_CERT_FILE/REQUESTS_CA_BUNDLE/PIP_CERT at the corporate CA alone narrows the
-    trust store to one certificate, so every TLS connection not through the proxy breaks —
-    measured, Poetry went from "0 candidates" to "All attempts to connect to pypi.org failed"
-    BECAUSE the helper ran.
-
-    The certificate COUNT is the assertion that distinguishes a union from a replacement: both
-    implementations write a file containing the corporate CA, and only the union keeps the
-    rest.
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Throwaway directory.
     """
-    path_bin = tmp_path / "bin"
-    _materialise_bin_lib(path_bin)
+    cls_run, str_bundle = _build_ca_bundle(tmp_path, mapping_env_files={"PIP_CERT": (_STR_ROOT,)})
 
-    path_corporate = path_bin / "corporate_ca.pem"
-    path_corporate.write_text(_fake_pem("Q09SUE9SQVRFQ0E="), encoding="utf-8")
-    path_host = tmp_path / "host_bundle.pem"
-    path_host.write_text(_fake_pem("SE9TVEJVTkRMRQ=="), encoding="utf-8")
+    assert (cls_run.returncode, _STR_CORPORATE in str_bundle, _STR_ROOT in str_bundle) == (
+        0,
+        True,
+        True,
+    ), cls_run.stderr
 
-    dict_env = dict(os.environ)
-    dict_env["PIP_CERT"] = str(path_host)
-    str_bash = shutil.which("bash") or "bash"
-    str_script = (
-        f'source "{path_bin}/lib/common.sh"; source "{path_bin}/lib/bootstrap.sh"; '
-        f'BIN_DIR="{path_bin}"; PYTHON="$(command -v python3 || command -v python)"; '
-        f'build_union_ca_bundle "{path_corporate}"'
+
+def test_ca_bundle_uses_the_system_roots_without_certifi(tmp_path: Path) -> None:
+    """A new machine behind the proxy has no ``certifi`` yet, only Python's roots.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Throwaway directory.
+    """
+    cls_run, str_bundle = _build_ca_bundle(tmp_path, tuple_system=(_STR_ROOT,))
+
+    assert (cls_run.returncode, _STR_CORPORATE in str_bundle, _STR_ROOT in str_bundle) == (
+        0,
+        True,
+        True,
+    ), cls_run.stderr
+
+
+@pytest.mark.parametrize(
+    ("tuple_system", "tuple_certifi"),
+    [
+        ((_STR_ROOT,), ()),
+        ((), (_STR_CERTIFI,)),
+        ((_STR_CERTIFI, _STR_CHAIN), (_STR_CERTIFI,)),
+    ],
+)
+def test_ca_bundle_accepts_a_corporate_file_that_is_a_full_bundle(
+    tmp_path: Path, *, tuple_system: tuple, tuple_certifi: tuple
+) -> None:
+    """A file with the public roots and the corporate CA narrows nothing.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Throwaway directory.
+    tuple_system : tuple
+        Markers Python trusts by default.
+    tuple_certifi : tuple
+        Markers ``certifi`` ships.
+    """
+    cls_run, str_bundle = _build_ca_bundle(
+        tmp_path,
+        tuple_corporate=(*(tuple_certifi or tuple_system), _STR_CHAIN),
+        tuple_system=tuple_system,
+        tuple_certifi=tuple_certifi,
     )
-    cls_run = subprocess.run(  # noqa: S603
-        [str_bash, "-c", str_script],
-        env=dict_env,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
+
+    assert (cls_run.returncode, _STR_CHAIN in str_bundle) == (0, True), cls_run.stderr
+
+
+_TUPLE_REPEATS_OF_CORPORATE = (
+    {},
+    {"SSL_CERT_FILE": None},
+    {"SSL_CERT_FILE": (_STR_CORPORATE, _STR_CHAIN)},
+    {"SSL_CERT_FILE": (_STR_CHAIN,)},
+    {"PIP_CERT": (_STR_CORPORATE, _STR_CHAIN)},
+    {"REQUESTS_CA_BUNDLE": (_STR_CHAIN,)},
+)
+
+
+@pytest.mark.parametrize("mapping_env_files", _TUPLE_REPEATS_OF_CORPORATE)
+def test_ca_bundle_refuses_when_only_the_corporate_ca_is_available(
+    tmp_path: Path, *, mapping_env_files: dict
+) -> None:
+    """A copy or a part of the corporate file is no evidence of other trust.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Throwaway directory.
+    mapping_env_files : dict
+        CA variables that only repeat the corporate certificates.
+    """
+    cls_run, str_bundle = _build_ca_bundle(
+        tmp_path,
+        tuple_corporate=(_STR_CORPORATE, _STR_CHAIN),
+        mapping_env_files=mapping_env_files,
     )
-    assert cls_run.returncode == 0, cls_run.stderr
 
-    str_bundle = (path_bin / "ca_bundle.pem").read_text(encoding="utf-8")
-    assert "Q09SUE9SQVRFQ0E=" in str_bundle, "the corporate CA must be in the bundle"
-    assert "SE9TVEJVTkRMRQ==" in str_bundle, "the host's existing bundle must survive"
-    assert str_bundle.count("BEGIN CERTIFICATE") > 2
+    assert (
+        cls_run.returncode,
+        str_bundle,
+        "narrows the trust store" in cls_run.stderr,
+    ) == (1, "", True), cls_run.stderr
 
 
-def test_bundle_construction_refuses_when_only_the_corporate_ca_is_available(
+@pytest.mark.parametrize("mapping_env_files", _TUPLE_REPEATS_OF_CORPORATE)
+def test_ca_bundle_reads_the_system_roots_without_ssl_cert_file(
+    tmp_path: Path, *, mapping_env_files: dict
+) -> None:
+    """``SSL_CERT_FILE`` redirects Python's default roots, often to the corporate CA.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Throwaway directory.
+    mapping_env_files : dict
+        CA variables that only repeat the corporate certificates.
+    """
+    cls_run, str_bundle = _build_ca_bundle(
+        tmp_path,
+        tuple_corporate=(_STR_CORPORATE, _STR_CHAIN),
+        tuple_system=(_STR_ROOT,),
+        mapping_env_files=mapping_env_files,
+    )
+
+    assert (cls_run.returncode, _STR_ROOT in str_bundle) == (0, True), cls_run.stderr
+
+
+def test_ca_bundle_refuses_system_roots_that_only_repeat_the_corporate_file(
     tmp_path: Path,
 ) -> None:
-    """With no certifi and no host bundle, writing the file would narrow the trust store.
+    """A system store equal to the corporate file is no evidence of other trust.
 
-    A union of exactly one source is a replacement wearing the word "union" — the same defect
-    this function exists to remove, reached from the other direction. It must fail loudly so
-    the caller leaves TLS settings untouched, rather than write a one-certificate bundle that
-    breaks every connection not through the proxy.
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Throwaway directory.
     """
-    path_bin = tmp_path / "bin"
-    _materialise_bin_lib(path_bin)
-    path_corporate = path_bin / "corporate_ca.pem"
-    path_corporate.write_text(_fake_pem("Q09SUE9SQVRFQ0E="), encoding="utf-8")
+    cls_run, str_bundle = _build_ca_bundle(tmp_path, tuple_system=(_STR_CORPORATE,))
 
-    dict_env = {k: v for k, v in os.environ.items() if k not in _CA_ENV_VARS}
-    path_sitecustomize = tmp_path / "sitecustomize.py"
-    path_sitecustomize.write_text(
-        "import sys\n"
-        "from importlib.abc import MetaPathFinder\n"
-        "class _Block(MetaPathFinder):\n"
-        "    def find_spec(self, fullname, path=None, target=None):\n"
-        "        if fullname == 'certifi':\n"
-        "            raise ModuleNotFoundError(fullname)\n"
-        "        return None\n"
-        "sys.meta_path.insert(0, _Block())\n",
-        encoding="utf-8",
-    )
-    dict_env["PYTHONPATH"] = str(tmp_path)
+    assert (cls_run.returncode, str_bundle) == (1, ""), cls_run.stderr
 
-    str_bash = shutil.which("bash") or "bash"
-    str_script = (
-        f'source "{path_bin}/lib/common.sh"; source "{path_bin}/lib/bootstrap.sh"; '
-        f'BIN_DIR="{path_bin}"; PYTHON="$(command -v python3 || command -v python)"; '
-        f'build_union_ca_bundle "{path_corporate}"'
+
+@pytest.mark.parametrize(
+    ("tuple_corporate", "mapping_env_files"),
+    [
+        ((), {}),
+        ((_STR_CORPORATE, "TUFMRk9STUVE"), {}),
+        ((_STR_CORPORATE,), {"PIP_CERT": ("TUFMRk9STUVE",)}),
+    ],
+)
+def test_ca_bundle_refuses_a_missing_or_malformed_certificate(
+    tmp_path: Path, *, tuple_corporate: tuple, mapping_env_files: dict
+) -> None:
+    """No corporate certificate, or one bad block, would give a bundle that cannot work.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Throwaway directory.
+    tuple_corporate : tuple
+        Markers in the corporate file.
+    mapping_env_files : dict
+        CA variables and the markers of their files.
+    """
+    cls_run, str_bundle = _build_ca_bundle(
+        tmp_path,
+        tuple_corporate=tuple_corporate,
+        tuple_system=(_STR_ROOT,),
+        mapping_env_files=mapping_env_files,
     )
-    cls_run = subprocess.run(  # noqa: S603
-        [str_bash, "-c", str_script],
-        env=dict_env,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-    )
-    assert cls_run.returncode != 0, "a corporate-only bundle must not be written"
-    assert not (path_bin / "ca_bundle.pem").exists()
-    assert "narrows the trust store" in cls_run.stderr
+
+    assert (cls_run.returncode, str_bundle) == (1, ""), cls_run.stderr
 
 
 def test_corporate_ca_wiring_never_disables_verification_for_pypi() -> None:
