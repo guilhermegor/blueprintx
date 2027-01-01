@@ -487,6 +487,13 @@ repos:
         pass_filenames: false
         files: ^(bin/(blueprintx|lib/[a-z_]+|scaffold/python_lib_minimal)\.sh|templates/(python-common/(ruff(\.toml|/.*)|(optional|src)/.*)|lib-minimal/.*)|tests/test_lib_minimal_long_package_name\.sh)$
 
+      - id: lib-minimal-wheel-no-markdown
+        name: lib-minimal wheel holds no Markdown file (blueprintx#1460)
+        entry: bash tests/test_wheel_has_no_markdown.sh
+        language: system
+        pass_filenames: false
+        files: ^(bin/(lib/[a-z_]+|scaffold/python_lib_minimal)\.sh|templates/(python-common/src/.*|lib-minimal/.*)|tests/test_wheel_has_no_markdown\.sh)$
+
       - id: specs-structure
         name: .specs/ structure guard (blueprintx#447)
         entry: bash bin/ci/check_specs_structure.sh --root .
