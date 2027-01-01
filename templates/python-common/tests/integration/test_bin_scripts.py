@@ -467,7 +467,8 @@ def test_an_offline_install_refuses_a_bare_url(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(
-    _STR_GIT is None or shutil.which("zip") is None, reason="ship.sh needs git and zip"
+    _STR_GIT is None or shutil.which("tar") is None or shutil.which("zip") is None,
+    reason="ship.sh needs git, tar and zip",
 )
 def test_a_shipped_zip_finds_the_wheelhouse_beside_it(tmp_path: Path) -> None:
     """The zip root keeps the source folder's name, which the wheelhouse lookup is keyed on.
