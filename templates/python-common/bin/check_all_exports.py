@@ -877,6 +877,7 @@ _SET_DYNAMIC_WRITERS = frozenset(
         "f_locals",
     }
 )
+_SET_NAMESPACE_ATTRIBUTES = frozenset({"__globals__", "f_globals", "f_locals"})
 
 
 def _internal_origin(
@@ -958,6 +959,30 @@ def _extends_all(list_nodes: list[ast.stmt]) -> bool:
     )
     return int_stores > 1 or any(
         _all_is_opaque(cls_sub) or _all_is_deleted(cls_sub) for cls_sub in list_subs
+    )
+
+
+def _all_is_conditional(list_body: list[ast.stmt]) -> bool:
+    """Return whether ``__all__`` is bound inside a block, so it may not exist at runtime.
+
+    Parameters
+    ----------
+    list_body : list of ast.stmt
+        The module body, blocks not flattened.
+
+    Returns
+    -------
+    bool
+        ``True`` for ``if x: __all__ = [...]``; a star import then exports every public name
+        whenever the block does not run.
+    """
+    return any(
+        isinstance(cls_sub, ast.Name)
+        and cls_sub.id == "__all__"
+        and isinstance(cls_sub.ctx, ast.Store)
+        for cls_node in list_body
+        if isinstance(cls_node, _BLOCK_STATEMENTS)
+        for cls_sub in ast.walk(cls_node)
     )
 
 
@@ -1196,11 +1221,14 @@ def _own_write_node(cls_sub: ast.AST, *, str_param: str) -> ast.AST | None:
     -------
     ast.AST or None
         The ``setattr``/``vars`` name of a call on the parameter, or any writer-named
-        attribute of the parameter (``self.modules``, ``__class__``).
+        attribute of the parameter (``self.modules``, ``__class__``). ``self.__globals__`` and
+        the frame namespaces are never exempt: they reach the module, not the instance.
     """
     if isinstance(cls_sub, ast.Attribute):
         is_own = isinstance(cls_sub.value, ast.Name) and cls_sub.value.id == str_param
-        is_writer = cls_sub.attr == "__class__" or cls_sub.attr in _SET_DYNAMIC_WRITERS
+        is_writer = cls_sub.attr == "__class__" or (
+            cls_sub.attr in _SET_DYNAMIC_WRITERS - _SET_NAMESPACE_ATTRIBUTES
+        )
         return cls_sub if is_own and is_writer else None
     if not (isinstance(cls_sub, ast.Call) and isinstance(cls_sub.func, ast.Name)):
         return None
@@ -1571,11 +1599,12 @@ def _star_provides(
     """
     if path_module in set_seen:
         return False
-    list_nodes = list(_module_statements(_parse(path_module).body))
+    list_body = _parse(path_module).body
+    list_nodes = list(_module_statements(list_body))
     list_exported = declared_all(path_module)
     if _binds_dynamically(list_nodes):
         return True
-    if _extends_all(list_nodes):
+    if _extends_all(list_nodes) or _all_is_conditional(list_body):
         return True
     if list_exported is not None:
         return str_name in list_exported
