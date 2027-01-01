@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from types import FunctionType
+
 from .type_checker import type_checker
 
 
@@ -107,3 +109,23 @@ class TypeChecker(type):
             for str_attr, obj_value in dict_namespace.items()
         }
         return super().__new__(mcs, str_name, tuple_bases, dict_wrapped)
+
+    def __setattr__(  # noqa: PLR0917 - type.__setattr__ signature
+        cls, str_name: str, obj_value: object
+    ) -> None:
+        """Wrap the ``__init__`` that ``@dataclass`` assigns after class creation.
+
+        Parameters
+        ----------
+        str_name : str
+            Attribute name.
+        obj_value : object
+            Attribute value.
+        """
+        if (
+            str_name == "__init__"
+            and "__dataclass_fields__" in cls.__dict__
+            and isinstance(obj_value, FunctionType)
+        ):
+            obj_value = _wrap_function(str_attr=str_name, obj_value=obj_value)
+        super().__setattr__(str_name, obj_value)

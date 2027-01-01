@@ -1,5 +1,6 @@
 """Smoke test: the dependency-free type_checker resolves in the wheel layout."""
 
+from dataclasses import InitVar, dataclass
 from importlib import import_module
 from typing import TYPE_CHECKING, Any, Literal, Protocol, TypedDict, runtime_checkable
 
@@ -606,3 +607,73 @@ def test_metaclass_init_rejects_wrong_type() -> None:
     """A constructor called with a wrong-typed argument raises ``TypeError``."""
     with pytest.raises(TypeError):
         _Adder(base="5")  # type: ignore[arg-type]
+
+
+def _position(**dict_options: bool) -> type:
+    """Build a checked dataclass with the given ``@dataclass`` options.
+
+    Parameters
+    ----------
+    **dict_options : bool
+        Options passed to ``@dataclass``.
+
+    Returns
+    -------
+    type
+        A new dataclass.
+    """
+
+    @dataclass(**dict_options)
+    class Position(metaclass=TypeChecker):
+        symbol: str
+        quantity: int = 0
+        seed: InitVar[int] = 0
+
+    return Position
+
+
+_DATACLASS_OPTIONS = [{}, {"frozen": True}, {"slots": True}, {"frozen": True, "slots": True}]
+
+
+@pytest.mark.parametrize("dict_options", _DATACLASS_OPTIONS)
+def test_dataclass_accepts_right_types(dict_options: dict[str, bool]) -> None:
+    """A well-typed dataclass construction goes through.
+
+    Parameters
+    ----------
+    dict_options : dict[str, bool]
+        Options passed to ``@dataclass``.
+    """
+    assert _position(**dict_options)("a", 2).quantity == 2
+
+
+@pytest.mark.parametrize("dict_options", _DATACLASS_OPTIONS)
+def test_dataclass_rejects_a_wrong_field_type(dict_options: dict[str, bool]) -> None:
+    """The ``__init__`` that ``@dataclass`` generates is checked too.
+
+    Parameters
+    ----------
+    dict_options : dict[str, bool]
+        Options passed to ``@dataclass``.
+    """
+    with pytest.raises(TypeError):
+        _position(**dict_options)(1)
+
+
+def test_dataclass_rejects_a_wrong_initvar_type() -> None:
+    """An ``InitVar`` argument is checked against its inner type."""
+    with pytest.raises(TypeError):
+        _position()("a", seed="1")
+
+
+@dataclass
+class _Child(_position()):
+    """Dataclass that inherits from a checked one and adds a field."""
+
+    price: float = 0.0
+
+
+def test_child_dataclass_rejects_a_wrong_inherited_field_type() -> None:
+    """A dataclass subclass gets a checked ``__init__`` of its own."""
+    with pytest.raises(TypeError):
+        _Child(1)

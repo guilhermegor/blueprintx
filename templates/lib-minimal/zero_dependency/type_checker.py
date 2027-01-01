@@ -4,9 +4,9 @@ The package ships with no runtime dependencies, so this decorator replaces a thi
 checker. It validates every argument whose annotation is a plain class (``str``, ``int``),
 each member of a union (``date | datetime``, ``str | None``) and the origin class of a
 generic alias (``list[int]`` checks ``list``). ``Literal`` values, container elements,
-string-forward annotations and classes ``isinstance`` rejects (a ``TypedDict``, a Protocol
-not marked ``runtime_checkable``) are left to mypy. Such a class, like ``Any``, becomes
-``object``, so a union holding one accepts any value. Annotations resolve on the first call,
+string-forward annotations, a ``Final`` dataclass field and classes ``isinstance`` rejects (a
+``TypedDict``, a Protocol not marked ``runtime_checkable``) are left to mypy. Such a class, like
+``Any``, becomes ``object``, so a union holding one accepts any value. Annotations resolve on the first call,
 so a class defined later in the module works and a name imported only under
 ``TYPE_CHECKING`` skips that one parameter's check instead of failing the import.
 """
@@ -14,6 +14,7 @@ so a class defined later in the module works and a name imported only under
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import InitVar
 import functools
 import inspect
 import types
@@ -177,6 +178,8 @@ def _expected_classes(hint: object) -> tuple[type, ...]:
     tuple[type, ...]
         The acceptable classes; ``(object,)`` when nothing checkable is annotated.
     """
+    if isinstance(hint, InitVar):
+        return _expected_classes(hint.type)
     if get_origin(hint) not in _UNION_ORIGINS:
         return (_plain_class(hint),)
     return tuple(cls for member in get_args(hint) for cls in _expected_classes(member))
@@ -291,14 +294,14 @@ def _resolve_one(
     Returns
     -------
     dict[str, object]
-        The resolved annotation keyed by name; empty on ``NameError``.
+        The resolved annotation keyed by name; empty on ``NameError`` or ``TypeError``.
     """
     dict_globals = getattr(fn_target, "__globals__", {})
     fn_stub = types.FunctionType(_annotation_holder.__code__, dict_globals)
     fn_stub.__annotations__ = {str_name: annotation}
     try:
         return get_type_hints(fn_stub)
-    except NameError:
+    except (NameError, TypeError):
         return {}
 
 
@@ -338,7 +341,7 @@ def _resolve_hints(fn_target: Callable[_P, _R]) -> dict[str, object]:
     """
     try:
         return get_type_hints(fn_target)
-    except NameError:
+    except (NameError, TypeError):
         return _resolve_each(fn_target)
 
 

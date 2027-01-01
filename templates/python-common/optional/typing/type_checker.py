@@ -3,10 +3,13 @@
 ``staticmethod``, ``classmethod`` and ``property`` descriptors are preserved (the
 underlying function is wrapped and re-wrapped in the same descriptor) so a checked
 static method called via an instance no longer receives ``self`` as its first
-argument.
+argument. ``@dataclass`` assigns ``__init__`` after the class exists, so that assignment
+is wrapped too.
 """
 
 from __future__ import annotations
+
+from types import FunctionType
 
 from chassis.typing.validate import (
     create_type_checked_method,
@@ -59,6 +62,28 @@ class TypeChecker(type):
         if "__init__" in dict_attrs:
             dict_attrs["__init__"] = _wrap_attribute(dict_attrs["__init__"])
         return super().__new__(cls, str_name, tuple_bases, dict_attrs)
+
+    def __setattr__(  # complexity-ok: metaclass machinery  # noqa: PLR0917 -- type signature
+        cls: TypeChecker, str_name: str, attr_value: object
+    ) -> None:
+        """Wrap the ``__init__`` that ``@dataclass`` assigns after class creation.
+
+        Parameters
+        ----------
+        cls : TypeChecker
+            The class being assigned to.
+        str_name : str
+            Attribute name.
+        attr_value : object
+            Attribute value.
+        """
+        if (
+            str_name == "__init__"
+            and "__dataclass_fields__" in cls.__dict__
+            and isinstance(attr_value, FunctionType)
+        ):
+            attr_value = _wrap_attribute(attr_value)
+        super().__setattr__(str_name, attr_value)
 
 
 def _wrap_attribute(attr_value: object) -> object:  # complexity-ok: metaclass machinery
