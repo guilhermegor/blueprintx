@@ -141,7 +141,9 @@ def _class_body(*, cls_owner: type) -> dict[str, object]:
 def _read_annotation(*, cls_owner: type, str_field: str) -> object:
     """Return a field annotation with the class's own name dropped from dotted paths.
 
-    ``Node.Kind`` written inside ``Node`` means ``Kind``, and ``Node`` is not bound yet.
+    ``Node.Kind`` written inside ``Node`` means ``Kind``, and ``Node`` is not bound yet. An
+    inherited ``Kind`` keeps its prefix: the class body lacks it, and the module has ``Node``
+    by the time a subclass needs it.
     ``Literal[...]`` is kept as written: its strings are values, not paths.
 
     Parameters
@@ -154,14 +156,15 @@ def _read_annotation(*, cls_owner: type, str_field: str) -> object:
     Returns
     -------
     object
-        The annotation, shortened when it is a string naming the class before a dot.
+        The annotation, shortened when it is a string naming the class before one of its
+        own class-body names.
     """
     annotation = cls_owner.__annotations__[str_field]
     if not isinstance(annotation, str):
         return annotation
     return re.sub(
-        rf"(Literal\[[^\]]*\])|(?<![\w.]){cls_owner.__name__}\.",
-        lambda match: match.group(1) or "",
+        rf"(Literal\[[^\]]*\])|(?<![\w.]){cls_owner.__name__}\.(?=(\w+))",
+        lambda match: "" if match.group(2) in cls_owner.__dict__ else match.group(0),
         annotation,
     )
 

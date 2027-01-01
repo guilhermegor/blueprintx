@@ -188,6 +188,7 @@ def _expected_classes(hint: object) -> tuple[type, ...]:
         The acceptable classes; ``(object,)`` when nothing checkable is annotated.
     """
     hint = hint.type if isinstance(hint, InitVar) else hint
+    hint = object if hint is InitVar else hint
     hint = get_args(hint)[0] if get_origin(hint) is Final else hint
     if get_origin(hint) not in _UNION_ORIGINS:
         return (_plain_class(hint),)

@@ -1,7 +1,9 @@
 """Smoke test: the runtime type-checking engine resolves in the wheel layout."""
 
+from collections import deque
 from dataclasses import InitVar, dataclass, field
 from datetime import date
+from decimal import Decimal
 import sys
 from types import ModuleType
 from uuid import uuid4
@@ -710,7 +712,7 @@ def test_inherited_dotted_type_only_name_does_not_refuse_values(
         str_source=_TYPE_ONLY_CHILD_SOURCE,
         Money=cls_parent.Money,
     )
-    assert cls_child.Wallet(None, None).amount is None
+    assert cls_child.Wallet(Decimal(1), deque([1])).amount == Decimal(1)
 
 
 _COLLIDING_SOURCE = """
@@ -809,3 +811,45 @@ def test_literal_naming_the_class_keeps_its_text(
     """
     cls_parent, cls_child = tuple_colliding
     assert cls_child(cls_parent.Node.Kind(), "Node.Kind").label == "Node.Kind"
+
+
+_INHERITED_KIND_SOURCE = """
+from __future__ import annotations
+from dataclasses import dataclass
+
+class Kind: pass
+
+class Parent:
+    class Kind: pass
+
+@dataclass
+class Node(Parent, metaclass=TypeChecker):
+    other: Node.Kind | None = None
+"""
+
+
+def test_inherited_nested_class_keeps_its_prefix_in_a_subclass(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``Node.Kind`` inherited by ``Node`` is not mistaken for the module's ``Kind``.
+
+    Parameters
+    ----------
+    monkeypatch : pytest.MonkeyPatch
+        Restores ``sys.modules``.
+    """
+    str_suffix = uuid4().hex
+    cls_parent = _load_module(
+        monkeypatch=monkeypatch,
+        str_name=f"inherited_kind_{str_suffix}",
+        str_source=_INHERITED_KIND_SOURCE,
+        TypeChecker=TypeChecker,
+    )
+    cls_child = _load_module(
+        monkeypatch=monkeypatch,
+        str_name=f"inherited_kind_child_{str_suffix}",
+        str_source=_COLLIDING_CHILD_SOURCE,
+        Node=cls_parent.Node,
+    )
+    cls_kind = cls_parent.Node.Kind()
+    assert cls_child.Child(cls_kind).other is cls_kind
