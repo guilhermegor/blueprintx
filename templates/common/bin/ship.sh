@@ -21,9 +21,8 @@ EXCLUDES=(
 
 resolve_names() {
 	str_repo_name="$(basename "$PROJECT_ROOT")"
-	str_repo_kebab="${str_repo_name//_/-}"
 	str_stamp="$(date +%Y%m%d_%H%M%S)"
-	str_archive_base="${str_repo_kebab}_${str_stamp}"
+	str_archive_base="${str_repo_name//_/-}_${str_stamp}"
 }
 
 resolve_ship_ref() {
@@ -70,7 +69,7 @@ create_zip() {
 	local str_archive="$2"
 	ensure_dir "$(dirname "$str_archive")"
 	print_status "info" "Zipping to $str_archive ..."
-	(cd "$str_stage_root" && zip -q -r "$str_archive" "$str_repo_kebab")
+	(cd "$str_stage_root" && zip -q -r "$str_archive" "$str_repo_name")
 }
 
 main() {
@@ -96,7 +95,7 @@ main() {
 	# shellcheck disable=SC2064  # intentional immediate expansion (see above)
 	trap "rm -rf '$str_stage_root'" EXIT
 
-	str_stage_dir="$str_stage_root/$str_repo_kebab"
+	str_stage_dir="$str_stage_root/$str_repo_name"
 	str_ship_dir="${SHIP_DIR:-$PROJECT_ROOT/dist}"
 	str_archive="$str_ship_dir/${str_archive_base}.zip"
 
