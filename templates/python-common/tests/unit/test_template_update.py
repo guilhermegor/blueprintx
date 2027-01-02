@@ -1114,8 +1114,7 @@ def test_renaming_the_branch_of_an_interrupted_update_allows_a_new_one(
 ) -> None:
     """The way out the error names works: the merge is written on the new branch."""
     path_project, path_bx = interrupted_update
-    _git(path_project, "add", "-A")
-    _git(path_project, "commit", "-q", "-m", "half written")
+    _commit_all(path_project, str_message="half written")
     _git(path_project, "branch", "-m", "saved-update")
     _git(path_project, "switch", "-q", "--detach", "HEAD~1")
 

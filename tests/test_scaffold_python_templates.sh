@@ -195,6 +195,7 @@ test_template_update_delivers_a_template_fix_to_a_lib_minimal_project() {
 			cp "$path_bx/$str_src" "$path_project/$str_dst"
 		fi
 	done < <(GITGUARDIAN_API_KEY= bash "$path_bx/bin/scaffold/python_lib_minimal.sh" --list-copies --tier lib-minimal --roster false | grep '^COPY')
+	touch "$path_project/src/project/__init__.py"
 	git -C "$path_project" init -q
 	git -C "$path_project" add -A
 	git -C "$path_project" "${list_git[@]}" commit -q -m scaffold
