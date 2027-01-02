@@ -3216,13 +3216,16 @@ read.</p>
 <p>A required check-run, such as <code>Review threads answered</code>, needs a posting step that can run, in a
 job that every new pull request reaches: by an unfiltered <code>pull_request</code> or <code>pull_request_target</code>
 trigger, or by a chain of <code>workflow_run</code> relays, without a branch filter, that starts at a workflow
-that has one. The chain is followed up to GitHub's limit of three relays.</p>
+that has one. The chain is followed up to GitHub's limit of three relays. A posting job whose
+<code>if:</code> cannot be evaluated is assumed to run, and the gate prints a notice when no other job posts
+the check-run.</p>
 <p>A local input that cannot be read fails the gate: the expected file, the workflows directory, or a
 missing PyYAML. Only an unreadable API is skipped, and only outside CI.</p>
 <p>A matrix job is
 expanded to the names GitHub reports: <code>${{ matrix.k }}</code> is interpolated, and a <code>name:</code> without
 one gets the <code>(v1, v2)</code> suffix per combination. A matrix with <code>include</code>/<code>exclude</code> or a
-dynamic <code>fromJSON</code> one is reported as unsupported for that workflow. Duplicate or conflicting
+dynamic <code>fromJSON</code> one is reported as unsupported for that job; the workflow's other jobs are
+still read, except under <code>--live</code>, which drops the rest of that file. Duplicate or conflicting
 policy lines are rejected. It fails when:</p>
 <ol>
 <li>a required context is emitted by no such job; or</li>
