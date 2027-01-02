@@ -437,9 +437,7 @@ copy_typing_chassis() {
     local project_path="$1"
     mkdir -p "$project_path/src/utils/typing" "$project_path/tests/unit"
     cp -R "$COMMON_TEMPLATE_ROOT/optional/typing/." "$project_path/src/utils/typing"
-    while IFS= read -r str_file; do
-        sed_inplace "s|chassis\.typing|utils.typing|g" "$str_file"
-    done < <(grep -rl "chassis.typing" "$project_path/src/utils/typing")
+    scaffold_rewrite_tree "$project_path/src/utils/typing" "s|chassis\.typing|utils.typing|g"
     cp "$COMMON_TEMPLATE_ROOT/tests/unit/test_typing.py" "$project_path/tests/unit/test_typing.py"
     print_status "success" "Runtime type-checking engine (utils/typing) + test applied"
 }

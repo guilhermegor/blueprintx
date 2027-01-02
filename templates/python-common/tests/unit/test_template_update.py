@@ -1522,7 +1522,364 @@ def test_an_apply_outside_a_git_repository_reports_and_fails(
         tmp_path, dict_base=_BASE, dict_ours=_BASE, dict_theirs={"a.txt": "new\n"}
     )
     (path_project / ".git").rename(tmp_path / "moved-git-dir")
+    (path_project / ".git").write_text("gitdir: absent\n", encoding="utf-8")
 
     int_status = _update(path_project, "--apply", path_bx=path_bx)
 
     assert (int_status, "ERROR: git cannot read" in capsys.readouterr().out) == (1, True)
+
+
+_A = f"{_COMMON}/a.txt"
+
+
+def _line(str_src: str, *, str_dst: str) -> str:
+    """Return one ``--list-copies`` COPY line for a checkout-relative source.
+
+    Parameters
+    ----------
+    str_src : str
+        Checkout-relative source.
+    str_dst : str
+        Project-relative destination.
+
+    Returns
+    -------
+    str
+        The tab-separated line.
+    """
+    return f"echo -e 'COPY\\tfile\\t{str_src}\\t{str_dst}'"
+
+
+def _tier_scenario(
+    path_tmp: Path,
+    *,
+    dict_base: dict[str, str],
+    dict_theirs: dict[str, str],
+    dict_ours: dict[str, str],
+    list_script: list[str],
+) -> tuple[Path, Path]:
+    """Build a checkout whose tier has its own scaffold entry, and a project scaffolded from it.
+
+    Parameters
+    ----------
+    path_tmp : pathlib.Path
+        A temporary directory to build under.
+    dict_base : dict[str, str]
+        Checkout files, by checkout-relative path, at the stamped commit.
+    dict_theirs : dict[str, str]
+        Checkout files written over them afterwards.
+    dict_ours : dict[str, str]
+        The project's files.
+    list_script : list of str
+        Shell lines of the tier's ``--list-copies`` answer, the same at both commits.
+
+    Returns
+    -------
+    tuple of (pathlib.Path, pathlib.Path)
+        The project root and the checkout root.
+    """
+    path_bx = path_tmp / "bx"
+    _git(path_tmp, "init", "-q", str(path_bx))
+    _write_all(
+        path_bx,
+        dict_files={
+            f"templates/{_TIER}/skeleton.meta": "scaffold=bin/scaffold/tier.sh\n",
+            "bin/scaffold/tier.sh": "# --list-copies\n" + "\n".join(list_script) + "\n",
+            **dict_base,
+        },
+    )
+    _commit_all(path_bx, str_message="base")
+    str_base = _git(path_bx, "rev-parse", "HEAD")
+    _write_all(path_bx, dict_files=dict_theirs)
+    _commit_all(path_bx, str_message="template moves on")
+    path_project = path_tmp / "project"
+    _git(path_tmp, "init", "-q", str(path_project))
+    str_stamp = f"tier: {_TIER}\nblueprintx_commit: {str_base}\nscaffold_commit: {str_base}\n"
+    _write_all(path_project, dict_files={drift._PROVENANCE_FILENAME: str_stamp, **dict_ours})
+    _commit_all(path_project, str_message="scaffold")
+    return path_project, path_bx
+
+
+def _read(path_file: Path) -> str:
+    """Return a project file's text.
+
+    Parameters
+    ----------
+    path_file : pathlib.Path
+        The file.
+
+    Returns
+    -------
+    str
+        Its content.
+    """
+    return path_file.read_text(encoding="utf-8")
+
+
+def test_a_file_only_the_tier_entry_copies_is_updated(tmp_path: Path) -> None:
+    """The tier's own scaffold entry is asked, not only the shared common step."""
+    path_project, path_bx = _tier_scenario(
+        tmp_path,
+        dict_base={_A: "base\n"},
+        dict_theirs={_A: "new\n"},
+        dict_ours={"a.txt": "base\n"},
+        list_script=[_line(_A, str_dst="a.txt")],
+    )
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert _read(path_project / "a.txt") == "new\n"
+
+
+def test_an_offline_project_gets_its_offline_copies_updated(tmp_path: Path) -> None:
+    """The dry run is told the project is offline, so the offline-only copies are listed."""
+    path_project, path_bx = _tier_scenario(
+        tmp_path,
+        dict_base={_A: "base\n"},
+        dict_theirs={_A: "new\n"},
+        dict_ours={"a.txt": "base\n", "bin/git_diff_export.sh": "x\n"},
+        list_script=[f'[[ "$SCAFFOLD_LIST_OFFLINE" == true ]] && {_line(_A, str_dst="a.txt")}'],
+    )
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert _read(path_project / "a.txt") == "new\n"
+
+
+_REWRITE = "echo -e 'SED\\tsrc\\ts|chassis\\\\.x|utils.x|g'"
+
+
+@pytest.fixture
+def rewritten_project(tmp_path: Path) -> tuple[Path, Path]:
+    """Build a project whose scaffold rewrote an import of the file it copied.
+
+    Returns
+    -------
+    tuple of (pathlib.Path, pathlib.Path)
+        The project root and the checkout root.
+    """
+    str_src = f"{_COMMON}/m.py"
+    return _tier_scenario(
+        tmp_path,
+        dict_base={str_src: "import chassis.x\none\n"},
+        dict_theirs={str_src: "import chassis.x\ntwo\n"},
+        dict_ours={"src/m.py": "import utils.x\none\n"},
+        list_script=[_line(str_src, str_dst="src/m.py"), _REWRITE],
+    )
+
+
+def test_a_rewritten_file_is_fast_forwarded_with_the_same_rewrite(
+    rewritten_project: tuple[Path, Path],
+) -> None:
+    """Base and theirs are rewritten as the scaffold did, so the file counts as untouched."""
+    path_project, path_bx = rewritten_project
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert _read(path_project / "src/m.py") == "import utils.x\ntwo\n"
+
+
+def test_the_drift_report_applies_the_rewrite_too(
+    rewritten_project: tuple[Path, Path], *, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A scaffold rewrite is not a local edit."""
+    path_project, path_bx = rewritten_project
+
+    drift.main(["--root", str(path_project), "--blueprintx-root", str(path_bx)])
+
+    assert "template changed since scaffold: src/m.py" in capsys.readouterr().out
+
+
+def test_a_rewrite_uses_the_real_package_name(tmp_path: Path) -> None:
+    """The dry run names the placeholder package; the project's own name is put in."""
+    str_src = f"{_COMMON}/m.py"
+    path_project, path_bx = _tier_scenario(
+        tmp_path,
+        dict_base={str_src: "import utils.x\none\n"},
+        dict_theirs={str_src: "import utils.x\ntwo\n"},
+        dict_ours={"src/pkg/__init__.py": "", "src/pkg/m.py": "import pkg._internal.x\none\n"},
+        list_script=[
+            _line(str_src, str_dst="src/project/m.py"),
+            "echo -e 'SED\\tsrc/project\\ts|utils|project._internal|g'",
+        ],
+    )
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert _read(path_project / "src/pkg/m.py") == "import pkg._internal.x\ntwo\n"
+
+
+_UNCOMPARED = {
+    "templates/python-common/optional/email/factory.py": "one\n",
+    f"templates/{_TIER}/pyproject.toml": "one\n",
+    "bin/ci/check_x.sh": "one\n",
+    "templates/python-common/ruff/overlay.toml": "one\n",
+    _A: "one\n",
+}
+
+
+@pytest.fixture
+def uncompared_run(
+    tmp_path: Path, *, capsys: pytest.CaptureFixture[str]
+) -> tuple[Path, Path, str]:
+    """Apply an update that changes template files no comparison covers.
+
+    Returns
+    -------
+    tuple of (pathlib.Path, pathlib.Path, str)
+        The project root, the checkout root and what the updater printed.
+    """
+    path_project, path_bx = _tier_scenario(
+        tmp_path,
+        dict_base=_UNCOMPARED,
+        dict_theirs=dict.fromkeys(_UNCOMPARED, "two\n"),
+        dict_ours={
+            "src/utils/email/factory.py": "one\n",
+            "pyproject.toml": "rendered\n",
+            "bin/check_x.sh": "one\n",
+            "ruff.toml": "one\n",
+            "a.txt": "one\n",
+        },
+        list_script=[
+            _line(_A, str_dst="a.txt"),
+            _line("bin/ci/check_x.sh", str_dst="bin/check_x.sh"),
+            "echo -e 'APPEND\\ttemplates/python-common/ruff/overlay.toml\\truff.toml'",
+        ],
+    )
+    _update(path_project, "--apply", path_bx=path_bx)
+    return path_project, path_bx, capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "str_rel",
+    ["src/utils/email/factory.py", "pyproject.toml", "bin/check_x.sh", "ruff.toml"],
+    ids=["same-place", "rendered", "outside-the-policed-roots", "appended"],
+)
+def test_a_changed_file_that_is_not_compared_is_listed(
+    uncompared_run: tuple[Path, Path, str], *, str_rel: str
+) -> None:
+    """Nothing the template changed stays old without a line saying so."""
+    assert f"not compared: {str_rel} (template: " in uncompared_run[2]
+
+
+def test_a_file_that_is_not_compared_does_not_hold_the_stamp(
+    uncompared_run: tuple[Path, Path, str],
+) -> None:
+    """The update could never clear it, so it must not block every later stamp."""
+    assert drift.read_commit(uncompared_run[0]) == _git(uncompared_run[1], "rev-parse", "HEAD")
+
+
+@pytest.fixture
+def pruned_run(tmp_path: Path, *, capsys: pytest.CaptureFixture[str]) -> tuple[Path, str]:
+    """Update a project that deleted a file its scaffold delivered.
+
+    Returns
+    -------
+    tuple of (pathlib.Path, str)
+        The project root and what the updater printed.
+    """
+    path_project, path_bx = _tier_scenario(
+        tmp_path,
+        dict_base={_A: "one\n"},
+        dict_theirs={_A: "two\n"},
+        dict_ours={},
+        list_script=[_line(_A, str_dst="a.txt")],
+    )
+    _update(path_project, "--apply", path_bx=path_bx)
+    return path_project, capsys.readouterr().out
+
+
+def test_a_file_the_project_deleted_is_not_added_back(pruned_run: tuple[Path, str]) -> None:
+    """An example module or an opted-out file stays removed."""
+    assert not (pruned_run[0] / "a.txt").exists()
+
+
+def test_a_deleted_file_the_template_changed_is_listed(pruned_run: tuple[Path, str]) -> None:
+    """The change is still named."""
+    assert "not added back: a.txt" in pruned_run[1]
+
+
+def test_a_resume_over_restored_files_warns(
+    tmp_path: Path, *, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The stamp moves with nothing applied, so the run says so."""
+    path_project, path_bx, _ = _scenario(
+        tmp_path, dict_base=_BASE, dict_ours=_BASE, dict_theirs={"a.txt": "new\n"}
+    )
+    _update(path_project, "--apply", path_bx=path_bx)
+    _git(path_project, "checkout", "-q", "--", ".")
+    capsys.readouterr()
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert "back to its original content" in capsys.readouterr().out
+
+
+def test_a_resume_over_a_kept_update_does_not_warn(
+    tmp_path: Path, *, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A resolution that is not the old text is not a restore."""
+    path_project, path_bx, _ = _conflict_then_resolve(tmp_path)
+    capsys.readouterr()
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert "WARNING" not in capsys.readouterr().out
+
+
+def test_a_lock_file_that_cannot_be_opened_is_an_error_line(
+    tmp_path: Path, *, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A directory in the lock file's place ends in ``ERROR:``, not a traceback."""
+    path_project, path_bx, _ = _scenario(
+        tmp_path, dict_base=_BASE, dict_ours=_BASE, dict_theirs={"a.txt": "new\n"}
+    )
+    (path_project / _STR_LOCK).mkdir()
+
+    int_status = _update(path_project, "--apply", path_bx=path_bx)
+
+    assert (int_status, "ERROR: cannot lock" in capsys.readouterr().out) == (1, True)
+
+
+def test_a_dry_run_works_without_sqlite(
+    tmp_path: Path, *, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Only ``--apply`` takes the lock, so only it may need ``sqlite3``."""
+    path_project, path_bx, _ = _scenario(
+        tmp_path, dict_base=_BASE, dict_ours=_BASE, dict_theirs={"a.txt": "new\n"}
+    )
+    monkeypatch.setitem(sys.modules, "sqlite3", None)
+    monkeypatch.setitem(sys.modules, "template_update", updater)
+    cls_module = _load("template_update")
+
+    cls_module.main(["--root", str(path_project), "--blueprintx-root", str(path_bx)])
+
+    assert "fast-forward: a.txt" in capsys.readouterr().out
+
+
+def test_an_unnamed_package_reports_only_the_changed_placeholder_files(
+    tmp_path: Path, *, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A placeholder file the template left alone needs no hand work."""
+    path_project, path_bx, _ = _scenario(
+        tmp_path,
+        dict_base={"src/project/same.py": "s\n", "src/project/mod.py": "old\n"},
+        dict_ours={"README.md": "x\n"},
+        dict_theirs={"src/project/same.py": "s\n", "src/project/mod.py": "new\n"},
+    )
+
+    _update(path_project, path_bx=path_bx)
+
+    assert "same.py" not in capsys.readouterr().out
+
+
+def test_a_fresh_clone_of_an_up_to_date_update_branch_exits_zero(tmp_path: Path) -> None:
+    """A clone has no merge record, and with nothing to write it needs none."""
+    path_project, path_bx, _ = _scenario(
+        tmp_path, dict_base=_BASE, dict_ours=_BASE, dict_theirs={"a.txt": "new\n"}
+    )
+    _update(path_project, "--apply", path_bx=path_bx)
+    _commit_all(path_project, str_message="update")
+    _git(tmp_path, "clone", "-q", str(path_project), "clone")
+
+    assert _update(tmp_path / "clone", "--apply", path_bx=path_bx) == 0
