@@ -474,6 +474,15 @@ a relay of a PR workflow counts;workflow_run: {workflows: [a]};if: true;id: p;0
 a job that needs an unreachable job is refused;$str_pr;needs: gone;id: p;1
 CASES
 
+poster "$str_pr" "if: vars.unknown" "id: p"
+check "producer: an unevaluable job alone is noticed" "$int_rc" 0 "::notice::required check-run 'Review threads answered' is posted only by jobs" "$str_out"
+poster "$str_pr" "if: true" "id: p"
+check "producer: a job that surely runs passes" "$int_rc" 0 "findings=0" "$str_out"
+if grep -qF "is posted only by jobs" <<<"$str_out"; then
+	echo "FAIL: producer: a job that surely runs was noticed"
+	int_failures=$((int_failures + 1))
+fi
+
 fixture
 printf '  skipped:\n    if: false\n    runs-on: x\n    steps: []\n  woken:\n    name: Woken\n    needs: skipped\n    if: always()\n    runs-on: x\n    steps: []\n  literal:\n    name: Literal true\n    if: true\n    runs-on: x\n    steps: []\n' >>"$str_tmp/wf/a.yml"
 list_mode "Woken"
