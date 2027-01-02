@@ -33,6 +33,8 @@ import yaml
 
 _STR_GIT = shutil.which("git")
 _STR_BASH = shutil.which("bash") or "bash"
+_INT_USAGE_ERROR_EXIT = 2
+_INT_VENV_SUCCESS_BRANCHES = 2
 
 _MAPPING_NO_EXTRA_ENV: Mapping[str, str] = MappingProxyType({})
 
@@ -182,7 +184,7 @@ def test_poetry_exec_no_args_exits_with_usage_error() -> None:
     """No arguments yields exit code 2 and a usage message routed to stderr."""
     cls_result = _run("poetry_exec.sh")
 
-    assert cls_result.returncode == 2
+    assert cls_result.returncode == _INT_USAGE_ERROR_EXIT
     assert "Usage" in cls_result.stderr
     assert cls_result.stdout == ""
 
@@ -3800,7 +3802,7 @@ def test_unparseable_dependency_never_reaches_the_success_message(tmp_path: Path
 def test_venv_sh_installs_git_hooks_on_both_success_branches() -> None:
     """``venv.sh`` must reach ``precommit.sh`` after the Poetry and the pip-fallback env."""
     str_text = _bin_script("venv.sh").read_text(encoding="utf-8")
-    assert str_text.count("\n\t\tinstall_git_hooks\n") == 2
+    assert str_text.count("\n\t\tinstall_git_hooks\n") == _INT_VENV_SUCCESS_BRANCHES
 
 
 _PATH_MERGE_SCRIPT = next(

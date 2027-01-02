@@ -16,6 +16,9 @@ import pytest
 from src.utils import dates
 
 
+_INT_FAKE_WORKING_DAYS = 5
+
+
 class _FakeCalendar:
     """Recording stand-in for ``DatesBRAnbima`` that returns typed values."""
 
@@ -41,7 +44,7 @@ class _FakeCalendar:
     def delta_working_days(self, date_start: date, date_end: date) -> int:  # noqa: PLR0917 -- mirrors stpstone DatesBRAnbima
         """Record the call and return a fixed count."""
         self.list_calls.append(("delta_working_days", date_start, date_end))
-        return 5
+        return _INT_FAKE_WORKING_DAYS
 
     def nearest_working_day(self, date_: date, bool_next: bool) -> date:  # noqa: PLR0917 -- mirrors stpstone DatesBRAnbima
         """Record the call and return a fixed date."""
@@ -88,7 +91,10 @@ def test_add_working_days_forwards_the_date_and_count(cls_calendar: _FakeCalenda
 
 def test_delta_working_days_returns_the_calendar_result(cls_calendar: _FakeCalendar) -> None:
     """``delta_working_days`` returns the shared calendar's count."""
-    assert dates.delta_working_days(date(2026, 6, 1), dt_end=date(2026, 6, 8)) == 5
+    assert (
+        dates.delta_working_days(date(2026, 6, 1), dt_end=date(2026, 6, 8))
+        == _INT_FAKE_WORKING_DAYS
+    )
 
 
 def test_delta_working_days_forwards_both_endpoints(cls_calendar: _FakeCalendar) -> None:

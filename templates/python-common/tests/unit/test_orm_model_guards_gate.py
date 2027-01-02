@@ -757,6 +757,9 @@ def test_a_nested_class_does_not_overwrite_a_model_of_the_same_name(tmp_path: Pa
     assert [p.split("'")[1] for p in list_problems] == ["Meta"]
 
 
+_INT_BASE_FORMS_IN_SOURCE = 2
+
+
 def test_base_variants_beyond_declarative_base_are_found(tmp_path: Path) -> None:
     """``DeclarativeBaseNoMeta`` and ``registry().generate_base()`` also create a second Base."""
     path_file = _python_file(
@@ -766,4 +769,4 @@ def test_base_variants_beyond_declarative_base_are_found(tmp_path: Path) -> None
         "B2 = registry().generate_base()\n",
     )
 
-    assert len(gate.check_python_file(path_file)[1]) == 2
+    assert len(gate.check_python_file(path_file)[1]) == _INT_BASE_FORMS_IN_SOURCE

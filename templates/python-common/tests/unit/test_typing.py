@@ -87,7 +87,8 @@ class _Sample(metaclass=TypeChecker):
 
 def test_metaclass_allows_valid_calls() -> None:
     """Correctly-typed calls pass through unchanged."""
-    assert _Sample(10).n == 10
+    int_n = 10
+    assert _Sample(int_n).n == int_n
 
 
 def test_metaclass_checks_constructor_arguments() -> None:
@@ -103,12 +104,14 @@ def test_metaclass_allows_a_valid_optional_call() -> None:
 
 def test_metaclass_staticmethod_via_instance_not_broken() -> None:
     """A static method called via an instance does not receive ``self``."""
-    assert _Sample(1).doubled(5) == 10
+    int_x = 5
+    assert _Sample(1).doubled(int_x) == int_x * 2
 
 
 def test_metaclass_staticmethod_via_class_not_broken() -> None:
     """A static method called via the class works as before."""
-    assert _Sample.doubled(5) == 10
+    int_x = 5
+    assert _Sample.doubled(int_x) == int_x * 2
 
 
 def test_metaclass_rejects_wrong_type() -> None:
@@ -153,7 +156,8 @@ def _add(a: int, *, b: int) -> int:
 
 def test_decorator_checks_standalone_function() -> None:
     """The decorator validates a standalone function's arguments."""
-    assert _add(1, b=2) == 3
+    int_a, int_b = 1, 2
+    assert _add(int_a, b=int_b) == int_a + int_b
 
 
 def test_decorator_rejects_a_wrong_type_on_a_standalone_function() -> None:
@@ -181,7 +185,8 @@ def test_bool_rejected_inside_a_generic_container() -> None:
     caught probabilistically (~1/len per call, across repeated calls in practice).
     Asserting on a multi-element list here would be a flaky test.
     """
-    assert _Sample(1).total([1, 2]) == 3
+    list_values = [1, 2]
+    assert _Sample(1).total(list_values) == sum(list_values)
 
 
 def test_bool_rejected_inside_a_single_element_container() -> None:

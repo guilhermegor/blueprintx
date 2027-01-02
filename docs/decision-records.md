@@ -1348,13 +1348,23 @@ is shaped as it is; a generated project gets the behavior, not the history.
     - The `TID251` whole-file ignores for the seam and contract files became per-line
       `# noqa: TID251`, so a new `pd.read_*` in the same file fails instead of passing unseen.
 - **Per-file ignores.**
-    - `tests/**` ignores `S101`, `PLC2701` (tests exercise `_internal` on purpose) and
-      `PLR2004`: a literal in a test is the case under test (43 distinct sites, 223 findings
-      across the six tiers when measured on 2026-11-08, #1054). `TID251` and `N802` are
-      enforced in tests (#1054): a read-back via `pd.read_*` carries a line-scoped
-      `# noqa: TID251`, and the five emphatic upper-case test names were lower-cased.
-    - `bin/**` ignores `PLC2701` only. The former `ERA001` and `E101` ignores measured 0
-      findings and were removed (#1054).
+    - `tests/**` ignores `S101` and `PLC2701` (tests exercise `_internal` on purpose).
+      `TID251` and `N802` are enforced in tests (#1054): a read-back via `pd.read_*` carries a
+      line-scoped `# noqa: TID251`, and the five emphatic upper-case test names were
+      lower-cased.
+    - `PLR2004` is enforced in `tests/` since #1463. #1054 had kept the exception because a
+      literal in a test is the case under test (43 distinct sites, 223 findings across the six
+      tiers on 2026-11-08). The owner changed that on 2026-12-27: every compared number is
+      derived from the input of the test or has a name that says what it is, so a reader can
+      tell an expected value from an arbitrary one.
+    - `bin/**` has no exemption since #1463: `PLC2701` is enforced there and found nothing. The
+      former `ERA001` and `E101` ignores measured 0 findings and were removed (#1054).
+    - A type named by a public signature of a library is public (#1463). `PLC2701` in `bin/`
+      showed the cause in opendata-b3: public constructors took `RetryPolicy` and `LogEmitter`,
+      which existed only in `_internal`. `lib-minimal` ships
+      `tests/unit/test_public_signatures.py`, which does not inspect dunders other than
+      `__init__` and `__call__`, `lru_cache` wrappers, `TypeVar` bounds, `NewType` or `type`
+      aliases.
     - `ANN401` is no longer ignored anywhere (#1054): connections are typed by the
       `utils/dbapi.py` Protocols and `SanityCheck.validate()` takes `object`.
     - `N813` is ignored for `import defusedxml.ElementTree as defused_et`, a deliberate alias

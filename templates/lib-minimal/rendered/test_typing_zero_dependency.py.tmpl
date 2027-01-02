@@ -62,7 +62,8 @@ def _add(a: int, *, b: int) -> int:
 
 def test_decorator_accepts_right_type() -> None:
     """The decorator lets a well-typed standalone call through."""
-    assert _add(1, b=2) == 3
+    int_a, int_b = 1, 2
+    assert _add(int_a, b=int_b) == int_a + int_b
 
 
 def test_decorator_rejects_wrong_type() -> None:
@@ -112,7 +113,8 @@ def test_any_annotation_is_accept_anything() -> None:
 
 def test_variadic_elements_are_checked_one_by_one() -> None:
     """``*args`` annotated ``int`` accepts ints."""
-    assert _total(1, 2) == 3
+    list_values = [1, 2]
+    assert _total(*list_values) == sum(list_values)
 
 
 def test_variadic_rejects_wrong_element() -> None:
@@ -461,12 +463,14 @@ def test_generic_alias_rejects_other_class() -> None:
 
 def test_protocol_member_in_union_is_skipped() -> None:
     """A Protocol that ``isinstance`` rejects is left unchecked, not crashed on."""
-    assert _protocol_optional(5) == 5  # type: ignore[arg-type]
+    int_value = 5
+    assert _protocol_optional(int_value) == int_value  # type: ignore[arg-type]
 
 
 def test_typeddict_member_in_union_is_skipped() -> None:
     """A ``TypedDict`` that ``isinstance`` rejects is left unchecked, not crashed on."""
-    assert _typeddict_optional(5) == 5  # type: ignore[arg-type]
+    int_value = 5
+    assert _typeddict_optional(int_value) == int_value  # type: ignore[arg-type]
 
 
 def test_widening_applies_inside_a_union() -> None:
@@ -498,7 +502,10 @@ def test_usable_protocol_member_rejects_other_value() -> None:
 
 def test_variadic_union_accepts_each_member() -> None:
     """``*args`` and ``**kwargs`` check each element against every union member."""
-    assert _variadic_union(1, "a", x=2, y="b") == 4
+    list_values: list[int | str] = [1, "a"]
+    dict_named: dict[str, int | str] = {"x": 2, "y": "b"}
+    int_given = len(list_values) + len(dict_named)
+    assert _variadic_union(*list_values, **dict_named) == int_given
 
 
 def test_variadic_union_rejects_positional_non_member() -> None:
@@ -627,7 +634,8 @@ class _Adder(metaclass=TypeChecker):
 
 def test_metaclass_accepts_right_type() -> None:
     """A well-typed call to a metaclass-wrapped method goes through."""
-    assert _Adder().add(value=1) == 11
+    int_base, int_value = 10, 1
+    assert _Adder().add(value=int_value) == int_base + int_value
 
 
 def test_metaclass_rejects_wrong_type() -> None:
@@ -638,7 +646,8 @@ def test_metaclass_rejects_wrong_type() -> None:
 
 def test_metaclass_staticmethod_accepts_right_type() -> None:
     """A staticmethod called with a good argument works."""
-    assert _Adder.double(value=2) == 4
+    int_value = 2
+    assert _Adder.double(value=int_value) == int_value * 2
 
 
 def test_metaclass_staticmethod_rejects_wrong_type() -> None:
@@ -649,7 +658,8 @@ def test_metaclass_staticmethod_rejects_wrong_type() -> None:
 
 def test_metaclass_classmethod_accepts_right_type() -> None:
     """A classmethod called with a good argument works."""
-    assert _Adder.triple(value=2) == 6
+    int_value = 2
+    assert _Adder.triple(value=int_value) == int_value * 3
 
 
 def test_metaclass_classmethod_rejects_wrong_type() -> None:
@@ -660,7 +670,8 @@ def test_metaclass_classmethod_rejects_wrong_type() -> None:
 
 def test_metaclass_init_accepts_right_type() -> None:
     """A constructor called with a good argument works."""
-    assert _Adder(base=5).add(value=1) == 6
+    int_base, int_value = 5, 1
+    assert _Adder(base=int_base).add(value=int_value) == int_base + int_value
 
 
 def test_metaclass_init_rejects_wrong_type() -> None:
