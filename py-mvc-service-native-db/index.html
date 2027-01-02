@@ -3174,7 +3174,7 @@
 </table>
 <hr />
 <h2 id="database-backends">🔌 Database backends<a class="headerlink" href="#database-backends" title="Permanent link">&para;</a></h2>
-<p><code>build_connection()</code> reads <code>DB_BACKEND</code> from <code>.env</code>. Supported: <code>sqlite</code>, <code>postgresql</code>, <code>mariadb</code>, <code>mysql</code>, <code>mssql</code>, <code>oracle</code>. Drivers are imported lazily — install only the backend you use. SQLite is the zero-config default.</p>
+<p><code>build_connection()</code> reads <code>DB_BACKEND</code> from <code>.env</code>. Supported: <code>sqlite</code>, <code>postgresql</code>, <code>mariadb</code>, <code>mysql</code>, <code>mssql</code>, <code>oracle</code>, <code>databricks</code>. Drivers are imported lazily — install only the backend you use. SQLite is the zero-config default. <code>databricks</code> connects through the ODBC DSN named by <code>DATABRICKS_DSN</code>; the generated <code>docs/configuration.md</code> explains how to create it.</p>
 
 
 
