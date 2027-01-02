@@ -747,6 +747,31 @@ def _bound_spellings(list_statements: list[ast.stmt]) -> set[str]:
     }
 
 
+def _spellings_after_if(statement: ast.If, *, set_before: set[str]) -> set[str]:
+    """Return the ``overload`` spellings that hold after an ``if``, whichever branch runs.
+
+    Parameters
+    ----------
+    statement : ast.If
+        A module-scope ``if``.
+    set_before : set[str]
+        The spellings that hold before it.
+
+    Returns
+    -------
+    set[str]
+        Those either branch leaves. A branch that binds a name to something else takes it
+        away, whatever the other branch does.
+    """
+    set_kept: set[str] = set()
+    set_lost: set[str] = set()
+    for list_branch in (statement.body, statement.orelse):
+        set_branch = _spellings_after(list_branch, set_before=set_before)
+        set_kept |= set_branch
+        set_lost |= _bound_spellings(list_branch) - set_branch
+    return set_kept - set_lost
+
+
 def _spellings_after(list_statements: list[ast.stmt], *, set_before: set[str]) -> set[str]:
     """Return the ``overload`` spellings that hold after running some module statements.
 
@@ -760,21 +785,14 @@ def _spellings_after(list_statements: list[ast.stmt], *, set_before: set[str]) -
     Returns
     -------
     set[str]
-        The spellings that hold after them. A branch of an ``if`` that binds a name to
-        something else takes it away, whatever the other branch does.
+        The spellings that hold after them.
     """
     set_modules = {"typing", "typing_extensions"}
     set_overloads = {f"{str_module}.overload" for str_module in set_modules}
     set_names = set(set_before)
     for statement in list_statements:
         if isinstance(statement, ast.If):
-            set_kept: set[str] = set()
-            set_lost: set[str] = set()
-            for list_branch in (statement.body, statement.orelse):
-                set_branch = _spellings_after(list_branch, set_before=set_names)
-                set_kept |= set_branch
-                set_lost |= _bound_spellings(list_branch) - set_branch
-            set_names = set_kept - set_lost
+            set_names = _spellings_after_if(statement, set_before=set_names)
             continue
         for str_bound, _ in _bindings(statement):
             set_names -= {str_bound, f"{str_bound}.overload"}

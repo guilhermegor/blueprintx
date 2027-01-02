@@ -66,7 +66,6 @@ check_tasks_markers() {
         }
         {
             fence = 0; bare = 0
-            # a lazy paragraph continuation does not close the list
             if (para && depth && col < content[depth] &&
                 substr($0, col + 1) !~ /^(([-*+]|[0-9]+[.)])( |$)|#+( |$)|>|```|~~~|<!--|---|___|\*\*\*)/) next
             while (depth && col < content[depth]) depth--
