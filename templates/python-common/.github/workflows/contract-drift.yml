@@ -34,7 +34,11 @@ jobs:
           version: 2.2.1
 
       - name: Install Dependencies
-        run: poetry install --no-interaction
+        env:
+          POETRY_INSTALLER_RE_RESOLVE: "false"
+        run: |
+          poetry check --lock
+          poetry install --no-interaction
 
       - name: Run Contract Drift Check
         run: poetry run python bin/check_contract_drift.py

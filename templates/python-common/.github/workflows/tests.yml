@@ -60,7 +60,7 @@ jobs:
       - name: Check lockfile is in sync
         run: |
           if ! poetry check --lock; then
-            echo "::error::poetry.lock is out of sync with pyproject.toml — run 'poetry lock' locally and commit the result." >&2
+            echo "::error::'poetry check --lock' failed (reason above). If the lock is outdated or missing, run 'poetry lock' and commit it." >&2
             exit 1
           fi
 
@@ -69,25 +69,16 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .venv
-          key: venv-${{ runner.os }}-${{ steps.setup-python.outputs.python-version }}-${{ hashFiles('poetry.lock', 'pyproject.toml') }}
+          key: venv-locked-${{ runner.os }}-${{ steps.setup-python.outputs.python-version }}-${{ hashFiles('poetry.lock', 'pyproject.toml') }}
 
       - name: Install Dependencies
         if: steps.cached-venv.outputs.cache-hit != 'true'
+        env:
+          POETRY_INSTALLER_RE_RESOLVE: "false"
         run: |
-          cp pyproject.toml pyproject.original.toml
-          cat pyproject.original.toml | python -c '
-          import sys, re, os as _os
-          content = sys.stdin.read()
-          if _os.name != "nt":
-              content = re.sub(r".*platform\s*=\s*\"win32\".*", "", content)
-              content = re.sub(r"pywin32\s*=.*\n", "", content)
-          print(content)
-          ' > pyproject.toml
-
           echo "No groups to exclude, installing all dependencies"
           poetry install --no-interaction --no-root
 
-          mv pyproject.original.toml pyproject.toml
           poetry env activate
 
       - name: Run Spell Check (codespell)

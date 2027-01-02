@@ -136,6 +136,13 @@ repos:
         pass_filenames: false
         files: ^(templates/.*\.ya?ml$|tests/test_release_target_sha\.sh)
 
+      - id: generated-ci-honours-lock
+        name: generated CI installs what poetry.lock gives (blueprintx#1475)
+        entry: bash tests/test_generated_ci_honours_lock.sh
+        language: system
+        pass_filenames: false
+        files: ^(templates/.*\.ya?ml$|tests/test_generated_ci_honours_lock\.sh)
+
       - id: docs-gap
         name: docs gap (published pages registered in mkdocs nav + docs/CLAUDE.md index, blueprintx#340)
         entry: python templates/python-common/bin/check_docs_gap.py --root .

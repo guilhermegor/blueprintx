@@ -160,33 +160,25 @@ jobs:
           virtualenvs-create: true
           version: 2.1.2
 
+      - name: Check lockfile is in sync
+        run: |
+          if ! poetry check --lock; then
+            echo "::error::'poetry check --lock' failed (reason above). If the lock is outdated or missing, run 'poetry lock' and commit it." >&2
+            exit 1
+          fi
+
       - name: Load Cached Virtual Environment
         id: cached-venv
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          path: |
-            .venv
-            poetry.lock
-          key: venv-${{ runner.os }}-${{ steps.setup-python.outputs.python-version }}-${{ hashFiles('pyproject.toml') }}
+          path: .venv
+          key: venv-release-locked-${{ runner.os }}-${{ steps.setup-python.outputs.python-version }}-${{ hashFiles('poetry.lock', 'pyproject.toml') }}
 
       - name: Install Dependencies
         if: steps.cached-venv.outputs.cache-hit != 'true'
+        env:
+          POETRY_INSTALLER_RE_RESOLVE: "false"
         run: |
-          cp pyproject.toml pyproject.original.toml
-          cat pyproject.original.toml | python -c '
-          import sys, re
-          content = sys.stdin.read()
-          content = re.sub(r".*platform\s*=\s*\"win32\".*", "", content)
-          content = re.sub(r"pywin32\s*=.*\n", "", content)
-          print(content)
-          ' > pyproject.toml
-
-          if ! poetry check --lock; then
-            echo "Lock file is outdated, regenerating..."
-            rm -f poetry.lock
-            poetry lock --no-cache
-          fi
-
           without_groups=()
           if grep -q '\[tool.poetry.group.dev\]' pyproject.toml; then
             without_groups+=("dev")
@@ -203,7 +195,6 @@ jobs:
             poetry install --no-interaction --no-root
           fi
 
-          mv pyproject.original.toml pyproject.toml
           poetry env activate
 
       - name: Build Package
@@ -300,7 +291,11 @@ jobs:
           virtualenvs-create: true
 
       - name: Install Docs Dependencies
-        run: poetry install --with docs
+        env:
+          POETRY_INSTALLER_RE_RESOLVE: "false"
+        run: |
+          poetry check --lock
+          poetry install --with docs
 
       - name: Configure Git Identity
         run: |
