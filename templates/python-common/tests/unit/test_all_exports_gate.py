@@ -1745,3 +1745,31 @@ def test_a_local_all_inside_a_block_is_not_the_module_one(tmp_path: Path) -> Non
         },
     )
     assert _load_gate().check_package(path_init) == []
+
+
+@pytest.mark.parametrize(
+    ("str_tail", "bool_charged"),
+    [
+        ('if FLAG:\n    __all__ = ["Other", "More"]\n', False),
+        ('try:\n    __all__ = ["More"]\nexcept ImportError:\n    pass\n', False),
+        ('if FLAG:\n    __all__ = ["Priv"]\n', True),
+        ("if FLAG:\n    __all__ = names()\n", True),
+        ('if FLAG:\n    __all__ += ["More"]\n', True),
+        ('__all__ = ["More"]\n', True),
+        ('def f():\n    global __all__\n    __all__ = ["Priv"]\n', True),
+    ],
+    ids=["if", "try", "lists-the-name", "computed", "augmented", "top-level-twice", "in-a-def"],
+)
+def test_a_conditional_all_after_a_literal_one_provides_only_what_it_lists(
+    tmp_path: Path, *, str_tail: str, bool_charged: bool
+) -> None:
+    """``__all__`` always exists then, so a block can only swap one readable list for another."""
+    path_init = _tree(
+        tmp_path,
+        str_init='from ._internal.config import *\n__all__ = ["Priv"]\n',
+        dict_files={
+            "_internal/__init__.py": "",
+            "_internal/config.py": '__all__ = ["Other"]\n' + str_tail,
+        },
+    )
+    assert bool(_load_gate().check_package(path_init)) is bool_charged

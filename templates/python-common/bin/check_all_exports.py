@@ -996,6 +996,42 @@ def _all_is_conditional(list_body: list[ast.stmt]) -> bool:
     )
 
 
+def _only_reassigned_in_blocks(list_body: list[ast.stmt]) -> bool:
+    """Return whether a top-level literal ``__all__`` is only reassigned literals in blocks.
+
+    Parameters
+    ----------
+    list_body : list of ast.stmt
+        The module body, blocks not flattened.
+
+    Returns
+    -------
+    bool
+        ``True`` when ``__all__`` always exists and every value it can take is readable, so
+        ``declared_all`` holds every name a star import can be limited to.
+    """
+    list_mentions = [
+        cls_node for cls_node in list_body if any(map(_all_target, ast.walk(cls_node)))
+    ]
+    if not list_mentions or not isinstance(list_mentions[0], ast.Assign | ast.AnnAssign):
+        return False
+    if not all(isinstance(cls_node, _BLOCK_STATEMENTS) for cls_node in list_mentions[1:]):
+        return False
+    list_subs = [cls_sub for cls_node in list_body for cls_sub in ast.walk(cls_node)]
+    int_stores = sum(
+        _all_target(cls_sub) and isinstance(cls_sub.ctx, ast.Store) for cls_sub in list_subs
+    )
+    int_assigns = sum(
+        isinstance(cls_node, ast.Assign | ast.AnnAssign)
+        and cls_node.value is not None
+        and any(map(_all_target, getattr(cls_node, "targets", [getattr(cls_node, "target", 0)])))
+        for cls_node in _module_statements(list_body)
+    )
+    return int_stores == int_assigns and not any(
+        _all_is_opaque(cls_sub) or _all_is_deleted(cls_sub) for cls_sub in list_subs
+    )
+
+
 def _all_is_deleted(cls_sub: ast.AST) -> bool:
     """Return whether a node is ``__all__`` being deleted, which makes a star import export all.
 
@@ -1591,7 +1627,8 @@ def _star_provides(
     The module's own ``__all__`` limits what a star import brings in, and a name it only
     re-exports through a star import of its own counts. A nested star import that cannot be
     resolved, a dynamic namespace write, or an ``__all__`` the gate cannot read as one literal
-    list is assumed to provide the name, so the check fails closed.
+    list is assumed to provide the name, so the check fails closed. A literal ``__all__`` that
+    blocks only reassign to other literals is read as the union of them all.
 
     Parameters
     ----------
@@ -1614,7 +1651,9 @@ def _star_provides(
     list_exported = declared_all(path_module)
     if _binds_dynamically(list_nodes):
         return True
-    if _extends_all(list_nodes) or _all_is_conditional(list_body):
+    if not _only_reassigned_in_blocks(list_body) and (
+        _extends_all(list_nodes) or _all_is_conditional(list_body)
+    ):
         return True
     if list_exported is not None:
         return str_name in list_exported
