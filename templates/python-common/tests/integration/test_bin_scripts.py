@@ -486,6 +486,7 @@ def test_prune_drops_every_db_driver_for_sqlite(tmp_path: Path) -> None:
         ("mariadb", "mysql-connector-python"),
         ("mssql", "pyodbc"),
         ("oracle", "oracledb"),
+        ("databricks", "pyodbc"),
         ("PostgreSQL", "psycopg"),
         ("ORACLE", "oracledb"),
     ],
@@ -505,6 +506,23 @@ def test_prune_keeps_only_the_configured_backends_driver(
     ]
     assert len(list_drivers) == 1
     assert list_drivers[0].startswith(str_driver)
+
+
+@pytest.mark.skipif(
+    not (Path(__file__).resolve().parents[2] / "bin" / "build_wheelhouse.sh").exists(),
+    reason="this tier does not ship bin/build_wheelhouse.sh",
+)
+def test_the_wheelhouse_keeps_pyodbc_for_databricks() -> None:
+    """The wheelhouse prune list must not treat ``databricks`` as an unknown backend."""
+    path_script = Path(__file__).resolve().parents[2] / "bin" / "build_wheelhouse.sh"
+    str_script = (
+        f"eval \"$(sed -n '/^driver_prune_list()/,/^}}/p' '{path_script}')\"; "
+        'DB_BACKEND=databricks; driver_prune_list; echo "${DROP_PACKAGES[*]}"'
+    )
+    cls_result = subprocess.run(  # noqa: S603
+        [_STR_BASH, "-c", str_script], check=True, capture_output=True, text=True, encoding="utf-8"
+    )
+    assert cls_result.stdout.split() == ["psycopg", "mysql-connector-python", "oracledb"]
 
 
 _GLYPH_GATES = (
