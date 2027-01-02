@@ -3107,7 +3107,7 @@ def test_check_urls_does_not_cache_an_unstable_answer(tmp_path: Path, *, str_sta
     assert not list(path_cache.iterdir())
 
 
-@pytest.mark.parametrize("str_status", ["403", "408", "429"])
+@pytest.mark.parametrize("str_status", ["000", "403", "408", "429", "503"])
 def test_check_urls_reprobes_an_unstable_answer_already_cached(
     tmp_path: Path, *, str_status: str
 ) -> None:
@@ -3368,7 +3368,7 @@ def _run_track_mode(
 def test_track_mode_opens_a_tracker_for_a_dead_url(tmp_path: Path) -> None:
     """A failing scan with no open tracker creates one; runs in any generated project."""
     cls_result, list_calls = _run_track_mode(
-        tmp_path, str_report="URL issue (404) in a.py (line 1): u\n", str_open="[]"
+        tmp_path, str_report="Dead URL (404) in a.py (line 1): u\n", str_open="[]"
     )
 
     assert cls_result.returncode == 0, cls_result.stdout + cls_result.stderr
@@ -3380,13 +3380,13 @@ def test_track_mode_opens_a_tracker_for_a_dead_url(tmp_path: Path) -> None:
     ]
     str_body = (tmp_path / "docstring_urls_body.md").read_text(encoding="utf-8")
     assert "<!-- docstring-urls-tracker -->" in str_body
-    assert "URL issue (404) in a.py (line 1): u" in str_body
+    assert "Dead URL (404) in a.py (line 1): u" in str_body
 
 
 def test_track_mode_lists_only_open_docstring_url_trackers(tmp_path: Path) -> None:
     """The tracker lookup must carry the label and state filters, and must happen."""
     cls_result, _ = _run_track_mode(
-        tmp_path, str_report="URL issue (404) in a.py (line 1): u\n", str_open="[]"
+        tmp_path, str_report="Dead URL (404) in a.py (line 1): u\n", str_open="[]"
     )
 
     assert cls_result.returncode == 0, cls_result.stdout + cls_result.stderr
@@ -3424,7 +3424,7 @@ def test_track_mode_does_not_open_a_duplicate_when_listing_trackers_fails(tmp_pa
     """A failed tracker lookup must fail the step, never fall through to ``issue create``."""
     cls_result, list_calls = _run_track_mode(
         tmp_path,
-        str_report="URL issue (404) in a.py (line 1): u\n",
+        str_report="Dead URL (404) in a.py (line 1): u\n",
         str_open="[]",
         bool_fail_list=True,
     )
@@ -3476,7 +3476,7 @@ def test_track_mode_dedupes_to_one_open_tracker(tmp_path: Path) -> None:
     """With duplicates open, a failing scan updates the oldest and closes the rest."""
     cls_result, list_calls = _run_track_mode(
         tmp_path,
-        str_report="URL issue (404) in a.py (line 1): u\n",
+        str_report="Dead URL (404) in a.py (line 1): u\n",
         str_open=_STR_OPEN_TRACKERS_NEWEST_FIRST,
     )
 
@@ -3491,13 +3491,150 @@ def test_track_mode_dedupe_survives_a_failed_close(tmp_path: Path) -> None:
     """A failed duplicate close must not abort the step or skip later duplicates."""
     cls_result, list_calls = _run_track_mode(
         tmp_path,
-        str_report="URL issue (404) in a.py (line 1): u\n",
+        str_report="Dead URL (404) in a.py (line 1): u\n",
         str_open='[{"number": 11}, {"number": 9}, {"number": 7}]',
         str_fail_close="9",
     )
 
     assert cls_result.returncode == 0, cls_result.stdout + cls_result.stderr
     assert list_calls[-1] == "issue close 11 --reason not planned --comment Duplicate of #7."
+
+
+def _scan_with_statuses(
+    path_root: Path, *, dict_statuses: dict[str, str]
+) -> subprocess.CompletedProcess:
+    """Scan one docstring per URL path, with ``curl`` answering the given status for each.
+
+    Parameters
+    ----------
+    path_root : pathlib.Path
+        The hook's CWD.
+    dict_statuses : dict[str, str]
+        URL path segment mapped to the status the stub serves for it.
+
+    Returns
+    -------
+    subprocess.CompletedProcess
+        The completed run.
+    """
+    path_bin = path_root / "stubs"
+    path_bin.mkdir()
+    str_cases = "".join(
+        f"*/{str_name}) printf {str_status} ;; " for str_name, str_status in dict_statuses.items()
+    )
+    (path_bin / "curl").write_text(
+        f'#!/bin/bash\ncase "${{@: -1}}" in {str_cases}esac\n', encoding="utf-8"
+    )
+    (path_bin / "curl").chmod(0o755)
+    (path_bin / "wget").write_text("#!/bin/bash\nexit 1\n", encoding="utf-8")
+    (path_bin / "wget").chmod(0o755)
+    str_links = " ".join(f"https://example.invalid/{str_name}" for str_name in dict_statuses)
+    (path_root / "mod.py").write_text(f'"""See {str_links} here."""\n', encoding="utf-8")
+    return _run_url_hook_with_stub_curl(
+        path_root,
+        path_stub_dir=path_bin,
+        list_args=["mod.py"],
+        dict_env={"URL_CHECK_CACHE_DIR": str(path_root / "cache")},
+    )
+
+
+@pytest.mark.parametrize(
+    ("str_status", "str_label", "int_code"),
+    [
+        ("200", "All docstring URLs are reachable", 0),
+        ("301", "Moved URL (301)", 0),
+        ("404", "Dead URL (404)", 1),
+        ("410", "Dead URL (410)", 1),
+        ("000", "Inconclusive URL (000)", 0),
+        ("403", "Inconclusive URL (403)", 0),
+        ("408", "Inconclusive URL (408)", 0),
+        ("429", "Inconclusive URL (429)", 0),
+        ("503", "Inconclusive URL (503)", 0),
+    ],
+)
+def test_check_urls_classifies_every_status(
+    tmp_path: Path, *, str_status: str, str_label: str, int_code: int
+) -> None:
+    """Each answer gets its class, and only a dead link fails the run."""
+    cls_result = _scan_with_statuses(tmp_path, dict_statuses={"page": str_status})
+
+    str_all = cls_result.stdout + cls_result.stderr
+    assert cls_result.returncode == int_code, str_all
+    assert str_label in str_all
+
+
+def test_check_urls_says_the_network_is_probably_down_when_all_are_inconclusive(
+    tmp_path: Path,
+) -> None:
+    """A scan with no conclusive answer at all must not read as a clean result."""
+    cls_result = _scan_with_statuses(tmp_path, dict_statuses={"a": "000", "b": "503"})
+
+    assert cls_result.returncode == 0, cls_result.stdout + cls_result.stderr
+    assert "probably has no network" in cls_result.stdout
+    assert "All docstring URLs are reachable" not in cls_result.stdout
+
+
+def test_check_urls_does_not_call_a_partly_inconclusive_scan_clean(tmp_path: Path) -> None:
+    """One inconclusive answer withholds the success line without blaming the network."""
+    cls_result = _scan_with_statuses(tmp_path, dict_statuses={"a": "200", "b": "503"})
+
+    assert cls_result.returncode == 0, cls_result.stdout + cls_result.stderr
+    assert "1 inconclusive" in cls_result.stdout
+    assert "All docstring URLs are reachable" not in cls_result.stdout
+    assert "probably has no network" not in cls_result.stdout
+
+
+_STR_MOVED_LINE = "Moved URL (301) in a.py (line 2): m\n"
+_STR_INCONCLUSIVE_LINE = "Inconclusive URL (503) in a.py (line 3): i\n"
+
+
+def test_track_mode_lists_moved_urls_apart_and_leaves_inconclusive_out(tmp_path: Path) -> None:
+    """An issue opened for a dead link shows moved ones in their own section."""
+    cls_result, _ = _run_track_mode(
+        tmp_path,
+        str_report="Dead URL (404) in a.py (line 1): d\n"
+        + _STR_MOVED_LINE
+        + _STR_INCONCLUSIVE_LINE,
+        str_open="[]",
+    )
+
+    assert cls_result.returncode == 0, cls_result.stdout + cls_result.stderr
+    str_body = (tmp_path / "docstring_urls_body.md").read_text(encoding="utf-8")
+    str_dead, str_moved = str_body.split("Moved docstring URLs")
+    assert "line 1" in str_dead
+    assert "line 2" in str_moved
+    assert "redirected; the target was not checked" in str_moved
+    assert "line 3" not in str_body
+
+
+@pytest.mark.parametrize(
+    "str_verdict",
+    ["No dead docstring URLs; 1 inconclusive", "Every URL is inconclusive (1)"],
+)
+def test_track_mode_leaves_the_tracker_alone_on_an_inconclusive_scan(
+    tmp_path: Path, *, str_verdict: str
+) -> None:
+    """Inconclusive answers never open, update or close an issue."""
+    cls_result, list_calls = _run_track_mode(
+        tmp_path,
+        str_report=f"{_STR_INCONCLUSIVE_LINE}{str_verdict}\n",
+        str_open=_STR_OPEN_TRACKERS_NEWEST_FIRST,
+    )
+
+    assert cls_result.returncode == 0, cls_result.stdout + cls_result.stderr
+    assert not list_calls
+
+
+def test_track_mode_closes_the_tracker_when_urls_only_moved(tmp_path: Path) -> None:
+    """A redirect is not a dead link, so it does not keep the tracker open."""
+    cls_result, list_calls = _run_track_mode(
+        tmp_path,
+        str_report=_STR_MOVED_LINE + "All docstring URLs are reachable\n",
+        str_open='[{"number": 7}]',
+    )
+
+    assert cls_result.returncode == 0, cls_result.stdout + cls_result.stderr
+    assert list_calls == ["issue close 7 --comment All docstring URLs are reachable again."]
 
 
 def test_check_urls_hook_selects_files_the_way_the_script_does() -> None:
