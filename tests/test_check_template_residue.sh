@@ -180,8 +180,47 @@ test_empty_src_fails() {
 }
 
 make_agents() {
-    printf '# A\n\n```\n    main.py                # library core / entry point — rename\n```\n\n- Do not dump everything into `main.py`.\n\n## Placeholder files (remove before 1.0.0)\n' \
+    printf '# A\n\n```\n    main.py                # library core / entry point — rename\n```\n\n- Do not dump everything into `main.py`.\n\n## Placeholder files (remove before 1.0.0)\n\nDelete `main.py`.\n' \
         > "$1/AGENTS.md"
+}
+
+test_legitimate_placeholder_heading_passes() {
+    local str_root
+    str_root="$(make_project)"
+    drop_main "$str_root"
+    printf '# A\n\n## Placeholder files\n\nThe `.gitkeep` files keep domain.py folders.\n\n## Layout\n\n`main.py` is gone.\n' \
+        > "$str_root/AGENTS.md"
+    expect "heading over other files" pass "$str_root" "0 unreachable" --strict
+    rm -rf "$str_root"
+}
+
+test_placeholder_heading_naming_main_fails() {
+    local str_root
+    str_root="$(make_project)"
+    drop_main "$str_root"
+    printf '# A\n\n## Placeholder files: delete main.py\n' > "$str_root/AGENTS.md"
+    expect "main.py in the heading" fail "$str_root" "AGENTS.md:3" --strict
+    rm -rf "$str_root"
+}
+
+test_fenced_comment_does_not_end_the_placeholder_section() {
+    local str_root
+    str_root="$(make_project)"
+    drop_main "$str_root"
+    printf '# A\n\n## Placeholder files\n\n~~~bash\n# remove the example\nrm main.py\n~~~\n' \
+        > "$str_root/AGENTS.md"
+    expect "comment inside a fence" fail "$str_root" "AGENTS.md:3" --strict
+    rm -rf "$str_root"
+}
+
+test_inline_backticks_open_no_fence() {
+    local str_root
+    str_root="$(make_project)"
+    drop_main "$str_root"
+    printf '# A\n\n## Placeholder files\n\n```x```\n\n    ~~~\n\n## Layout\n\n`main.py` is gone.\n' \
+        > "$str_root/AGENTS.md"
+    expect "inline backticks and indented code" pass "$str_root" "0 unreachable" --strict
+    rm -rf "$str_root"
 }
 
 drop_main() {

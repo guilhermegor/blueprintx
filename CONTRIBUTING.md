@@ -686,7 +686,8 @@ hand-copies the updated template files. Before adopting the new `mkdocs.yml` and
    a forgotten legacy page raises a warning that names the file. It fails only a build run
    with `mkdocs build --strict`, which no generated-project step does today.
 2. Change any uppercase `[X]` marker to `[x]`, and give every `[~]` a `<type>/<branch>`; the
-   ledger gate now shares the grammar of `check_specs_structure.sh`.
+   ledger gate now shares the grammar of `check_specs_structure.sh`, except that it still reads a
+   line with four spaces or with inline backticks as a fence.
 3. A branch already in flight with an old-path ledger needs it moved too; there is no
    transitional acceptance.
 
@@ -2060,8 +2061,10 @@ grouped by what they guard.
   `CLAUDE.md`, `features/`, `backlog/`, `_lessons/` (free-form); `features/` holds kebab-case
   directories with a letter and never a change type (dotfiles-dev#442), because `[a-z0-9]`
   alone accepts a bare `447`; each holds `design.md`, `plan.md` or `tasks.md` (`pr.md` is
-  recognised but never sufficient); every task line is `[ ]`, `[~] <type>/<branch>` or `[x]`,
-  outside code fences (a fence closes on the same character, at least as long); `backlog/` is
+  recognised but never sufficient; `pr` followed by a non-letter must be `pr.md` or
+  `pr-<N>-<slug>.md`); every task line is `[ ]`, `[~] <type>/<branch>` or `[x]`, outside fenced
+  and indented code, also inside list items (a fence closes on the same character, at least as
+  long); a file in place of `features/`, `backlog/` or `_lessons/` fails; `backlog/` is
   flat `<kebab-topic>_YYYYMMDD_HHMMSS.md`. `dotglob` and `nullglob` so a hidden entry is not
   walked past. A missing `--root` fails (it would report "no `.specs/`" and succeed), and no
   `.specs/` at all is not an error.

@@ -51,7 +51,9 @@ def test_hot_files_are_excluded_on_both_sides() -> None:
     """A lockfile shared by the merge and a PR does not count as a collision."""
     dict_prs = {1: {"sub/poetry.lock"}, 2: {"x/poetry.lock", "a.py"}}
     list_hit = cls_module.colliding_prs(
-        {"poetry.lock", "a.py"}, dict_pr_files=dict_prs, list_excludes=["poetry.lock"]
+        {"poetry.lock", "sub/poetry.lock", "x/poetry.lock", "a.py"},
+        dict_pr_files=dict_prs,
+        list_excludes=["poetry.lock"],
     )
     assert list_hit == [2]
 

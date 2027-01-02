@@ -48,7 +48,8 @@ published documentation.
   `<N>` is an ordinal inside the feature, **not** the PR number — the body is written before
   the number exists, so the number goes in a header line inside the file. Both are
   recognized but never sufficient: a feature still needs `design.md`, `plan.md` or
-  `tasks.md`. Any other file named `pr…md` (`pr1.md`, `pr_draft.md`, `PR.md`) is a structure error.
+  `tasks.md`. Any other file named `pr`, then a non-letter,
+  then `…md` (`pr1.md`, `pr.old.md`, `PR.md`) is a structure error.
 - `bin/ci/check_specs_structure.sh` enforces every rule above except where a rule is marked
   advisory. It runs in the root pre-commit hook and `scaffold_checks.yml` CI, same
   one-implementation pattern as every other gate in this repo (see the root `CLAUDE.md`),

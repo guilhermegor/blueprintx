@@ -559,6 +559,9 @@ def test_a_clean_tree_prints_what_it_checked(tmp_path: Path) -> None:
     assert "module(s) checked" in _output_at(_run_main(tmp_path), int_expected=0)
 
 
+_STR_VENDOR_POLICY = "layers:\n  model:\n    allow: {pandas: frames}\n"
+
+
 def test_layers_nested_inside_a_package_resolve_via_src_prefix_depth(tmp_path: Path) -> None:
     """lib-minimal nests its layers as ``src/<pkg>/_internal/<layer>/``.
 
@@ -568,9 +571,9 @@ def test_layers_nested_inside_a_package_resolve_via_src_prefix_depth(tmp_path: P
     """
     path_deep = tmp_path / "src" / "mypkg" / "_internal" / "model"
     path_deep.mkdir(parents=True)
-    (path_deep / "probe.py").write_text("import os\n", encoding="utf-8")
+    (path_deep / "probe.py").write_text("import pandas\n", encoding="utf-8")
     (tmp_path / ".layer-policy.yaml").write_text(
-        "src_prefix_depth: 2\n" + _STR_MINIMAL_POLICY, encoding="utf-8"
+        "src_prefix_depth: 2\n" + _STR_VENDOR_POLICY, encoding="utf-8"
     )
 
     assert "module(s) checked" in _output_at(_run_main(tmp_path), int_expected=0)
@@ -584,7 +587,7 @@ def test_the_same_nested_tree_without_the_prefix_is_rejected(tmp_path: Path) -> 
     path_deep = tmp_path / "src" / "mypkg" / "_internal" / "model"
     path_deep.mkdir(parents=True)
     (path_deep / "probe.py").write_text("import pandas\n", encoding="utf-8")
-    (tmp_path / ".layer-policy.yaml").write_text(_STR_MINIMAL_POLICY, encoding="utf-8")
+    (tmp_path / ".layer-policy.yaml").write_text(_STR_VENDOR_POLICY, encoding="utf-8")
 
     int_code, _ = _run_main(tmp_path)
 

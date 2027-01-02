@@ -240,7 +240,7 @@ def test_precommit_registers_safe_directory_for_shared_worktree(tmp_path: Path) 
     path_home.mkdir()
     path_global_cfg = path_home / ".gitconfig"
     subprocess.run(  # noqa: S603
-        [str(_STR_GIT), "init", "-q", str(path_repo)], check=True
+        [str(_STR_GIT), "init", "-q", str(path_repo)], check=True, env=_clean_git_env()
     )
 
     dict_env = {
@@ -600,9 +600,8 @@ def test_gate_reports_a_finding_under_cp1252_stdout(tmp_path: Path) -> None:
     (path_src / "loader.py").write_text('dict_dtypes = {"amount": "float64"}\n', encoding="utf-8")
     dict_env = dict(os.environ)
     dict_env["PYTHONIOENCODING"] = "cp1252"
-    str_python = shutil.which("python3") or shutil.which("python") or "python3"
     cls_run = subprocess.run(  # noqa: S603
-        [str_python, str(_bin_script("check_dtypes.py"))],
+        [sys.executable, str(_bin_script("check_dtypes.py"))],
         cwd=tmp_path,
         env=dict_env,
         capture_output=True,
@@ -990,14 +989,18 @@ def _init_repo_with_one_commit(path_repo: Path) -> str:
 
     path_repo.mkdir(parents=True, exist_ok=True)
     list_identity = ["-c", "user.email=t@t.invalid", "-c", "user.name=t"]
-    subprocess.run([str_git, "init", "-q", str(path_repo)], check=True)  # noqa: S603
+    subprocess.run(  # noqa: S603
+        [str_git, "init", "-q", str(path_repo)], check=True, env=_clean_git_env()
+    )
     (path_repo / "seed.txt").write_text("seed\n", encoding="utf-8")
     subprocess.run(  # noqa: S603
-        [str_git, "-C", str(path_repo), "add", "seed.txt"], check=True
+        [str_git, "-C", str(path_repo), "add", "seed.txt"], check=True, env=_clean_git_env()
     )
     list_commit = [str_git, "-C", str(path_repo), *list_identity]
     list_commit += ["commit", "-q", "--no-verify", "-m", "seed"]
-    subprocess.run(list_commit, check=True, capture_output=True)  # noqa: S603
+    subprocess.run(  # noqa: S603
+        list_commit, check=True, capture_output=True, env=_clean_git_env()
+    )
     return str_git
 
 
@@ -1039,7 +1042,7 @@ def test_clean_index_guard_blocks_a_populated_index(tmp_path: Path) -> None:
     str_git = _init_repo_with_one_commit(path_repo)
     (path_repo / "left_behind.py").write_text("x = 1\n", encoding="utf-8")
     subprocess.run(  # noqa: S603
-        [str_git, "-C", str(path_repo), "add", "left_behind.py"], check=True
+        [str_git, "-C", str(path_repo), "add", "left_behind.py"], check=True, env=_clean_git_env()
     )
 
     cls_result = _run("check_clean_index.sh", cwd=path_repo)
@@ -1240,7 +1243,9 @@ def test_check_urls_uses_the_seeded_cache_inside_a_git_work_tree(tmp_path: Path)
     Without the ``URL_CHECK_CACHE_DIR`` isolation in ``_run_url_hook`` the hook would look in
     the git common dir, miss the seed and fetch the URL live instead.
     """
-    subprocess.run([str(_STR_GIT), "init", "-q", str(tmp_path)], check=True)  # noqa: S603
+    subprocess.run(  # noqa: S603
+        [str(_STR_GIT), "init", "-q", str(tmp_path)], check=True, env=_clean_git_env()
+    )
     (tmp_path / "module_under_test.py").write_text(
         DICT_DOCSTRING_SHAPES["one_line"], encoding="utf-8"
     )
@@ -1684,9 +1689,8 @@ def _run_py_gate(str_gate: str, *, path_root: Path) -> subprocess.CompletedProce
     subprocess.CompletedProcess
         The completed run, stdout and stderr captured as text.
     """
-    str_python = shutil.which("python3") or shutil.which("python") or "python3"
     return subprocess.run(  # noqa: S603
-        [str_python, str(_bin_script(str_gate))],
+        [sys.executable, str(_bin_script(str_gate))],
         cwd=path_root,
         capture_output=True,
         encoding="utf-8",
@@ -1845,9 +1849,8 @@ def _run_docs_code_refs_gate(path_root: Path) -> subprocess.CompletedProcess:
     subprocess.CompletedProcess
         The completed run, stdout and stderr captured as text.
     """
-    str_python = shutil.which("python3") or shutil.which("python") or "python3"
     return subprocess.run(  # noqa: S603
-        [str_python, str(_bin_script("check_docs_code_refs.py")), "--root", str(path_root)],
+        [sys.executable, str(_bin_script("check_docs_code_refs.py")), "--root", str(path_root)],
         capture_output=True,
         encoding="utf-8",
         errors="replace",
@@ -2473,9 +2476,8 @@ def _run_template_drift(list_args: list[str]) -> subprocess.CompletedProcess:
     subprocess.CompletedProcess
         The completed run, stdout and stderr captured as text.
     """
-    str_python = shutil.which("python3") or shutil.which("python") or "python3"
     return subprocess.run(  # noqa: S603
-        [str_python, str(_bin_script("check_template_drift.py")), *list_args],
+        [sys.executable, str(_bin_script("check_template_drift.py")), *list_args],
         capture_output=True,
         encoding="utf-8",
         errors="replace",
@@ -3117,7 +3119,9 @@ def _run_url_hook_with_stub_curl(
 @pytest.mark.skipif(_STR_GIT is None, reason="git not available -- integration guard only")
 def test_check_urls_cache_defaults_to_the_git_common_dir(tmp_path: Path) -> None:
     """With no override, a probed URL is cached under ``.git/url_check_cache``."""
-    subprocess.run([str(_STR_GIT), "init", "-q", str(tmp_path)], check=True)  # noqa: S603
+    subprocess.run(  # noqa: S603
+        [str(_STR_GIT), "init", "-q", str(tmp_path)], check=True, env=_clean_git_env()
+    )
     path_bin = tmp_path / "stubs"
     path_bin.mkdir()
     _stub_curl_returning_404(path_bin)
@@ -3767,7 +3771,7 @@ def test_unparseable_dependency_never_reaches_the_success_message(tmp_path: Path
         encoding="utf-8",
     )
     str_script = (
-        f'export PROJECT_ROOT="{tmp_path}" PYTHON="{sys.executable}"; '
+        f'export PROJECT_ROOT="{tmp_path}" PYTHON="{Path(sys.executable).as_posix()}"; '
         f'source "{path_lib}/common.sh"; source "{path_lib}/bootstrap.sh"; '
         f'source "{path_lib}/pip_fallback.sh"; '
         "pip_fallback_ensure_toml_reader() { return 0; }; "
@@ -3919,7 +3923,10 @@ def _run_merge(path_root: Path, *, path_repo: Path) -> subprocess.CompletedProce
     )
 
 
-@pytest.mark.skipif(_PATH_MERGE_SCRIPT is None, reason="git_merge_to_main.sh ships offline only")
+@pytest.mark.skipif(
+    _PATH_MERGE_SCRIPT is None or _STR_GIT is None,
+    reason="needs git and git_merge_to_main.sh, which ships offline only",
+)
 def test_merge_checkpoint_passes_gitlint_for_a_long_branch_name(tmp_path: Path) -> None:
     """A 40+ character branch must not push the checkpoint title past 72 or drop its body."""
     path_repo = _merge_repo(
@@ -3935,7 +3942,10 @@ def test_merge_checkpoint_passes_gitlint_for_a_long_branch_name(tmp_path: Path) 
     assert (path_repo / "docs" / "checkpoints.md").exists()
 
 
-@pytest.mark.skipif(_PATH_MERGE_SCRIPT is None, reason="git_merge_to_main.sh ships offline only")
+@pytest.mark.skipif(
+    _PATH_MERGE_SCRIPT is None or _STR_GIT is None,
+    reason="needs git and git_merge_to_main.sh, which ships offline only",
+)
 def test_merge_rejected_first_checkpoint_leaves_no_checkpoints_file(tmp_path: Path) -> None:
     """A rejected first-merge checkpoint commit must restore the tree to its pre-run state."""
     path_repo = _merge_repo(
