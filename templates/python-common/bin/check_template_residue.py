@@ -27,8 +27,10 @@ RE_NAME_SEPARATORS = re.compile(r"[-_.]+")
 RE_STALE_AGENTS = re.compile(
     r"^\s*main\.py\s+# library core / entry point"
     r"|dump everything into `main\.py`"
-    r"|^#+\s+Placeholder files\b",
 )
+RE_PLACEHOLDER_HEADING = re.compile(r"^(#+)\s+Placeholder files\b")
+RE_MAIN_FILE = re.compile(r"\bmain\.py\b")
+RE_FENCE = re.compile(r"^ {0,3}(`{3,}(?=[^`]*$)|~{3,})(.*)$")
 
 
 def is_placeholder(path_file: pathlib.Path) -> bool:
@@ -104,6 +106,58 @@ def project_packages(
     return (set_named & set_shipped) or set_shipped
 
 
+def section_lines(list_lines: list[str], *, int_level: int) -> list[str]:
+    """Cut the lines of a section at the next heading of its level or higher.
+
+    Parameters
+    ----------
+    list_lines : list of str
+        The lines after the section's heading.
+    int_level : int
+        The number of ``#`` of that heading.
+
+    Returns
+    -------
+    list of str
+        The section's lines; a heading-like line inside a fenced block does not end it.
+    """
+    re_end = re.compile(rf"^#{{1,{int_level}}}\s")
+    str_open = ""
+    for int_index, str_text in enumerate(list_lines):
+        if not str_open and re_end.match(str_text):
+            return list_lines[:int_index]
+        cls_fence = RE_FENCE.match(str_text)
+        if not str_open:
+            str_open = cls_fence[1] if cls_fence else ""
+        elif cls_fence and cls_fence[1].startswith(str_open) and not cls_fence[2].strip():
+            str_open = ""
+    return list_lines
+
+
+def is_stale_line(list_lines: list[str], *, int_index: int) -> bool:
+    """Say whether an ``AGENTS.md`` line describes the deleted placeholder ``main.py``.
+
+    Parameters
+    ----------
+    list_lines : list of str
+        The file's lines.
+    int_index : int
+        The line to judge.
+
+    Returns
+    -------
+    bool
+        True for a stale instruction, and for a ``Placeholder files`` heading whose section
+        or its own text names ``main.py``; the same heading over other files is legitimate.
+    """
+    str_line = list_lines[int_index]
+    cls_heading = RE_PLACEHOLDER_HEADING.match(str_line)
+    if not cls_heading:
+        return bool(RE_STALE_AGENTS.search(str_line))
+    list_section = section_lines(list_lines[int_index + 1 :], int_level=len(cls_heading[1]))
+    return any(RE_MAIN_FILE.search(str_text) for str_text in [str_line, *list_section])
+
+
 def stale_agents_lines(
     path_root: pathlib.Path, *, dict_modules: dict[str, pathlib.Path]
 ) -> list[str]:
@@ -132,7 +186,7 @@ def stale_agents_lines(
     return [
         f"AGENTS.md:{int_line}: {str_text.strip()}"
         for int_line, str_text in enumerate(list_lines, start=1)
-        if RE_STALE_AGENTS.search(str_text)
+        if is_stale_line(list_lines, int_index=int_line - 1)
     ]
 
 

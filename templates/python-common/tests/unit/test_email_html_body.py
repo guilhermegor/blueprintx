@@ -170,6 +170,9 @@ def test_to_html_body_tag_lookalike_is_escaped_as_plain_text_literal(
     assert to_html_body(str_text) == str_expected
 
 
+_FLOAT_LINEAR_BUDGET_SECONDS = 0.5
+
+
 @pytest.mark.parametrize(
     "str_body",
     ["<p" + " " * 50000 + "x", "<p" + " a=b" * 20000, "<p a" + " " * 50000 + "/" + " " * 50000],
@@ -189,4 +192,4 @@ def test_to_html_body_long_whitespace_input_completes_quickly(str_body: str) -> 
     float_start = time.perf_counter()
     to_html_body(str_body)
 
-    assert time.perf_counter() - float_start < 0.5
+    assert time.perf_counter() - float_start < _FLOAT_LINEAR_BUDGET_SECONDS

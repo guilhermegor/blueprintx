@@ -5827,7 +5827,7 @@ def test_body_finding_with_no_reply_still_fails() -> None:
         _carry_review(_outside_diff_body("src/a.py", str_line="40"), str_submitted=_CARRY_FIRST),
         _carry_review(_outside_diff_body("src/a.py", str_line="52"), str_submitted=_CARRY_SECOND),
     ]
-    assert len(_body_problems(list_reviews, list_notices=[])) == 2
+    assert len(_body_problems(list_reviews, list_notices=[])) == len(list_reviews)
 
 
 def _first_finding(str_line: str) -> dict[str, str]:
@@ -5872,11 +5872,14 @@ def test_two_findings_sharing_one_key_are_not_carried_by_one_answer() -> None:
     assert len(_body_problems(list_reviews, list_notices=list_notices)) == 1
 
 
+_INT_ORIGINAL_AND_APPENDED = 2
+
+
 def test_the_duplicate_key_body_really_parses_two_blocks() -> None:
     """Guard for the multiplicity test: the appended block must parse, or it proves nothing."""
     str_block = _outside_diff_body("src/a.py", str_line="90").split("\n", 2)[2]
     str_body = _outside_diff_body("src/a.py", str_line="52") + str_block
-    assert len(_load_gate().body_findings(str_body)) == 2
+    assert len(_load_gate().body_findings(str_body)) == _INT_ORIGINAL_AND_APPENDED
 
 
 def test_an_escalated_severity_is_not_carried() -> None:
@@ -5900,7 +5903,7 @@ def _answered_plus_new_body() -> str:
 
 def test_the_answered_plus_new_body_really_parses_two_blocks() -> None:
     """Guard for the test below: the appended block must parse, or it proves nothing."""
-    assert len(_load_gate().body_findings(_answered_plus_new_body())) == 2
+    assert len(_load_gate().body_findings(_answered_plus_new_body())) == _INT_ORIGINAL_AND_APPENDED
 
 
 def test_an_answered_finding_plus_a_new_one_is_not_carried() -> None:
@@ -5947,7 +5950,7 @@ def test_a_review_without_submitted_at_never_carries_a_later_one() -> None:
         _carry_review(_outside_diff_body("src/a.py", str_line="52"), str_submitted=_CARRY_SECOND),
     ]
     list_notices = [_notice("someone", str_body=_BODY_REPLY, str_created="2026-01-03T00:00:00Z")]
-    assert len(_body_problems(list_reviews, list_notices=list_notices)) == 2
+    assert len(_body_problems(list_reviews, list_notices=list_notices)) == len(list_reviews)
 
 
 def _partly_new_problems(str_second_body: str) -> list[str]:
@@ -6017,7 +6020,8 @@ def test_a_truncated_new_finding_list_is_exactly_the_cap_long() -> None:
 
 def test_the_many_new_body_really_parses_nine_blocks() -> None:
     """Guard for the truncation tests: every appended block must parse, or they prove nothing."""
-    assert len(_load_gate().body_findings(_answered_plus_many_new_body(8))) == 9
+    int_new = 8
+    assert len(_load_gate().body_findings(_answered_plus_many_new_body(int_new))) == int_new + 1
 
 
 def test_a_short_new_finding_list_has_no_ellipsis() -> None:

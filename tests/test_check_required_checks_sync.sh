@@ -190,7 +190,7 @@ expect "a malformed branches value is a clean finding, not a traceback" 1 "Base 
 
 fixture
 printf 'name: d\non: pull_request\njobs:\n  call:\n    uses: ./.github/workflows/x.yml\n' >"$str_tmp/wf/d.yml"
-expect "reusable-workflow job fails loudly" 1 "unsupported"
+expect "reusable-workflow job fails loudly" 1 "cannot be told here"
 
 fixture
 printf 'name: e\non: pull_request_target\njobs:\n  t:\n    name: Target gate\n    runs-on: x\n    steps: []\n' >"$str_tmp/wf/e.yml"
@@ -339,7 +339,7 @@ cat >"$str_tmp/wf/poster.yml" <<'EOF'
 name: Poster
 on:
   workflow_run:
-    workflows: ["Other"]
+    workflows: ["a"]
     types: [completed]
 jobs:
   post:
@@ -448,6 +448,159 @@ printf 'name: Poster\non:\n  pull_request_target:\njobs:\n  post:\n    runs-on: 
 int_rc=0
 str_out="$(run_gate)" || int_rc=$?
 check "default mode: a continuation with trailing space is joined" "$int_rc" 0 "findings=0" "$str_out"
+
+poster() {
+	printf 'name: Poster\non:\n  %s\njobs:\n  post:\n    runs-on: ubuntu-latest\n    %s\n    steps:\n      - %s\n        run: gh api repos/o/r/check-runs -f name="Review threads answered"\n' \
+		"$1" "$2" "$3" >"$str_tmp/wf/poster.yml"
+	list_mode "Review threads answered"
+}
+
+str_pr='pull_request_target:'
+fixture
+while IFS=';' read -r str_desc str_on str_job str_step int_want; do
+	poster "$str_on" "$str_job" "$str_step"
+	str_needle="is posted by no workflow"
+	[ "$int_want" -eq 1 ] || str_needle="findings=0"
+	check "producer: $str_desc" "$int_rc" "$int_want" "$str_needle" "$str_out"
+done <<CASES
+a closed-only trigger is refused;pull_request_target: {types: [closed]};if: always();id: p;1
+a path filter is refused;pull_request: {paths: [src/**]};if: always();id: p;1
+a review-only job is refused;$str_pr;if: startsWith(github.event_name, 'pull_request_review');id: p;1
+a step that never runs is refused;$str_pr;if: true;if: false;1
+a step that may run counts;$str_pr;if: true;if: x.y;0
+a relay of an unknown workflow is refused;workflow_run: {workflows: [nightly]};if: true;id: p;1
+a relay with a branch filter is refused;workflow_run: {workflows: [a], branches: [main]};if: true;id: p;1
+a relay of a PR workflow counts;workflow_run: {workflows: [a]};if: true;id: p;0
+a job that needs an unreachable job is refused;$str_pr;needs: gone;id: p;1
+CASES
+
+fixture
+printf '  skipped:\n    if: false\n    runs-on: x\n    steps: []\n  woken:\n    name: Woken\n    needs: skipped\n    if: always()\n    runs-on: x\n    steps: []\n  literal:\n    name: Literal true\n    if: true\n    runs-on: x\n    steps: []\n' >>"$str_tmp/wf/a.yml"
+list_mode "Woken"
+check "list mode: always() runs after a skipped dependency" "$int_rc" 0 "findings=0" "$str_out"
+list_mode "Literal true"
+check "list mode: if: true is unconditional" "$int_rc" 0 "findings=0" "$str_out"
+check "list mode: says the live ruleset was not read" "$int_rc" 0 "not with the live ruleset" "$str_out"
+
+fixture
+printf 'name: d\non: pull_request\njobs:\n  call:\n    uses: ./x.yml\n' >"$str_tmp/wf/d.yml"
+list_mode "Lint gate"
+check "list mode: an unrelated reusable workflow does not fail" "$int_rc" 0 "::notice::not checked" "$str_out"
+
+fixture
+printf 'name: z\non: pull_request\njobs:\n  t:\n    name: Not a workflow\n    runs-on: x\n    steps: []\n' >"$str_tmp/wf/x.yml.toml"
+expect "a file GitHub does not read is ignored" 0 "findings=0"
+
+fixture
+printf '{"classic": [' >"$str_tmp/exp.json"
+expect "invalid JSON in the expected file fails" 1 "failing closed"
+rm "$str_tmp/exp.json"
+expect "a missing expected file fails" 1 "failing closed"
+fixture
+printf '{"classic": 1, "ruleset": []}' >"$str_tmp/exp.json"
+expect "a non-list layer fails" 1 "failing closed"
+fixture
+printf 'external|App check|x\n' >"$str_tmp/policy.txt"
+expected '"App check"' ''
+rm -rf "$str_tmp/wf"
+expect "a missing workflows directory fails" 1 "no workflows directory"
+
+str_case="if: github.event_name != 'Pull_Request'"
+str_prefix="if: \${{ !startsWith(github.event_name, 'PULL') }}"
+fixture
+printf '  cased:\n    name: Cased\n    %s\n    runs-on: x\n    steps: []\n  prefixed:\n    name: Prefixed\n    %s\n    runs-on: x\n    steps: []\n' \
+	"$str_case" "$str_prefix" >>"$str_tmp/wf/a.yml"
+printf '  skipped:\n    if: false\n    runs-on: x\n    steps: []\n  quoted:\n    name: Quoted\n    needs: skipped\n    %s\n    runs-on: x\n    steps: []\n' \
+	"if: github.event_name != 'success()'" >>"$str_tmp/wf/a.yml"
+list_mode "Cased"
+check "list mode: == and != ignore case, as on GitHub" "$int_rc" 1 "no unconditional PR job emits it: Cased" "$str_out"
+list_mode "Prefixed"
+check "list mode: startsWith ignores case, as on GitHub" "$int_rc" 1 "no unconditional PR job emits it: Prefixed" "$str_out"
+list_mode "Quoted"
+check "list mode: a status function inside a string is no call" "$int_rc" 1 "no unconditional PR job emits it: Quoted" "$str_out"
+
+relay() {
+	printf 'name: %s\non:\n  workflow_run: {workflows: [%s]}\njobs: {}\n' "$1" "$2" >"$str_tmp/wf/$1.yml"
+}
+
+str_from_relay="if: github.event.workflow_run.event == 'workflow_run'"
+str_from_pr="if: github.event.workflow_run.event == 'pull_request'"
+fixture
+relay r1 a
+relay r2 r1
+relay r3 r2
+while IFS=';' read -r str_desc str_source str_job int_want; do
+	poster "workflow_run: {workflows: [$str_source]}" "$str_job" "id: p"
+	str_needle="is posted by no workflow"
+	[ "$int_want" -eq 1 ] || str_needle="findings=0"
+	check "relay chain: $str_desc" "$int_rc" "$int_want" "$str_needle" "$str_out"
+done <<CASES
+a second relay counts;r1;$str_from_relay;0
+a second relay does not see the first event;r1;$str_from_pr;1
+the third level counts;r2;$str_from_relay;0
+a fourth level is past GitHub's limit;r3;id: j;1
+CASES
+fixture
+relay r1 r2
+relay r2 r1
+poster "workflow_run: {workflows: [r1]}" "id: j" "id: p"
+check "relay chain: a cycle ends and is refused" "$int_rc" 1 "is posted by no workflow" "$str_out"
+
+fixture
+printf 'name: CI\non: pull_request\njobs: {}\n' >"$str_tmp/wf/c.yml"
+printf 'name: CI\non: push\njobs: {}\n' >"$str_tmp/wf/z.yml"
+poster "workflow_run: {workflows: [CI]}" "id: j" "id: p"
+check "relay: a namesake does not hide the PR source" "$int_rc" 0 "findings=0" "$str_out"
+
+fixture
+printf 'on: pull_request\njobs: {}\n' >"$str_tmp/wf/u.yml"
+poster "workflow_run: {workflows: [.github/workflows/u.yml]}" "id: j" "id: p"
+check "relay: an unnamed source is named by its path" "$int_rc" 0 "findings=0" "$str_out"
+poster "workflow_run: {workflows: [u.yml]}" "id: j" "id: p"
+check "relay: the bare file name is no workflow name" "$int_rc" 1 "is posted by no workflow" "$str_out"
+
+fixture
+printf '  skipped:\n    if: false\n    runs-on: x\n    steps: []\n  woken:\n    needs: skipped\n    if: always()\n    runs-on: x\n    steps: []\n  after:\n    name: After woken\n    needs: woken\n    runs-on: x\n    steps: []\n' >>"$str_tmp/wf/a.yml"
+list_mode "After woken"
+check "list mode: success() looks at every ancestor, not only direct needs" "$int_rc" 1 "no unconditional PR job emits it: After woken" "$str_out"
+
+conditional() {
+	fixture
+	printf '  probe:\n    name: Probe\n    if: >-\n      %s\n    runs-on: x\n    steps: []\n' "$1" >>"$str_tmp/wf/a.yml"
+	list_mode "Probe"
+}
+while IFS= read -r str_if; do
+	conditional "$str_if"
+	check "list mode: never unconditional: $str_if" "$int_rc" 1 "no unconditional PR job emits it: Probe" "$str_out"
+done <<'CASES'
+${{ !github.event_name == 'push' }}
+${{ !(false) == 'b' }}
+!startsWith(github.event_name, 'issue') == false
+(true || github.ref) == (true || github.ref)
+${{ true || false }} || ${{ false }}
+true || ${{ false }}
+TRUE
+CASES
+while IFS= read -r str_if; do
+	conditional "$str_if"
+	check "list mode: still unconditional: $str_if" "$int_rc" 0 "findings=0" "$str_out"
+done <<'CASES'
+${{ !false }}
+${{ !!true }}
+!(github.event_name == 'push' || github.event_name == 'schedule')
+!startsWith(github.event_name, 'issue') && (github.event_name != 'push' || github.x)
+CASES
+
+fixture
+printf '  skipped:\n    if: false\n    runs-on: x\n    steps: []\n  probe:\n    name: Probe\n    needs: skipped\n    if: "!success()"\n    runs-on: x\n    steps: []\n' >>"$str_tmp/wf/a.yml"
+list_mode "Probe"
+check "list mode: !success() after a skipped job is not known" "$int_rc" 1 "no unconditional PR job emits it: Probe" "$str_out"
+
+fixture
+list_mode ""
+int_rc=0
+str_out="$(python3 "$GATE" --workflows "$str_tmp/nowhere" --required-list "$str_tmp/req.txt" 2>&1)" || int_rc=$?
+check "list mode: a missing workflows directory fails, with an empty list too" "$int_rc" 1 "no workflows directory" "$str_out"
 
 for str_tier in python-common ts-common bash-cli; do
 	int_rc=0

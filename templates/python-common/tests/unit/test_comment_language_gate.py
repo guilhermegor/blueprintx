@@ -184,7 +184,7 @@ def test_a_quotation_spanning_lines_does_not_charge_the_comment() -> None:
 def test_a_blank_line_separates_two_blocks() -> None:
     """Joining must not run past a non-comment line, or unrelated comments merge."""
     str_source = "# first block\nx = 1\n# second block\n"
-    assert len(gate.marker_comments(str_source, str_marker="#")) == 2
+    assert len(gate.marker_comments(str_source, str_marker="#")) == str_source.count("#")
 
 
 def test_redaction_preserves_length_so_offsets_survive() -> None:
