@@ -197,3 +197,24 @@ def test_check_requirement_with_no_modules_passes(monkeypatch: pytest.MonkeyPatc
 
 if __name__ == "__main__":
     pytest.main([__file__])
+
+
+def test_a_broken_module_beside_a_working_one_is_named(
+    monkeypatch: pytest.MonkeyPatch, *, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The failing module is printed, so a needed one is not discovered only at runtime.
+
+    Parameters
+    ----------
+    monkeypatch : pytest.MonkeyPatch
+        Replaces the metadata lookup.
+    capsys : pytest.CaptureFixture[str]
+        Captures the warning.
+    """
+    monkeypatch.setattr(
+        MODULE, "top_level_imports", lambda _: ["json", "module_that_does_not_exist"]
+    )
+
+    MODULE.check_requirement("pytest>=8")
+
+    assert "module_that_does_not_exist" in capsys.readouterr().err

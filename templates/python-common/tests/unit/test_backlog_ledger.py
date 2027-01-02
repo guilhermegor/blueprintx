@@ -810,7 +810,7 @@ def _stub_show(str_ref: str, *, str_path: str) -> str:
     ----------
     str_ref : str
         ``STR_INDEX_REF`` (the new content) or anything else (the merge-base content).
-    _str_path : str
+    str_path : str
         Unused — ``show``'s real signature, kept for ``monkeypatch.setattr`` compatibility.
 
     Returns
@@ -961,6 +961,7 @@ def path_mid_merge(tmp_path: Path, *, monkeypatch: pytest.MonkeyPatch) -> Path:
     pathlib.Path
         The repository, left mid-merge.
     """
+    monkeypatch.delenv("GITHUB_BASE_REF", raising=False)
     _git_in(tmp_path, "init", "-q", "--initial-branch=main")
     _git_in(tmp_path, "config", "user.email", "t@example.com")
     _git_in(tmp_path, "config", "user.name", "t")

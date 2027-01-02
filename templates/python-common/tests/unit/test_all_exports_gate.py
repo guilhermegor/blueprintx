@@ -650,8 +650,8 @@ def test_internal_all_changed_after_assignment_is_not_trusted(
             "import sys\nclass A:\n    def d(self):\n        self = sys\n        self.modules\n",
             True,
         ),
-        ("try:\n    __all__ = ['Other']\nexcept ImportError:\n    pass\n", False),
-        ("if True:\n    __all__ = ['Other']\n", False),
+        ("try:\n    __all__ = ['Other']\nexcept ImportError:\n    pass\n", True),
+        ("if True:\n    __all__ = ['Other']\n", True),
         ("class A:\n    def d(self):\n        return vars(self)\n", False),
         ("class A:\n    async def d(self):\n        setattr(self, 'Priv', 1)\n", False),
         ("def f():\n    (Priv := 1)\n    return lambda: (Priv := 2)\n", False),
@@ -1702,3 +1702,46 @@ def test_a_placeholder_rebound_inside_a_later_block_is_a_definition(tmp_path: Pa
         ),
     )
     assert "'parse'" in _sole(_load_gate().check_package(path_init))
+
+
+def test_internal_all_inside_a_block_is_not_trusted(tmp_path: Path) -> None:
+    """An ``__all__`` under an ``if`` may not exist, and the star import then brings all."""
+    path_init = _tree(
+        tmp_path,
+        str_init='from ._internal.config import *\n__all__ = ["Priv"]\n',
+        dict_files={
+            "_internal/__init__.py": "",
+            "_internal/config.py": "Priv = 1\nif False:\n    __all__ = []\n",
+        },
+    )
+    assert "'Priv'" in _sole(_load_gate().check_package(path_init))
+
+
+def test_a_write_through_the_globals_of_self_is_dynamic(tmp_path: Path) -> None:
+    """``self.__globals__`` reaches the module namespace when the method is called unbound."""
+    path_init = _tree(
+        tmp_path,
+        str_init='from ._internal.config import *\n__all__ = ["Priv"]\n',
+        dict_files={
+            "_internal/__init__.py": "",
+            "_internal/config.py": (
+                "class W:\n    def write(self):\n        self.__globals__['Priv'] = 1\n\n\n"
+                "W.write(lambda: None)\n"
+            ),
+        },
+    )
+    assert "'Priv'" in _sole(_load_gate().check_package(path_init))
+
+
+def test_a_local_all_inside_a_block_is_not_the_module_one(tmp_path: Path) -> None:
+    """A helper under ``if`` that names a local ``__all__`` leaves the star import alone."""
+    path_init = _tree(
+        tmp_path,
+        str_init='from ._internal.config import *\nfrom .member import *\n__all__ = ["Doc"]\n',
+        dict_files={
+            "_internal/__init__.py": "",
+            "_internal/config.py": "if True:\n    def _helper():\n        __all__ = []\n",
+            "member.py": "class Doc:\n    pass\n",
+        },
+    )
+    assert _load_gate().check_package(path_init) == []

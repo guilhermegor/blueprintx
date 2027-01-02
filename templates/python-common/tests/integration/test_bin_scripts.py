@@ -1069,7 +1069,7 @@ def test_clean_index_guard_is_inert_off_a_git_tree(tmp_path: Path) -> None:
     assert cls_result.returncode == 0
 
 
-def test_poe_exec_resolves_the_print_status_it_calls() -> None:
+def test_poe_exec_resolves_the_print_status_it_calls(tmp_path: Path) -> None:
     """``poe_exec.sh`` must source the lib defining ``print_status``, which it calls.
 
     Inherited from the ``tasks.sh`` test this replaces, because the DEFECT outlived the file.
@@ -1083,7 +1083,18 @@ def test_poe_exec_resolves_the_print_status_it_calls() -> None:
     through, and its unresolved-Poe path is nothing but ``print_status`` calls -- the branch that
     runs on the machine LEAST able to diagnose it. An unsourced lib would turn a readable
     "install poe like this" into ``command not found``.
+
+    The stub Poetry answers ``--version`` and fails everything else, so a machine with neither
+    tool never reaches the branch that installs Poetry from the network.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Pytest throwaway dir that holds the stub.
     """
+    path_stub = tmp_path / "poetry"
+    path_stub.write_text('#!/bin/bash\n[ "$1" = --version ]\n', encoding="utf-8")
+    path_stub.chmod(0o755)
     str_bash = shutil.which("bash") or "bash"
     path_exec = Path(__file__).resolve().parents[2] / "bin" / "poe_exec.sh"
     cls_result = subprocess.run(  # noqa: S603
@@ -1092,6 +1103,7 @@ def test_poe_exec_resolves_the_print_status_it_calls() -> None:
         encoding="utf-8",
         check=False,
         cwd=str(path_exec.parents[1]),
+        env={**os.environ, "LC_ALL": "C", "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"},
     )
     str_output = cls_result.stdout + cls_result.stderr
     assert "print_status: command not found" not in str_output

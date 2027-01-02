@@ -1654,6 +1654,45 @@ _NOTICE_RANGE_ONLY = _NOTICE_CLEAN_SUMMARY.replace("final_review_risk_coverage:"
 
 
 @pytest.mark.parametrize(
+    ("str_body", "bool_accepted"),
+    [
+        (f"{_NOTICE_CLEAN_SUMMARY}\nSummary: add rate limiting to the API.", True),
+        (f"{_NOTICE_CLEAN_SUMMARY}\nReview rate limited.", False),
+        (f"{_NOTICE_RANGE_ONLY}\nRate limit exceeded.", False),
+    ],
+    ids=["summary-topic-with-marker", "known-refusal-with-marker", "reworded-refusal"],
+)
+def test_a_rate_limit_mention_passes_only_beside_the_head_marker(
+    str_body: str, *, bool_accepted: bool
+) -> None:
+    """A generic mention is content only where the notice proves the head was reviewed."""
+    bool_done = _load_gate().reviewer_declared_completion(
+        [_notice("coderabbitai", str_body=str_body, str_created="2026-01-02T00:00:00Z")],
+        set_roster=_ROSTER_NORMALISED,
+        str_push_time=_HEAD_DATE,
+        str_head_oid=_STATED_HEAD,
+    )
+
+    assert bool_done is bool_accepted
+
+
+def test_a_refusal_posted_after_the_push_is_not_a_review() -> None:
+    """A limit notice naming the head's range is refused however new it is."""
+    assert not _load_gate().reviewer_declared_completion(
+        [
+            _notice(
+                "coderabbitai",
+                str_body=f"{_NOTICE_RANGE_ONLY}\nReview rate limited.",
+                str_created="2026-01-02T00:00:00Z",
+            )
+        ],
+        set_roster=_ROSTER_NORMALISED,
+        str_push_time=_HEAD_DATE,
+        str_head_oid=_STATED_HEAD,
+    )
+
+
+@pytest.mark.parametrize(
     ("str_body", "str_created", "bool_accepted"),
     [
         pytest.param(_NOTICE_RANGE_ONLY, "2025-12-31T00:00:00Z", False, id="range-only-old"),
@@ -1838,6 +1877,7 @@ def test_a_superseded_completion_does_not_satisfy_the_gate() -> None:
             set_reviewers=_ROSTER,
             str_pr_author="h",
             str_head_oid=_HEAD,
+            str_push_time=_HEAD_DATE,
             str_head_date=_HEAD_DATE,
             list_notices=[
                 _notice("coderabbitai", str_body=_NOTICE_PERFORMED),
@@ -1880,6 +1920,7 @@ def test_the_already_reviewed_footnote_never_satisfies_the_gate(str_notice: str)
             set_reviewers=_ROSTER,
             str_pr_author="h",
             str_head_oid=_HEAD,
+            str_push_time=_HEAD_DATE,
             str_head_date=_HEAD_DATE,
             list_notices=[_notice("coderabbitai", str_body=str_notice)],
         )
@@ -2131,6 +2172,7 @@ def test_a_file_cap_decline_is_still_a_failure() -> None:
         set_reviewers=_ROSTER,
         str_pr_author="h",
         str_head_oid=_HEAD,
+        str_push_time=_HEAD_DATE,
         list_notices=[_notice("coderabbitai", str_body=_FILE_CAP_NOTICE)],
     )
     assert str_problem is not None
@@ -2144,6 +2186,7 @@ def test_a_file_cap_decline_message_tells_the_author_to_split_the_pr() -> None:
         set_reviewers=_ROSTER,
         str_pr_author="h",
         str_head_oid=_HEAD,
+        str_push_time=_HEAD_DATE,
         list_notices=[_notice("coderabbitai", str_body=_FILE_CAP_NOTICE)],
     )
     assert "Split this PR" in str_problem
@@ -2157,6 +2200,7 @@ def test_a_file_cap_decline_message_does_not_read_like_a_missing_reviewer() -> N
         set_reviewers=_ROSTER,
         str_pr_author="h",
         str_head_oid=_HEAD,
+        str_push_time=_HEAD_DATE,
         list_notices=[_notice("coderabbitai", str_body=_FILE_CAP_NOTICE)],
     )
     assert "never ran" not in str_problem
@@ -2174,6 +2218,7 @@ def test_a_reworded_notice_still_fails_rather_than_silently_passing() -> None:
         set_reviewers=_ROSTER,
         str_pr_author="h",
         str_head_oid=_HEAD,
+        str_push_time=_HEAD_DATE,
         list_notices=[_notice("coderabbitai", str_body="too many files, sorry")],
     )
     assert str_problem is not None
@@ -2213,6 +2258,7 @@ def test_a_bot_detected_decline_gets_the_generic_remedy_not_split_advice() -> No
         set_reviewers=_ROSTER,
         str_pr_author="h",
         str_head_oid=_HEAD,
+        str_push_time=_HEAD_DATE,
         list_notices=[_notice("coderabbitai", str_body=_BOT_DETECTED_NOTICE)],
     )
     assert "Split this PR" not in str_problem
@@ -2227,6 +2273,7 @@ def test_a_bot_detected_decline_still_fails_the_gate() -> None:
             set_reviewers=_ROSTER,
             str_pr_author="h",
             str_head_oid=_HEAD,
+            str_push_time=_HEAD_DATE,
             list_notices=[_notice("coderabbitai", str_body=_BOT_DETECTED_NOTICE)],
         )
         is not None
@@ -4714,6 +4761,7 @@ def test_main_carried_review_still_owes_a_later_findings_body(
     }
     monkeypatch.setattr(cls_gate, "fetch_pull_request", lambda *_, **__: dict_pr)
     monkeypatch.setattr(cls_gate, "fetch_patch_fingerprint", lambda *_, **__: "same patch")
+    monkeypatch.setattr(cls_gate, "fetch_head_push_time", lambda *_, **__: "")
     assert cls_gate.main([]) == int_expected
 
 
@@ -4761,6 +4809,7 @@ def _carried_main(tmp_path: Path, *, monkeypatch: pytest.MonkeyPatch, list_argv:
     }
     monkeypatch.setattr(cls_gate, "fetch_pull_request", lambda *_, **__: dict_pr)
     monkeypatch.setattr(cls_gate, "fetch_patch_fingerprint", lambda *_, **__: "same patch")
+    monkeypatch.setattr(cls_gate, "fetch_head_push_time", lambda *_, **__: "")
     return cls_gate.main(list_argv)
 
 

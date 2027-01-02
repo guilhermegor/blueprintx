@@ -485,3 +485,125 @@ def test_yield_inside_a_nested_function_does_not_make_the_outer_a_generator(
 ) -> None:
     """Only the function's own ``yield`` counts; a nested generator does not."""
     assert _run(tmp_path, str_dir="src", str_source=_GENERATOR_WITH_NESTED_RETURN).returncode == 0
+
+
+def test_a_decorator_that_only_shares_the_overload_name_exempts_nothing(*, tmp_path: Path) -> None:
+    """Without the ``typing`` import, ``@overload`` is an ordinary decorator."""
+    str_source = '"""M."""\n\n\n@overload\ndef f() -> int:\n    return 1\n'
+
+    assert _run(tmp_path, str_dir="src", str_source=str_source).returncode == 1
+
+
+def test_an_overload_name_bound_again_after_the_import_exempts_nothing(*, tmp_path: Path) -> None:
+    """A local ``def overload`` replaces the ``typing`` one, so its stubs are ordinary."""
+    str_source = (
+        '"""M."""\nfrom typing import overload\n\n\ndef overload(fn):\n    """D.\n\n'
+        '    Parameters\n    ----------\n    fn : object\n        F.\n    """\n    return fn\n\n\n'
+        "@overload\ndef f() -> int:\n    return 1\n"
+    )
+
+    assert _run(tmp_path, str_dir="src", str_source=str_source).returncode == 1
+
+
+def test_an_overload_reached_through_a_module_alias_is_exempt(*, tmp_path: Path) -> None:
+    """``import typing as t`` and ``@t.overload`` mark a stub like the bare name does."""
+    str_source = _OVERLOAD.replace("from typing import overload", "import typing as t").replace(
+        "@overload", "@t.overload"
+    )
+
+    assert _run(tmp_path, str_dir="src", str_source=str_source).returncode == 0
+
+
+@pytest.mark.parametrize("str_name", ["setter", "getter", "deleter"])
+def test_a_decorator_that_only_shares_an_accessor_name_exempts_nothing(
+    *, tmp_path: Path, str_name: str
+) -> None:
+    """An ordinary function under ``@setter`` still documents what it returns."""
+    str_source = f'"""M."""\n\n\n@{str_name}\ndef f() -> int:\n    """Do."""\n    return 1\n'
+
+    assert _run(tmp_path, str_dir="src", str_source=str_source).returncode == 1
+
+
+@pytest.mark.parametrize("str_annotation", ["t.NoReturn", '"t.Never"'])
+def test_a_qualified_no_return_needs_no_returns(*, tmp_path: Path, str_annotation: str) -> None:
+    """``NoReturn``/``Never`` promise no value however the module is imported."""
+    str_source = (
+        f'"""M."""\n\n\ndef f() -> {str_annotation}:\n    """Do."""\n    raise ValueError\n'
+    )
+
+    assert _run(tmp_path, str_dir="src", str_source=str_source).returncode == 0
+
+
+_UNION_WITH_NEVER = '''"""M."""
+import typing
+
+
+def f() -> int | typing.Never:
+    """Do."""
+    return 1
+'''
+
+
+@pytest.mark.parametrize(
+    "str_source",
+    [
+        _OVERLOAD.replace(
+            "from typing import overload",
+            "from typing import overload as checked\nfrom mylib import checked",
+        ).replace("@overload", "@checked"),
+        _OVERLOAD.replace("from typing import", "from .typing import"),
+    ],
+    ids=["imported-again", "relative-import"],
+)
+def test_a_name_that_is_not_typing_overload_exempts_nothing(
+    *, tmp_path: Path, str_source: str
+) -> None:
+    """Only ``typing``'s own ``overload``, still bound to that name, marks a stub."""
+    cls_run = _run(tmp_path, str_dir="src", str_source=str_source)
+
+    assert _reports(cls_run, str_message="Missing docstring in f()")
+
+
+@pytest.mark.parametrize(
+    "str_source",
+    [
+        _OVERLOAD + '\n\ndef g() -> None:\n    """G."""\n    overload = 1\n',
+        _SETTER.replace("@n.setter", "@Base.n.setter"),
+        _SETTER.replace("def n(self, value", "def m(self, value"),
+        _OVERLOAD.replace("from typing", "overload = None\nfrom typing"),
+        _OVERLOAD.replace(
+            "from typing import overload\n",
+            "try:\n    from typing import overload\nexcept ImportError:\n\n"
+            "    def overload() -> None:\n"
+            '        """D."""\n',
+        ),
+    ],
+    ids=[
+        "function-local-name",
+        "setter-through-the-base-class",
+        "setter-under-another-name",
+        "bound-before-the-import",
+        "import-with-a-fallback",
+    ],
+)
+def test_a_shape_that_changes_no_module_name_stays_exempt(
+    *, tmp_path: Path, str_source: str
+) -> None:
+    """A local variable rebinds nothing, and a base-class setter is still a setter."""
+    assert _run(tmp_path, str_dir="src", str_source=str_source).returncode == 0
+
+
+def test_a_union_with_never_still_needs_returns(*, tmp_path: Path) -> None:
+    """``int | typing.Never`` returns a value, unlike ``typing.Never`` alone."""
+    cls_run = _run(tmp_path, str_dir="src", str_source=_UNION_WITH_NEVER)
+
+    assert _reports(cls_run, str_message="Missing or empty Returns section")
+
+
+def test_a_no_return_of_another_module_still_needs_returns(*, tmp_path: Path) -> None:
+    """``Models.NoReturn`` is a value type that only shares the name."""
+    str_source = '"""M."""\n\n\ndef f() -> Models.NoReturn:\n    """Do."""\n    return 1\n'
+
+    cls_run = _run(tmp_path, str_dir="src", str_source=str_source)
+
+    assert _reports(cls_run, str_message="Missing or empty Returns section")

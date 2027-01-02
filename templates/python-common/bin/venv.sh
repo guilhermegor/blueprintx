@@ -112,6 +112,10 @@ try_install_playwright_browsers() {
 }
 
 install_git_hooks() {
+	if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+		print_status "warning" "Git hooks were not installed — git does not read this folder as a work tree (no git, no repository, or another owner). Fix that, then run 'poe precommit'"
+		return 0
+	fi
 	if "$BASH" "$SCRIPT_DIR/precommit.sh"; then
 		return 0
 	fi
