@@ -3126,6 +3126,28 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#indirect-dependency-overrides-in-the-typescript-templates-blueprintx1434" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Indirect dependency overrides in the TypeScript templates (blueprintx#1434)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#typescript-template-alerts-with-no-safe-fix-blueprintx1434" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TypeScript template alerts with no safe fix (blueprintx#1434)
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4036,6 +4058,28 @@
     <span class="md-ellipsis">
       
         Dependabot PRs are merged by hand in this repository (blueprintx#1438)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#indirect-dependency-overrides-in-the-typescript-templates-blueprintx1434" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Indirect dependency overrides in the TypeScript templates (blueprintx#1434)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#typescript-template-alerts-with-no-safe-fix-blueprintx1434" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TypeScript template alerts with no safe fix (blueprintx#1434)
       
     </span>
   </a>
@@ -7021,6 +7065,56 @@ code-scanning rule may still block a head with no analysis (#967).</p>
 <p><strong>Why not treat a merge of <code>main</code> as neutral in the disarm rule.</strong> It adds code to a security
 rule, and somebody still has to update the branch.</p>
 </blockquote>
+<h2 id="indirect-dependency-overrides-in-the-typescript-templates-blueprintx1434">Indirect dependency overrides in the TypeScript templates (blueprintx#1434)<a class="headerlink" href="#indirect-dependency-overrides-in-the-typescript-templates-blueprintx1434" title="Permanent link">&para;</a></h2>
+<blockquote>
+<p><strong>Decision.</strong> <code>ts-common</code> overrides <code>minimatch@&gt;=7</code> to <code>^11.0.25</code> and <code>test-exclude</code>'s <code>glob</code> to
+exactly <code>13.0.6</code>, and its lockfile holds <code>eslint-plugin-import-x</code> 4.18.1.</p>
+<p><strong>Why the version key.</strong> <code>eslint-plugin-jsx-a11y</code> needs the <code>minimatch</code> 3 API. An override nested
+under it also reached <code>eslint</code> through its peer dependency, so the key selects the consumers
+instead. <code>ts-lib</code> keeps its own shape (#1453).</p>
+<p><strong>Why <code>glob</code> moves too, and why exactly.</strong> <code>glob</code> 10 on <code>minimatch</code> 11 matches no wildcard and
+reports no error: <code>test-exclude</code> listed 0 files while the tests still passed. npm keeps the locked
+<code>glob</code> when the override is first added, so the nested entry has to leave the lockfile. With a
+<code>^13.0.6</code> range, <code>npm ci</code> on npm 10.9 (the template's <code>packageManager</code>) failed with
+<code>glob@13.0.6 does not satisfy glob@13.0.7</code>.</p>
+<p><strong>Why <code>eslint-plugin-import-x</code> moves.</strong> 4.17.1 imports <code>makeRe</code>, which <code>minimatch</code> 11 no longer
+exports.</p>
+<p><strong>How to check a change here.</strong> Compare the file lists of Jest, coverage, <code>test-exclude</code> and
+ESLint before and after. Exit codes do not show an empty match.</p>
+</blockquote>
+<h2 id="typescript-template-alerts-with-no-safe-fix-blueprintx1434">TypeScript template alerts with no safe fix (blueprintx#1434)<a class="headerlink" href="#typescript-template-alerts-with-no-safe-fix-blueprintx1434" title="Permanent link">&para;</a></h2>
+<p>Measured 2027-01-01. All are development dependencies.</p>
+<table>
+<thead>
+<tr>
+<th>Package</th>
+<th>Alerts need</th>
+<th>Why it stays</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>glob</code></td>
+<td>14.0.6, 15.0.5 and 15.0.14</td>
+<td>Only 15.x covers all three. 15.0.0 is from 2026-11-30, inside the 90-day major cooldown, and Jest asks for <code>^13.0.6</code>. No 13.x release fixes them. Look again after 2027-02-28.</td>
+</tr>
+<tr>
+<td><code>domutils</code></td>
+<td>4.1.0</td>
+<td><code>css-select</code> 4 and 5 ask for <code>domutils</code> 2 or 3, and <code>domutils</code> 4 removed <code>isTag</code>, which they call. <code>renderkid</code> and <code>cheerio</code> still pin those lines.</td>
+</tr>
+<tr>
+<td><code>css-what</code></td>
+<td>8.1.0</td>
+<td>Only <code>css-select</code> 7 asks for 8. Under <code>cheerio</code> and <code>css-select</code> 5, <code>css-what</code> 8 fails in Jest on Node 22.</td>
+</tr>
+<tr>
+<td><code>html-minifier-terser</code></td>
+<td>no fixed release</td>
+<td>8.0.0 is also affected. <code>html-webpack-plugin</code> 5.6.8 and <code>@docusaurus/bundler</code> 3.10.2 ask for 6 and 7.</td>
+</tr>
+</tbody>
+</table>
 
 
 
