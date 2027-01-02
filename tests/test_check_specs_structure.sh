@@ -259,6 +259,23 @@ test_a_list_owned_fence_ends_with_its_item() {
     expect "a fence left open in a list item" "$str_root" fail "markers are [ ]"
 }
 
+test_bare_bullets_and_lazy_lines_keep_the_list_depth() {
+    local str_root str_line
+    for str_line in '-\n    - [?] a' '- a\n  -\n      - [?] a' '- [ ] a\nlazy\n    - [?] a'; do
+        str_root="$(make_tree)"
+        feature "$str_root" "one-thing" design.md
+        printf '%b\n' "$str_line" >"$str_root/.specs/features/one-thing/tasks.md"
+        expect "nested under '$str_line'" "$str_root" fail "markers are [ ]"
+    done
+    for str_line in '-\n\n    - [?] code' '- [ ] a\n\ntext\n\n    - [?] code' \
+        '- [ ] a\n# heading\n    - [?] code'; do
+        str_root="$(make_tree)"
+        feature "$str_root" "one-thing" design.md
+        printf '%b\n' "$str_line" >"$str_root/.specs/features/one-thing/tasks.md"
+        expect "indented code after '$str_line'" "$str_root" pass
+    done
+}
+
 test_file_in_place_of_a_directory_fails() {
     local str_name str_root
     for str_name in features backlog _lessons; do
@@ -419,6 +436,7 @@ main() {
     test_pr_names_are_checked_whole
     test_a_list_owned_fence_ends_with_its_item
     test_windows_line_endings_keep_a_list_owned_fence
+    test_bare_bullets_and_lazy_lines_keep_the_list_depth
     if [ "$int_failures" -gt 0 ]; then
         print_status "error" "$int_failures failure(s)"
         exit 1
