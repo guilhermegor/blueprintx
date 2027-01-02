@@ -239,6 +239,22 @@ test_path_include_still_finds_the_kept_main() {
     rm -rf "$str_root"
 }
 
+test_unfilled_boundary_block_fails() {
+    local str_root
+    str_root="$(make_project)"
+    printf '# A\n\n### Boundary\n\n- Direction: TODO(boundary): read or write.\n' > "$str_root/README.md"
+    expect "unfilled boundary block" fail "$str_root" "README.md:5"
+    rm -rf "$str_root"
+}
+
+test_filled_boundary_block_passes() {
+    local str_root
+    str_root="$(make_project)"
+    printf '# A\n\n### Boundary\n\n- Direction: read.\n' > "$str_root/README.md"
+    expect "filled boundary block" pass "$str_root" "0 unreachable" --strict
+    rm -rf "$str_root"
+}
+
 main() {
     local str_fn
     for str_fn in $(declare -F | awk '$3 ~ /^test_/ {print $3}'); do
