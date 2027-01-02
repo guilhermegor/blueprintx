@@ -2933,15 +2933,26 @@ It is its own file because sourcing the service copy-list lib into <code>lib-min
 <p>The doctor derives "required files" from the lib's own output instead of keeping a second manifest
 or parsing its shell source.</p>
 <ul>
-<li><code>bash bin/lib/scaffold_python_templates.sh --list-copies --tier &lt;tier&gt; [--roster true|false]</code>
-  runs <code>scaffold_copy_common_templates</code> with <code>cp</code> and <code>rm</code> replaced by printers and everything else
-  that writes made inert. Each line is tab-separated: <code>COPY file|dir &lt;source&gt; &lt;destination&gt;</code> with
-  the source relative to the checkout and the destination relative to the project, or
-  <code>RM &lt;destination&gt;</code> for a path the scaffold deletes after copying.</li>
+<li><code>bash &lt;scaffold= of the tier's skeleton.meta&gt; --list-copies [--roster true|false]</code> runs the
+  tier's copy steps with <code>cp</code> and <code>rm</code> replaced by printers and everything else that writes made
+  inert. <code>bash bin/lib/scaffold_python_templates.sh --list-copies --tier &lt;tier&gt;</code> runs the common
+  step alone and is only the fallback: asking it for a service tier left the tier's own copies
+  uncompared (blueprintx#1462). <code>SCAFFOLD_LIST_OFFLINE=true</code> also runs <code>apply_offline_mode</code>; it
+  is a variable, not a flag, so the scripts of an older stamped commit ignore it.</li>
+<li>Each line is tab-separated: <code>COPY file|dir &lt;source&gt; &lt;destination&gt;</code> with the source relative to
+  the checkout and the destination relative to the project, <code>RM &lt;destination&gt;</code> for a path the
+  scaffold deletes after copying, <code>SED &lt;directory&gt; &lt;sed -E expression&gt;</code> for a rewrite of the
+  files copied under that directory so far (<code>scaffold_rewrite_tree</code>), or
+  <code>APPEND &lt;source&gt; &lt;destination&gt;</code> (<code>scaffold_append</code>). A new rewrite must go through
+  <code>scaffold_rewrite_tree</code>, or the updater compares the file without it. An appended file is not
+  part of the comparison: <code>APPEND</code> only names its source as not compared, so a project's
+  <code>ruff.toml</code>, which carries the tier overlay, is merged rather than fast-forwarded even when
+  untouched.</li>
 <li>Because the shell itself expands globs, loops and variables, a copy written in any form is seen.
   The earlier regex reader missed any form it was not written for; the first version was blind to 29
   of 52 copies behind a line continuation.</li>
-<li>The doctor keeps only sources under <code>templates/python-common/</code> and <code>templates/common/</code>. A directory
+<li>The doctor keeps only sources under <code>templates/python-common/</code>, <code>templates/common/</code> and
+  <code>templates/&lt;tier&gt;/</code>. A directory
   source delivers every tracked file under it, and a file that exists but is untracked (a draft a
   glob matched) is dropped.</li>
 <li>A missing lib, a missing <code>bash</code>, a failing dry run and an empty one are all <code>SKIPPED</code>, never a
