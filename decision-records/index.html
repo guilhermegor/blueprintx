@@ -5424,13 +5424,23 @@ is shaped as it is; a generated project gets the behavior, not the history.</p>
 </ul>
 </li>
 <li><strong>Per-file ignores.</strong><ul>
-<li><code>tests/**</code> ignores <code>S101</code>, <code>PLC2701</code> (tests exercise <code>_internal</code> on purpose) and
-  <code>PLR2004</code>: a literal in a test is the case under test (43 distinct sites, 223 findings
-  across the six tiers when measured on 2026-11-08, #1054). <code>TID251</code> and <code>N802</code> are
-  enforced in tests (#1054): a read-back via <code>pd.read_*</code> carries a line-scoped
-  <code># noqa: TID251</code>, and the five emphatic upper-case test names were lower-cased.</li>
-<li><code>bin/**</code> ignores <code>PLC2701</code> only. The former <code>ERA001</code> and <code>E101</code> ignores measured 0
-  findings and were removed (#1054).</li>
+<li><code>tests/**</code> ignores <code>S101</code> and <code>PLC2701</code> (tests exercise <code>_internal</code> on purpose).
+  <code>TID251</code> and <code>N802</code> are enforced in tests (#1054): a read-back via <code>pd.read_*</code> carries a
+  line-scoped <code># noqa: TID251</code>, and the five emphatic upper-case test names were
+  lower-cased.</li>
+<li><code>PLR2004</code> is enforced in <code>tests/</code> since #1463. #1054 had kept the exception because a
+  literal in a test is the case under test (43 distinct sites, 223 findings across the six
+  tiers on 2026-11-08). The owner changed that on 2026-12-27: every compared number is
+  derived from the input of the test or has a name that says what it is, so a reader can
+  tell an expected value from an arbitrary one.</li>
+<li><code>bin/**</code> has no exemption since #1463: <code>PLC2701</code> is enforced there and found nothing. The
+  former <code>ERA001</code> and <code>E101</code> ignores measured 0 findings and were removed (#1054).</li>
+<li>A type named by a public signature of a library is public (#1463). <code>PLC2701</code> in <code>bin/</code>
+  showed the cause in opendata-b3: public constructors took <code>RetryPolicy</code> and <code>LogEmitter</code>,
+  which existed only in <code>_internal</code>. <code>lib-minimal</code> ships
+  <code>tests/unit/test_public_signatures.py</code>, which does not inspect dunders other than
+  <code>__init__</code> and <code>__call__</code>, <code>lru_cache</code> wrappers, <code>TypeVar</code> bounds, <code>NewType</code> or <code>type</code>
+  aliases.</li>
 <li><code>ANN401</code> is no longer ignored anywhere (#1054): connections are typed by the
   <code>utils/dbapi.py</code> Protocols and <code>SanityCheck.validate()</code> takes <code>object</code>.</li>
 <li><code>N813</code> is ignored for <code>import defusedxml.ElementTree as defused_et</code>, a deliberate alias

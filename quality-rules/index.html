@@ -2979,9 +2979,10 @@ if the numbers happen to match some week.</p>
 <h2 id="magic-numbers">Magic numbers<a class="headerlink" href="#magic-numbers" title="Permanent link">&para;</a></h2>
 <p><strong>Prohibits:</strong> a bare numeric or string literal standing in for a meaning that should have a
 name — most visibly an HTTP status code written as <code>404</code> instead of a named constant.</p>
-<p>Python's <code>PLR2004</code> (part of ruff's <code>PL</code> select) is ignored inside <code>tests/**/*.py</code>: a literal in
-a test IS the case under test, and naming it moves the case away from the assertion that reads
-it (21 of 29 original findings were in <code>tests/</code>, all of that shape).</p>
+<p>Python's <code>PLR2004</code> (part of ruff's <code>PL</code> select) is enforced everywhere,
+<code>tests/**/*.py</code> included (blueprintx#1463). Fix a finding by deriving the expected value from the
+test's own input, and otherwise by giving the number a name that says what it is; no <code>noqa</code> and
+no allow-list.</p>
 <p>TypeScript's <code>@typescript-eslint/no-magic-numbers</code> was wired in blueprintx#453, the newest entry
 in this table and the one that best demonstrates why <code>quality-rules.yaml</code> exists: before #453,
 TypeScript had <strong>zero</strong> of the six gates this table now tracks parity for (blueprintx#430).
