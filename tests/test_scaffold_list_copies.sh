@@ -128,6 +128,27 @@ for str_scaffold in bin/scaffold/ts_lib.sh bin/scaffold/python_lib_minimal.sh; d
 	fi
 done
 
+expect_listed() {
+	local str_name="$1" str_want="$2" str_out="$3"
+	if grep -qF -- "$str_want" <<<"$str_out"; then
+		pass "$str_name"
+	else
+		fail "$str_name" "--list-copies did not print: $str_want"
+	fi
+}
+
+for str_scaffold in "$REPO_ROOT"/bin/scaffold/python_*.sh; do
+	str_rel="${str_scaffold#"$REPO_ROOT"/}"
+	str_out="$(SCAFFOLD_LIST_OFFLINE=true run_list "$str_rel" "" 2>&1)"
+	expect_listed "offline-copies: $str_rel" $'\ttemplates/common/poe_tasks.offline.toml\t' "$str_out"
+done
+
+for str_scaffold in bin/scaffold/python_mvc_service.sh bin/scaffold/python_mvc_service_orm.sh; do
+	str_out="$(run_list "$str_scaffold" "" 2>&1)"
+	expect_listed "rewrite: $str_scaffold" $'SED\tsrc/utils/typing\ts|chassis\\.typing|utils.typing|g' "$str_out"
+	expect_listed "append: $str_scaffold" $'APPEND\ttemplates/python-common/ruff/mvc-service.toml\truff.toml' "$str_out"
+done
+
 for str_util in dates zip_extractor; do
 	for str_scaffold in "$REPO_ROOT"/bin/scaffold/python_*.sh; do
 		str_mut="$WORK_DIR/mut"

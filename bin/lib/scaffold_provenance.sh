@@ -25,6 +25,30 @@ scaffold_stamp_provenance() {
 	EOF
 }
 
+scaffold_append() {
+	cat "$1" >>"$2"
+}
+
+scaffold_rewrite_tree() {
+	local str_dir="$1" str_file str_expr
+	local -a arr_args=()
+	shift
+	for str_expr in "$@"; do
+		arr_args+=(-e "$str_expr")
+	done
+	while IFS= read -r str_file; do
+		sed_inplace -E "${arr_args[@]}" "$str_file"
+	done < <(grep -rlI '' "$str_dir")
+}
+
+scaffold_list_offline() {
+	[[ "${SCAFFOLD_LIST_OFFLINE:-}" == true ]] || return 0
+	declare -F apply_offline_mode >/dev/null || return 0
+	commit_offline_artifacts() { :; }
+	scaffold_append_offline_contributing() { :; }
+	apply_offline_mode "$1"
+}
+
 scaffold_dry_cp() {
 	local str_project_path="$1"
 	shift
@@ -69,7 +93,16 @@ scaffold_dry_run() {
 		chmod() { :; }
 		cp() { scaffold_dry_cp "$str_project_path" "$@"; }
 		rm() { scaffold_dry_rm "$str_project_path" "$@"; }
+		scaffold_append() { printf 'APPEND\t%s\t%s\n' "${1#"$BLUEPRINTX_ROOT"/}" "${2#"$str_project_path"/}"; }
+		scaffold_rewrite_tree() {
+			local str_rel="${1#"$str_project_path"/}" str_expr
+			shift
+			for str_expr in "$@"; do
+				printf 'SED\t%s\t%s\n' "$str_rel" "$str_expr"
+			done
+		}
 		"$str_fn" "$str_project_path"
+		scaffold_list_offline "$str_project_path"
 	) &
 	wait $! || int_status=$?
 	rm -rf "$str_project_path"

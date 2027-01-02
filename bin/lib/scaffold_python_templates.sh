@@ -81,7 +81,7 @@ scaffold_compose_ruff_toml() {
 		;;
 	esac
 	cp "$COMMON_TEMPLATE_ROOT/ruff.toml" "$str_project_path/ruff.toml"
-	cat "$COMMON_TEMPLATE_ROOT/ruff/$str_overlay.toml" >>"$str_project_path/ruff.toml"
+	scaffold_append "$COMMON_TEMPLATE_ROOT/ruff/$str_overlay.toml" "$str_project_path/ruff.toml"
 }
 
 scaffold_copy_shared_tests() {

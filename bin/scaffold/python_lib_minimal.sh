@@ -142,16 +142,12 @@ create_python_files() {
 rewrite_internal_imports() {
     local internal_dir="$1"
     local pkg_prefix="${PROJECT_PKG_NAME}._internal"
-    local file
-    while IFS= read -r file; do
-        sed_inplace -E \
-            -e "s@^([[:space:]]*)(from|import) utils\.@\1\2 ${pkg_prefix}.utils.@" \
-            -e "s@^from src\.utils import@from ${pkg_prefix}.utils import@" \
-            -e "s@^([[:space:]]*)(from|import) config\.@\1\2 ${pkg_prefix}.config.@" \
-            -e "s@^([[:space:]]*)(from|import) ports\.@\1\2 ${pkg_prefix}.config.ports.@" \
-            -e "s@^([[:space:]]*)(from|import) chassis\.typing@\1\2 ${pkg_prefix}.utils.typing@" \
-            "$file"
-    done < <(grep -rlE "^from src\.utils import|^[[:space:]]*(from|import) (utils|config|ports|chassis)\." "$internal_dir" 2>/dev/null)
+    scaffold_rewrite_tree "$internal_dir" \
+        "s@^([[:space:]]*)(from|import) utils\.@\1\2 ${pkg_prefix}.utils.@" \
+        "s@^from src\.utils import@from ${pkg_prefix}.utils import@" \
+        "s@^([[:space:]]*)(from|import) config\.@\1\2 ${pkg_prefix}.config.@" \
+        "s@^([[:space:]]*)(from|import) ports\.@\1\2 ${pkg_prefix}.config.ports.@" \
+        "s@^([[:space:]]*)(from|import) chassis\.typing@\1\2 ${pkg_prefix}.utils.typing@"
 }
 
 copy_internal_otel() {

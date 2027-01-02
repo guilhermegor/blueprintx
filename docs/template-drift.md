@@ -35,15 +35,26 @@ It is its own file because sourcing the service copy-list lib into `lib-minimal`
 The doctor derives "required files" from the lib's own output instead of keeping a second manifest
 or parsing its shell source.
 
-- `bash bin/lib/scaffold_python_templates.sh --list-copies --tier <tier> [--roster true|false]`
-  runs `scaffold_copy_common_templates` with `cp` and `rm` replaced by printers and everything else
-  that writes made inert. Each line is tab-separated: `COPY file|dir <source> <destination>` with
-  the source relative to the checkout and the destination relative to the project, or
-  `RM <destination>` for a path the scaffold deletes after copying.
+- `bash <scaffold= of the tier's skeleton.meta> --list-copies [--roster true|false]` runs the
+  tier's copy steps with `cp` and `rm` replaced by printers and everything else that writes made
+  inert. `bash bin/lib/scaffold_python_templates.sh --list-copies --tier <tier>` runs the common
+  step alone and is only the fallback: asking it for a service tier left the tier's own copies
+  uncompared (blueprintx#1462). `SCAFFOLD_LIST_OFFLINE=true` also runs `apply_offline_mode`; it
+  is a variable, not a flag, so the scripts of an older stamped commit ignore it.
+- Each line is tab-separated: `COPY file|dir <source> <destination>` with the source relative to
+  the checkout and the destination relative to the project, `RM <destination>` for a path the
+  scaffold deletes after copying, `SED <directory> <sed -E expression>` for a rewrite of the
+  files copied under that directory so far (`scaffold_rewrite_tree`), or
+  `APPEND <source> <destination>` (`scaffold_append`). A new rewrite must go through
+  `scaffold_rewrite_tree`, or the updater compares the file without it. An appended file is not
+  part of the comparison: `APPEND` only names its source as not compared, so a project's
+  `ruff.toml`, which carries the tier overlay, is merged rather than fast-forwarded even when
+  untouched.
 - Because the shell itself expands globs, loops and variables, a copy written in any form is seen.
   The earlier regex reader missed any form it was not written for; the first version was blind to 29
   of 52 copies behind a line continuation.
-- The doctor keeps only sources under `templates/python-common/` and `templates/common/`. A directory
+- The doctor keeps only sources under `templates/python-common/`, `templates/common/` and
+  `templates/<tier>/`. A directory
   source delivers every tracked file under it, and a file that exists but is untracked (a draft a
   glob matched) is dropped.
 - A missing lib, a missing `bash`, a failing dry run and an empty one are all `SKIPPED`, never a

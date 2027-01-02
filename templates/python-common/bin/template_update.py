@@ -14,22 +14,31 @@ current branch), writes the files and rewrites ``blueprintx_commit`` in the stam
 every file applied cleanly. Nothing is committed. A conflict or an unmergeable file makes
 ``--apply`` exit 1; a self-skip (no stamp, no checkout, no usable commit) prints why and
 exits 0, like the reporter. Files the template shipped at the stamped commit and no longer
-ships are listed, with their successor, in both modes and never deleted. Rationale:
+ships are listed, with their successor, in both modes and never deleted. A file the
+scaffold delivered and the project deleted is not added back, and a changed template file
+that is not compared is listed; neither holds the stamp back. Rationale:
 ``docs/template-updates.md``.
 """
 
+from __future__ import annotations
+
 import argparse
 import contextlib
+import hashlib
 import os
 import pathlib
 import re
 import shutil
-import sqlite3
 import subprocess
 import sys
 import tempfile
+from typing import TYPE_CHECKING
 
 import check_template_drift as drift
+
+
+if TYPE_CHECKING:
+    import sqlite3
 
 
 _MAX_CONFLICTS = 127
@@ -118,7 +127,11 @@ def _in_project_eol(bytes_new: bytes, *, bytes_raw: bytes) -> bytes:
 
 
 def plan_file(
-    path_project_file: pathlib.Path, *, path_theirs: pathlib.Path, bytes_base: bytes | None
+    path_project_file: pathlib.Path,
+    *,
+    path_theirs: pathlib.Path,
+    bytes_base: bytes | None,
+    list_expressions: tuple[str, ...] = (),
 ) -> tuple[str, bytes | None]:
     """Decide what to do with one template-managed file.
 
@@ -130,6 +143,8 @@ def plan_file(
         The template file in the current checkout.
     bytes_base : bytes or None
         The template file at the stamped commit; ``None`` when it did not exist then.
+    list_expressions : tuple of str
+        Rewrites the scaffold applies, done to both template sides before comparing.
 
     Returns
     -------
@@ -138,7 +153,9 @@ def plan_file(
             ``merged``, ``conflict`` or ``error``; the content is ``None`` for ``same`` and
             ``error``.
     """
-    bytes_theirs = path_theirs.read_bytes()
+    list_rewrites = list(list_expressions)
+    bytes_theirs = drift.rewrite(path_theirs.read_bytes(), list_expressions=list_rewrites)
+    bytes_base = drift.rewrite(bytes_base, list_expressions=list_rewrites)
     if not path_project_file.is_file():
         return "add", bytes_theirs
     bytes_raw = path_project_file.read_bytes()
@@ -163,6 +180,7 @@ def build_plan(
     path_blueprintx: pathlib.Path,
     str_commit: str,
     dict_sources: dict[str, str],
+    dict_rewrites: dict[str, list[str]] | None = None,
 ) -> dict[str, tuple[str, bytes | None]]:
     """Plan every template-managed file that is not already identical to the template.
 
@@ -176,6 +194,8 @@ def build_plan(
         The commit stamped at scaffold time (the merge base).
     dict_sources : dict[str, str]
         Project-relative path to checkout-relative template source.
+    dict_rewrites : dict[str, list[str]] or None
+        Project-relative path to the scaffold's rewrites of it.
 
     Returns
     -------
@@ -189,6 +209,7 @@ def build_plan(
             path_root / str_rel,
             path_theirs=path_blueprintx / str_src,
             bytes_base=drift.base_blob(path_blueprintx, str_commit=str_commit, str_src=str_src),
+            list_expressions=tuple((dict_rewrites or {}).get(str_rel, ())),
         )
         if (path_blueprintx / str_src).is_file()
         else ("error", None)
@@ -359,6 +380,82 @@ def _record_merges(path_attempts: pathlib.Path, *, set_merges: set[str]) -> None
     path_new.replace(path_attempts)
 
 
+def _digest(path_file: pathlib.Path) -> str:
+    """Return a fingerprint of a file's content, or ``missing``.
+
+    Parameters
+    ----------
+    path_file : pathlib.Path
+        The project file.
+
+    Returns
+    -------
+    str
+            The SHA-256 hex digest.
+    """
+    if not path_file.is_file():
+        return "missing"
+    return hashlib.sha256(path_file.read_bytes()).hexdigest()
+
+
+def _save_originals(
+    path_originals: pathlib.Path,
+    *,
+    path_root: pathlib.Path,
+    list_new: list[str],
+    bool_resume: bool,
+) -> dict[str, str]:
+    """Record what each file held before the update first wrote it.
+
+    Parameters
+    ----------
+    path_originals : pathlib.Path
+        The record beside the merge record.
+    path_root : pathlib.Path
+        The project root.
+    list_new : list of str
+        Files about to be written.
+    bool_resume : bool
+        Keep the entries of the earlier runs on this branch.
+
+    Returns
+    -------
+    dict[str, str]
+            Project-relative path to its fingerprint before the update.
+    """
+    dict_originals: dict[str, str] = {}
+    if bool_resume and path_originals.is_file():
+        list_lines = path_originals.read_text(encoding="utf-8").splitlines()
+        dict_originals = dict(str_line.split("\t", 1)[::-1] for str_line in list_lines)
+    dict_originals = {k: _digest(path_root / k) for k in list_new} | dict_originals
+    path_originals.write_text(
+        "".join(f"{v}\t{k}\n" for k, v in sorted(dict_originals.items())), encoding="utf-8"
+    )
+    return dict_originals
+
+
+def _warn_if_restored(path_root: pathlib.Path, *, dict_originals: dict[str, str]) -> None:
+    """Warn when every file the update wrote holds its old content again.
+
+    Parameters
+    ----------
+    path_root : pathlib.Path
+        The project root.
+    dict_originals : dict[str, str]
+        The result of :func:`_save_originals`.
+
+    Returns
+    -------
+    None
+    """
+    if dict_originals and all(_digest(path_root / k) == v for k, v in dict_originals.items()):
+        print(
+            "\nWARNING: every file this update wrote is back to its original content, so "
+            "blueprintx_commit moves with no template change applied. To take the changes, "
+            "discard this branch and run the update again."
+        )
+
+
 def _blocked(
     path_root: pathlib.Path, *, dict_plan: dict, bool_resume: bool, set_written: set[str]
 ) -> list[str]:
@@ -523,6 +620,58 @@ def _move_stamp(path_root: pathlib.Path, *, str_commit: str) -> None:
     path_stamp.write_text(str_new, encoding="utf-8")
 
 
+def _write_unattempted(
+    path_root: pathlib.Path,
+    *,
+    path_blueprintx: pathlib.Path,
+    dict_plan: dict,
+    dict_sources: dict[str, str],
+    set_attempted: set[str],
+    path_attempts: pathlib.Path,
+    bool_resume: bool,
+) -> tuple[set[str], dict[str, str]]:
+    """Write the planned files no earlier run wrote, after recording what they held.
+
+    Parameters
+    ----------
+    path_root : pathlib.Path
+        The project root.
+    path_blueprintx : pathlib.Path
+        Root of a BlueprintX checkout.
+    dict_plan : dict
+        The plan.
+        Maps ``str`` to ``(str, bytes or None)``.
+    dict_sources : dict[str, str]
+        Project-relative path to checkout-relative template source.
+    set_attempted : set[str]
+        Files an earlier run wrote on this branch.
+    path_attempts : pathlib.Path
+        The merge record of the branch.
+    bool_resume : bool
+        Whether this run continues an earlier one on the same branch.
+
+    Returns
+    -------
+    tuple[set[str], dict[str, str]]
+            Every file written on the branch so far and, on a resumed run only, the result
+            of :func:`_save_originals`.
+    """
+    dict_write = {k: v for k, v in dict_plan.items() if k not in set_attempted}
+    list_new = [k for k, v in dict_write.items() if v[1] is not None]
+    dict_originals = _save_originals(
+        path_attempts.with_name(f"{path_attempts.name}.original"),
+        path_root=path_root,
+        list_new=list_new,
+        bool_resume=bool_resume,
+    )
+    _write_plan(
+        path_root, path_blueprintx=path_blueprintx, dict_plan=dict_write, dict_sources=dict_sources
+    )
+    set_written = set_attempted | set(list_new)
+    _record_merges(path_attempts, set_merges=set_written)
+    return set_written, dict_originals if bool_resume else {}
+
+
 def _apply(
     path_root: pathlib.Path,
     *,
@@ -585,12 +734,15 @@ def _apply(
         path_writing.unlink()
         _print_missing_record(path_root, path_blueprintx=path_blueprintx, str_branch=str_branch)
         return 1
-    dict_write = {k: v for k, v in dict_plan.items() if k not in set_attempted}
-    set_written = set_attempted | {k for k, v in dict_write.items() if v[1] is not None}
-    _write_plan(
-        path_root, path_blueprintx=path_blueprintx, dict_plan=dict_write, dict_sources=dict_sources
+    set_written, dict_originals = _write_unattempted(
+        path_root,
+        path_blueprintx=path_blueprintx,
+        dict_plan=dict_plan,
+        dict_sources=dict_sources,
+        set_attempted=set_attempted,
+        path_attempts=path_attempts,
+        bool_resume=bool_resume,
     )
-    _record_merges(path_attempts, set_merges=set_written)
     path_writing.unlink()
     list_blocked = _blocked(
         path_root, dict_plan=dict_plan, bool_resume=bool_resume, set_written=set_written
@@ -601,6 +753,7 @@ def _apply(
             f"blueprintx_commit is unchanged. Resolve the markers, then run this again."
         )
         return 1
+    _warn_if_restored(path_root, dict_originals=dict_originals)
     _move_stamp(path_root, str_commit=str_full)
     print(
         f"\nApplied on branch {str_branch}; blueprintx_commit is now {str_full}. "
@@ -662,8 +815,44 @@ def main(list_argv: list) -> int:
     except subprocess.CalledProcessError as cls_error:
         print(f"ERROR: git cannot read {path_root}: {cls_error.stderr.strip()}")
         return 1
-    with contextlib.closing(sqlite3.connect(path_lock, timeout=0)) as cls_lock:
-        if not _take_lock(cls_lock):
+    return _update_locked(path_lock, path_root=path_root, path_blueprintx=path_blueprintx)
+
+
+def _update_locked(
+    path_lock: pathlib.Path, *, path_root: pathlib.Path, path_blueprintx: pathlib.Path | None
+) -> int:
+    """Apply the update while holding the lock of ``path_lock``.
+
+    ``sqlite3`` is imported here so that a dry run works on a Python built without it.
+
+    Parameters
+    ----------
+    path_lock : pathlib.Path
+        The lock file inside the git directory.
+    path_root : pathlib.Path
+        The project root.
+    path_blueprintx : pathlib.Path or None
+        Root of a BlueprintX checkout, or ``None`` when none was given.
+
+    Returns
+    -------
+    int
+            The update's status; 1 when the lock cannot be opened or is held.
+    """
+    try:
+        import sqlite3  # noqa: PLC0415 -- a dry run must not need it
+    except ImportError as cls_error:
+        print(f"ERROR: --apply needs sqlite3 ({cls_error}); nothing was changed.")
+        return 1
+
+    try:
+        cls_lock = sqlite3.connect(path_lock, timeout=0)
+        bool_taken = _take_lock(cls_lock)
+    except sqlite3.Error as cls_error:
+        print(f"ERROR: cannot lock {path_lock}: {cls_error}; nothing was changed.")
+        return 1
+    with contextlib.closing(cls_lock):
+        if not bool_taken:
             print(f"ERROR: another update is running in {path_root}; nothing was changed.")
             return 1
         return _update(path_root, path_blueprintx=path_blueprintx, bool_apply=True)
@@ -690,6 +879,8 @@ def _take_lock(cls_lock: sqlite3.Connection) -> bool:
     sqlite3.OperationalError
         When the lock fails for a reason other than a holder.
     """
+    import sqlite3  # noqa: PLC0415 -- a dry run must not need it
+
     try:
         cls_lock.execute("BEGIN EXCLUSIVE")
     except sqlite3.OperationalError as cls_error:
@@ -733,6 +924,145 @@ def _find_base(
     return str_tier, dict_sources, str_commit
 
 
+def _delivered_paths(
+    path_root: pathlib.Path, *, path_blueprintx: pathlib.Path, str_tier: str
+) -> set[str] | None:
+    """Return the paths the scaffold listed at ``scaffold_commit`` and ``blueprintx_commit``.
+
+    The first is what the scaffold delivered, the second adds what later updates brought.
+    Both are listed with the roster off, and ``.github/`` is left out, because the project
+    may have turned either on since.
+
+    Parameters
+    ----------
+    path_root : pathlib.Path
+        The project root.
+    path_blueprintx : pathlib.Path
+        Root of a BlueprintX checkout.
+    str_tier : str
+        The project's stamped tier.
+
+    Returns
+    -------
+    set of str or None
+            Project-relative paths; ``None`` when neither commit can list its copies.
+    """
+    dict_then: dict[str, str] = {}
+    for str_commit in {drift.read_scaffold_commit(path_root), drift.read_commit(path_root)}:
+        if str_commit and drift.commit_known(path_blueprintx, str_commit=str_commit):
+            dict_then |= drift.stamped_sources(
+                path_blueprintx,
+                str_commit=str_commit,
+                str_tier=str_tier,
+                bool_roster=False,
+                bool_offline=drift.is_offline_project(path_root),
+            )
+    if not dict_then:
+        return None
+    set_listed = set(drift.resolve_placeholder(dict_then, path_root=path_root))
+    return {k for k in set_listed if not k.startswith(".github/")}
+
+
+def _print_left_alone(
+    list_left: list[tuple[str, str]], *, path_blueprintx: pathlib.Path, str_commit: str
+) -> None:
+    """List the changed template files whose project copy the update does not touch.
+
+    Parameters
+    ----------
+    list_left : list of tuple of (str, str)
+        ``(line, template source)`` pairs.
+    path_blueprintx : pathlib.Path
+        Root of a BlueprintX checkout.
+    str_commit : str
+        The merge base.
+
+    Returns
+    -------
+    None
+    """
+    if not list_left:
+        return
+    for str_line, str_src in list_left:
+        print(f"{str_line} (template: {str_src})")
+    print(
+        f"\n{len(list_left)} changed file(s) above are left as they are and do not hold "
+        f"blueprintx_commit back. Compare each by hand: "
+        f'git -C "{path_blueprintx}" diff {str_commit} -- <template>'
+    )
+
+
+def _plan_update(
+    path_root: pathlib.Path,
+    *,
+    path_blueprintx: pathlib.Path,
+    str_tier: str,
+    str_commit: str,
+    dict_sources: dict[str, str],
+) -> tuple[dict[str, tuple[str, bytes | None]], list[tuple[str, str]]]:
+    """Plan the compared files and name the changed ones the plan leaves alone.
+
+    Parameters
+    ----------
+    path_root : pathlib.Path
+        The project root.
+    path_blueprintx : pathlib.Path
+        Root of a BlueprintX checkout.
+    str_tier : str
+        The project's stamped tier.
+    str_commit : str
+        The merge base.
+    dict_sources : dict[str, str]
+        Project-relative path to checkout-relative template source.
+
+    Returns
+    -------
+    tuple of (dict, list)
+            The plan of :func:`build_plan` (unmapped package files as errors) and the
+            ``(line, template source)`` pairs of :func:`_print_left_alone`.
+    """
+    dict_rewrites, dict_known = drift.scaffold_rewrites(
+        path_root, path_blueprintx=path_blueprintx, str_tier=str_tier
+    )
+    set_unnamed = set()
+    if drift.real_package(path_root) is None:
+        set_unnamed = {k for k, v in dict_rewrites.items() if drift._PACKAGE_PREFIX in "".join(v)}
+    set_delivered = _delivered_paths(path_root, path_blueprintx=path_blueprintx, str_tier=str_tier)
+    if set_delivered is None:
+        print("NOTE: cannot tell which files you deleted, so missing files are added.")
+        set_delivered = set()
+    set_changed = set(
+        drift._changed_sources(path_blueprintx, str_commit=str_commit, str_tier=str_tier)
+    )
+    set_deleted = {k for k in set_delivered & set(dict_sources) if not (path_root / k).is_file()}
+    dict_compared = {k: v for k, v in dict_sources.items() if k not in set_deleted | set_unnamed}
+    dict_plan = build_plan(
+        path_root,
+        path_blueprintx=path_blueprintx,
+        str_commit=str_commit,
+        dict_sources=dict_compared,
+        dict_rewrites=dict_rewrites,
+    )
+    list_unmapped = drift.unmapped_relpaths(
+        path_root, path_blueprintx=path_blueprintx, str_tier=str_tier, str_commit=str_commit
+    )
+    list_uncompared = drift.not_compared(
+        path_root,
+        path_blueprintx=path_blueprintx,
+        str_commit=str_commit,
+        str_tier=str_tier,
+        dict_sources=dict_compared,
+        dict_known=dict_known,
+    )
+    list_left = [
+        (f"🚫 deleted in the project, not added back: {k}", dict_sources[k])
+        for k in sorted(set_deleted)
+        if dict_sources[k] in set_changed
+    ]
+    list_left += [(f"🔍 not compared: {k}", str_src) for k, str_src in list_uncompared]
+    return dict_plan | dict.fromkeys(list_unmapped, ("error", None)), list_left
+
+
 def _update(
     path_root: pathlib.Path, *, path_blueprintx: pathlib.Path | None, bool_apply: bool
 ) -> int:
@@ -756,23 +1086,26 @@ def _update(
     if tuple_base is None:
         return 0
     str_tier, dict_sources, str_commit = tuple_base
-    list_unmapped = drift.unmapped_relpaths(
-        path_root, path_blueprintx=path_blueprintx, str_tier=str_tier
-    )
-    dict_plan = build_plan(
-        path_root,
-        path_blueprintx=path_blueprintx,
-        str_commit=str_commit,
-        dict_sources=dict_sources,
-    ) | dict.fromkeys(list_unmapped, ("error", None))
+    try:
+        dict_plan, list_left = _plan_update(
+            path_root,
+            path_blueprintx=path_blueprintx,
+            str_tier=str_tier,
+            str_commit=str_commit,
+            dict_sources=dict_sources,
+        )
+    except subprocess.CalledProcessError as cls_error:
+        print(f"ERROR: cannot compare with the template: {drift.error_cause(cls_error)}")
+        return 1
     _print_plan(dict_plan)
+    _print_left_alone(list_left, path_blueprintx=path_blueprintx, str_commit=str_commit)
     drift._report_removed(
         path_root, path_blueprintx_root=path_blueprintx, str_tier=str_tier, dict_now=dict_sources
     )
     bool_resuming = _current_branch(path_root) == (
         f"{_BRANCH_PREFIX}{_head(path_blueprintx, bool_short=True)}"
-    )
-    if not dict_plan and not (bool_apply and bool_resuming):
+    ) and str_commit != _head(path_blueprintx, bool_short=False)
+    if not (dict_plan or list_left or (bool_apply and bool_resuming)):
         print("Template files are up to date.")
         return 0
     if not bool_apply:
