@@ -788,6 +788,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#poe-cannot-find-the-working-directory-on-a-network-share-fixed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        poe cannot find the working directory on a network share (fixed)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-home-page-fetched-its-own-logo-over-the-network-fixed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2826,6 +2837,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#poe-cannot-find-the-working-directory-on-a-network-share-fixed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        poe cannot find the working directory on a network share (fixed)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-home-page-fetched-its-own-logo-over-the-network-fixed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2923,13 +2945,34 @@
 
 
 <h1 id="troubleshooting"><strong>Troubleshooting</strong><a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h1>
-<p>What broke while wiring this site's brand assets and reader routing (issue #250), the cause,
-and the change that closed it. Kept as a record — see <a href="../contributing/">Contributing</a> if a
-future change needs to add to it.</p>
+<p>What broke in a generated project (issue #1457) and while wiring this site's brand assets and
+reader routing (issue #250), the cause, and the change that closed it. Kept as a record — see
+<a href="../contributing/">Contributing</a> if a future change needs to add to it.</p>
 <blockquote>
 <p><strong>See also:</strong> <a href="../faq/">FAQ</a> · <a href="../get-started/">Get Started</a>.</p>
 </blockquote>
 <hr />
+<h2 id="poe-cannot-find-the-working-directory-on-a-network-share-fixed"><code>poe</code> cannot find the working directory on a network share (fixed)<a class="headerlink" href="#poe-cannot-find-the-working-directory-on-a-network-share-fixed" title="Permanent link">&para;</a></h2>
+<p>On Windows, every <code>poe</code> task of a generated project failed when the project sat on a network
+share, even through a mapped drive letter (issue #1457):</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>Error: Working directory \\server\share\server\share\...\project could not be found.
+</span></code></pre></div>
+<p><strong>Cause.</strong> This is a <code>poethepoet</code> defect, present from 0.46.0 to at least 0.49.0. <code>poe</code> turns
+the drive letter into the share path, then reads that path with its own template parser, which
+takes <code>\\</code> for an escaped backslash. <code>\\server\share\...</code> becomes <code>\server\share\...</code>, which is
+not absolute, so <code>poe</code> joins it to the project folder and the share name appears twice.</p>
+<p><strong>Change.</strong> Every task the templates ship declares <code>cwd = "."</code>. It has no backslash to lose, and
+<code>poe</code> joins it to the project folder, so a task still runs from the project root when called
+from a subfolder. <code>poe</code> has no project-wide setting for this, and the <code>cwd</code> of an <code>include</code> entry
+goes through the same parser, so each task needs its own line. A task you add to a
+<code>poe_tasks*.toml</code> file needs it too, and <code>tests/unit/test_poe_network_folder.py</code> fails without
+it. That test does not read tasks declared in <code>pyproject.toml</code>; the templates declare none there.</p>
+<p>The defect is reported upstream as
+<a href="https://github.com/nat-n/poethepoet/issues/474">nat-n/poethepoet#474</a>.</p>
+<p><strong>An existing project</strong> needs <code>cwd = "."</code> added to the tasks in its <code>poe_tasks*.toml</code> files.
+Until then, <code>bash bin/run.sh</code> runs a service without <code>poe</code>; a library has no such script.</p>
+<p><strong>Not verified:</strong> a run from a real Windows share. The same parser failure and the fix were
+reproduced on Linux with a folder whose name holds two backslashes.</p>
 <h2 id="the-home-page-fetched-its-own-logo-over-the-network-fixed">The home page fetched its own logo over the network (fixed)<a class="headerlink" href="#the-home-page-fetched-its-own-logo-over-the-network-fixed" title="Permanent link">&para;</a></h2>
 <p><strong>Symptom:</strong> <code>docs/index.md</code> embedded the logo as
 <code>https://raw.githubusercontent.com/guilhermegor/blueprintx/main/assets/logo.png</code> instead of a
