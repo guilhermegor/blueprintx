@@ -180,8 +180,47 @@ test_empty_src_fails() {
 }
 
 make_agents() {
-    printf '# A\n\n```\n    main.py                # library core / entry point — rename\n```\n\n- Do not dump everything into `main.py`.\n\n## Placeholder files (remove before 1.0.0)\n' \
+    printf '# A\n\n```\n    main.py                # library core / entry point — rename\n```\n\n- Do not dump everything into `main.py`.\n\n## Placeholder files (remove before 1.0.0)\n\nDelete `main.py`.\n' \
         > "$1/AGENTS.md"
+}
+
+test_legitimate_placeholder_heading_passes() {
+    local str_root
+    str_root="$(make_project)"
+    drop_main "$str_root"
+    printf '# A\n\n## Placeholder files\n\nThe `.gitkeep` files keep domain.py folders.\n\n## Layout\n\n`main.py` is gone.\n' \
+        > "$str_root/AGENTS.md"
+    expect "heading over other files" pass "$str_root" "0 unreachable" --strict
+    rm -rf "$str_root"
+}
+
+test_placeholder_heading_naming_main_fails() {
+    local str_root
+    str_root="$(make_project)"
+    drop_main "$str_root"
+    printf '# A\n\n## Placeholder files: delete main.py\n' > "$str_root/AGENTS.md"
+    expect "main.py in the heading" fail "$str_root" "AGENTS.md:3" --strict
+    rm -rf "$str_root"
+}
+
+test_fenced_comment_does_not_end_the_placeholder_section() {
+    local str_root
+    str_root="$(make_project)"
+    drop_main "$str_root"
+    printf '# A\n\n## Placeholder files\n\n~~~bash\n# remove the example\nrm main.py\n~~~\n' \
+        > "$str_root/AGENTS.md"
+    expect "comment inside a fence" fail "$str_root" "AGENTS.md:3" --strict
+    rm -rf "$str_root"
+}
+
+test_inline_backticks_open_no_fence() {
+    local str_root
+    str_root="$(make_project)"
+    drop_main "$str_root"
+    printf '# A\n\n## Placeholder files\n\n```x```\n\n    ~~~\n\n## Layout\n\n`main.py` is gone.\n' \
+        > "$str_root/AGENTS.md"
+    expect "inline backticks and indented code" pass "$str_root" "0 unreachable" --strict
+    rm -rf "$str_root"
 }
 
 drop_main() {
@@ -236,6 +275,22 @@ test_path_include_still_finds_the_kept_main() {
     printf '[tool.poetry]\npackages = [{ include = "pkg/**/*.py", from = "src" }]\n' >> "$str_root/pyproject.toml"
     make_agents "$str_root"
     expect "glob include, pkg/main.py kept" pass "$str_root" "" --strict
+    rm -rf "$str_root"
+}
+
+test_unfilled_boundary_block_fails() {
+    local str_root
+    str_root="$(make_project)"
+    printf '# A\n\n### Boundary\n\n- Direction: TODO(boundary): read or write.\n' > "$str_root/README.md"
+    expect "unfilled boundary block" fail "$str_root" "README.md:5"
+    rm -rf "$str_root"
+}
+
+test_filled_boundary_block_passes() {
+    local str_root
+    str_root="$(make_project)"
+    printf '# A\n\n### Boundary\n\n- Direction: read.\n' > "$str_root/README.md"
+    expect "filled boundary block" pass "$str_root" "0 unreachable" --strict
     rm -rf "$str_root"
 }
 

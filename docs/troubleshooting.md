@@ -1,12 +1,42 @@
 # **Troubleshooting**
 
-What broke while wiring this site's brand assets and reader routing (issue #250), the cause,
-and the change that closed it. Kept as a record — see [Contributing](contributing.md) if a
-future change needs to add to it.
+What broke in a generated project (issue #1457) and while wiring this site's brand assets and
+reader routing (issue #250), the cause, and the change that closed it. Kept as a record — see
+[Contributing](contributing.md) if a future change needs to add to it.
 
 > **See also:** [FAQ](faq.md) · [Get Started](get-started.md).
 
 ---
+
+## `poe` cannot find the working directory on a network share (fixed)
+
+On Windows, every `poe` task of a generated project failed when the project sat on a network
+share, even through a mapped drive letter (issue #1457):
+
+```text
+Error: Working directory \\server\share\server\share\...\project could not be found.
+```
+
+**Cause.** This is a `poethepoet` defect, present from 0.46.0 to at least 0.49.0. `poe` turns
+the drive letter into the share path, then reads that path with its own template parser, which
+takes `\\` for an escaped backslash. `\\server\share\...` becomes `\server\share\...`, which is
+not absolute, so `poe` joins it to the project folder and the share name appears twice.
+
+**Change.** Every task the templates ship declares `cwd = "."`. It has no backslash to lose, and
+`poe` joins it to the project folder, so a task still runs from the project root when called
+from a subfolder. `poe` has no project-wide setting for this, and the `cwd` of an `include` entry
+goes through the same parser, so each task needs its own line. A task you add to a
+`poe_tasks*.toml` file needs it too, and `tests/unit/test_poe_network_folder.py` fails without
+it. That test does not read tasks declared in `pyproject.toml`; the templates declare none there.
+
+The defect is reported upstream as
+[nat-n/poethepoet#474](https://github.com/nat-n/poethepoet/issues/474).
+
+**An existing project** needs `cwd = "."` added to the tasks in its `poe_tasks*.toml` files.
+Until then, `bash bin/run.sh` runs a service without `poe`; a library has no such script.
+
+**Not verified:** a run from a real Windows share. The same parser failure and the fix were
+reproduced on Linux with a folder whose name holds two backslashes.
 
 ## The home page fetched its own logo over the network (fixed)
 

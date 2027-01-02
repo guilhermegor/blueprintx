@@ -171,6 +171,13 @@ repos:
         pass_filenames: false
         files: ^(templates/python-common/bin/(check_logo_sync\.sh|lib/common\.sh)|tests/test_check_logo_sync\.sh)$
 
+      - id: poetry-toml-honours-lock
+        name: the template poetry.toml turns re-resolving off (blueprintx#1486)
+        entry: bash tests/test_poetry_toml_honours_lock.sh
+        language: system
+        pass_filenames: false
+        files: ^(templates/python-common/poetry\.toml|tests/test_poetry_toml_honours_lock\.sh)$
+
       - id: function-length
         name: function length (60 lines, docstring excluded)
         entry: python3 templates/python-common/bin/check_function_length.py --root .
@@ -486,6 +493,13 @@ repos:
         language: system
         pass_filenames: false
         files: ^(bin/(blueprintx|lib/[a-z_]+|scaffold/python_lib_minimal)\.sh|templates/(python-common/(ruff(\.toml|/.*)|(optional|src)/.*)|lib-minimal/.*)|tests/test_lib_minimal_long_package_name\.sh)$
+
+      - id: lib-minimal-wheel-no-markdown
+        name: lib-minimal wheel holds no Markdown file (blueprintx#1460)
+        entry: bash tests/test_wheel_has_no_markdown.sh
+        language: system
+        pass_filenames: false
+        files: ^(bin/(lib/[a-z_]+|scaffold/python_lib_minimal)\.sh|templates/(python-common/src/.*|lib-minimal/.*)|tests/test_wheel_has_no_markdown\.sh)$
 
       - id: specs-structure
         name: .specs/ structure guard (blueprintx#447)

@@ -342,7 +342,7 @@ echo \$((int_seen + 1)) >"$path_fake/rm_calls"
 exec /bin/rm "\$@"
 EOF
     chmod +x "$path_stub/rm"
-    PATH="$path_stub:$PATH" README_GATE_CLEANUP_PAUSE="${3:-0}" \
+    TMPDIR="$path_fake" PATH="$path_stub:$PATH" README_GATE_CLEANUP_PAUSE="${3:-0}" \
         bash "$path_fake/bin/ci/check_readme_structure.sh" --generated 2>&1
 }
 

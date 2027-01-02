@@ -194,8 +194,15 @@ violations raise `TypeError` (beartype's own exception is not a `TypeError` subc
 ⚠️ `VIOLATION_TYPE` is **load-bearing** (keep it `TypeError`, or downstream
 `pytest.raises(TypeError)` breaks). Test note: a bare `Mock` fails a typed parameter — use
 `Mock(spec=...)`; and container checks are **sampled O(1)** (one element per call), not
-exhaustive. `utils/typing/` is the one place `Any` is the honest signature (it inspects values
-of any type) and is exempt from `disallow_any_explicit`. The package ships from
+exhaustive. A `@dataclass` with `metaclass=TypeChecker` has its generated `__init__` checked
+too (`frozen`, `slots`, `InitVar` and inheritance included). Only constructor arguments are
+checked: defaults, `default_factory` results, `field(init=False)` and later assignments are
+not. The beartype engine refuses `Self` in a field or method annotation when the class is
+defined, so write the class name instead. Under beartype, a value checked against a type
+imported only under `TYPE_CHECKING`, or defined inside a function, fails when the object is
+created; an inherited dotted or subscripted one is left unchecked.
+`utils/typing/` is the one place `Any` is the honest signature (it inspects values of any type)
+and is exempt from `disallow_any_explicit`. The package ships from
 `templates/python-common/optional/typing/`.
 
 **Explicit `Any` is refused** (`disallow_any_explicit = True` in `mypy.ini`, plus ruff `ANN401`),

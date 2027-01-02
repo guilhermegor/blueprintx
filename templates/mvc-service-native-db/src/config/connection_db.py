@@ -204,6 +204,29 @@ def _connect_oracle() -> object:
     )
 
 
+@type_checker
+def _connect_databricks() -> object:
+    """Open a Databricks connection through a pre-configured ODBC DSN.
+
+    Returns
+    -------
+    object
+        An open ``pyodbc`` connection in autocommit mode (the driver has no transactions).
+
+    Raises
+    ------
+    ValueError
+        If ``DATABRICKS_DSN`` is empty or holds a connection string.
+    """
+    str_dsn = os.getenv("DATABRICKS_DSN", "").strip()
+    if not str_dsn or set(str_dsn) & set(";="):
+        raise ValueError("DATABRICKS_DSN must be the name of a DSN. See docs/configuration.md.")
+
+    import pyodbc  # noqa: PLC0415 -- optional dependency, imported lazily
+
+    return pyodbc.connect(f"DSN={str_dsn}", autocommit=True)
+
+
 _DICT_BUILDERS: dict[str, Callable[[], object]] = {
     "sqlite": _connect_sqlite,
     "postgresql": _connect_postgresql,
@@ -211,6 +234,7 @@ _DICT_BUILDERS: dict[str, Callable[[], object]] = {
     "mysql": _connect_mysql,
     "mssql": _connect_mssql,
     "oracle": _connect_oracle,
+    "databricks": _connect_databricks,
 }
 
 SET_BACKENDS: frozenset[str] = frozenset(_DICT_BUILDERS)
@@ -272,7 +296,8 @@ def build_connection() -> DbConnection:
     -----
     Reads ``DB_BACKEND`` via :func:`active_backend`, which rejects an unsupported value
     (propagating :class:`ValueError`) before any lookup here. Supported: ``sqlite``,
-    ``postgresql``, ``mariadb``, ``mysql``, ``mssql``, ``oracle``. SQLite uses ``DB_PATH``;
-    the rest read ``DB_DSN`` first, then compose from ``DB_*`` vars.
+    ``postgresql``, ``mariadb``, ``mysql``, ``mssql``, ``oracle``, ``databricks``. SQLite uses
+    ``DB_PATH``; Databricks uses ``DATABRICKS_DSN``; the rest read ``DB_DSN`` first, then
+    compose from ``DB_*`` vars.
     """
     return cast(DbConnection, _DICT_BUILDERS[active_backend()]())

@@ -9,7 +9,7 @@ homepage = "${HOMEPAGE}"
 repository = "${REPOSITORY}"
 keywords = ["${PROJECT_NAME}", "python", "library"]
 packages = [{ include = "${PROJECT_PKG_NAME}", from = "src" }]
-exclude = ["src/**/CLAUDE.md"]
+exclude = ["src/**/AGENTS.md", "src/**/CLAUDE.md"]
 package-mode = true
 classifiers = [
     "Programming Language :: Python :: 3",

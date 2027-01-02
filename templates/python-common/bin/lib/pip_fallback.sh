@@ -177,7 +177,7 @@ pip_fallback_backends_needing_driver() {
 	case "$1" in
 	psycopg) echo "postgresql" ;;
 	oracledb) echo "oracle" ;;
-	pyodbc) echo "mssql" ;;
+	pyodbc) echo "mssql databricks" ;;
 	mysql-connector-python) echo "mysql mariadb" ;;
 	*) echo "" ;;
 	esac

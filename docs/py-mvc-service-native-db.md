@@ -129,4 +129,4 @@ RenderToExcel(Path("data/report.xlsx")).render(df_report)
 
 ## 🔌 Database backends
 
-`build_connection()` reads `DB_BACKEND` from `.env`. Supported: `sqlite`, `postgresql`, `mariadb`, `mysql`, `mssql`, `oracle`. Drivers are imported lazily — install only the backend you use. SQLite is the zero-config default.
+`build_connection()` reads `DB_BACKEND` from `.env`. Supported: `sqlite`, `postgresql`, `mariadb`, `mysql`, `mssql`, `oracle`, `databricks`. Drivers are imported lazily — install only the backend you use. SQLite is the zero-config default. `databricks` connects through the ODBC DSN named by `DATABRICKS_DSN`; the generated `docs/configuration.md` explains how to create it.

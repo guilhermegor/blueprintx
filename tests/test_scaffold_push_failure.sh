@@ -38,7 +38,7 @@ project_root=$WORK_DIR/out
 git_remote=$str_remote
 create_repo=$str_remote
 SPEC
-    env PATH="$WORK_DIR/bin:$PATH" GIT_SSH_COMMAND=false GIT_CONFIG_NOSYSTEM=1 \
+    env PATH="$WORK_DIR/bin:$PATH" GIT_ALLOW_PROTOCOL=file GIT_CONFIG_NOSYSTEM=1 \
         GIT_CONFIG_GLOBAL="$WORK_DIR/gitconfig" GITGUARDIAN_API_KEY= GH_PAT_REVIEW_TRIGGER= \
         bash "$REPO_ROOT/bin/blueprintx.sh" new --spec "$WORK_DIR/$str_name.spec" \
         </dev/null >"$WORK_DIR/$str_name.out" 2>&1

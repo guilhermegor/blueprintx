@@ -65,9 +65,13 @@ scaffold_remote_slug() {
 
 scaffold_add_git_remote() {
 	local str_project_path="$1"
-	local str_slug str_url
+	local str_slug str_url str_origin
 	local -a list_urls=()
 	str_slug="$(scaffold_repo_slug)"
+	str_origin="https://github.com/${str_slug}.git"
+	if ! command -v gh >/dev/null 2>&1 || gh_uses_ssh; then
+		str_origin="git@github.com:${str_slug}.git"
+	fi
 
 	if git -C "$str_project_path" remote get-url origin >/dev/null 2>&1; then
 		mapfile -t list_urls < <(
@@ -79,7 +83,7 @@ scaffold_add_git_remote() {
 				print_status "error" \
 					"Remote 'origin' points at a different repository — refusing to continue."
 				print_status "info" "  configured: ${str_url}"
-				print_status "info" "  expected:   git@github.com:${str_slug}.git"
+				print_status "info" "  expected:   ${str_origin}"
 				print_status "info" \
 					"Remove or retarget 'origin' yourself, then re-run — never guessing which you meant."
 				return 1
@@ -88,7 +92,7 @@ scaffold_add_git_remote() {
 		print_status "info" "Remote 'origin' already points at ${str_slug}"
 		return 0
 	fi
-	git -C "$str_project_path" remote add origin "git@github.com:${str_slug}.git"
+	git -C "$str_project_path" remote add origin "$str_origin"
 }
 
 scaffold_set_origin_head() {
@@ -132,6 +136,8 @@ scaffold_create_github_repo() {
 		;;
 	esac
 
+	[ -z "$SCAFFOLD_GH_REQUIRED_SCOPES" ] || gh_require_workflow_for_https \
+		"$(git -C "$str_project_path" remote get-url --push --all origin 2>/dev/null)"
 	gh_preflight
 	scaffold_kanban_check_duplicates "$str_slug"
 

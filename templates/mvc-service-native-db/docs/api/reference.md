@@ -17,7 +17,7 @@ from config.connection_db import build_connection
 cls_connection = build_connection()
 ```
 
-Supported values for `DB_BACKEND`: `sqlite`, `postgresql`, `mariadb`, `mysql`, `mssql`, `oracle`. Non-SQLite backends read `DB_DSN` first; if unset they compose a connection from `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, and `DB_NAME`.
+Supported values for `DB_BACKEND`: `sqlite`, `postgresql`, `mariadb`, `mysql`, `mssql`, `oracle`, `databricks`. `databricks` opens the ODBC DSN named by `DATABRICKS_DSN`. The other non-SQLite backends read `DB_DSN` first; if unset they compose a connection from `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, and `DB_NAME`.
 
 ---
 

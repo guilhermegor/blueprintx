@@ -101,7 +101,9 @@ Before the first release after the alignment, run `python3 bin/check_template_re
 
 Only `_internal/utils` residue is gated: other unreachable `_internal` modules are left to the 1.0.0 unreachable gate (`check_unreachable_modules.py`), which shares its allowlist and its stale-entry check with this script.
 
-The report alone exits 0. `release-pypi.yaml` and `release-test-pypi.yaml` both run it with `--strict` in a `template_residue` job, before the build, so a release or a Test PyPI dry run fails on any finding, including an allowlist entry with no reason or one that matches no unreachable module. It runs nowhere else: a fresh scaffold carries the placeholder and the unwired toolkit by design, and its tests, lint and pre-commit stay green until the first release asks the question. The cost is that a fresh scaffold cannot rehearse on Test PyPI until the placeholder and unwired utils are dealt with; the dry run is meant to rehearse the release that will ship, so it asks the same question.
+It also fails on a `TODO(boundary):` line in `README.md`, the unanswered question of a [package family block](readme-layout.md#package-family-boundary).
+
+The unreachable-util report alone exits 0. `release-pypi.yaml` and `release-test-pypi.yaml` both run it with `--strict` in a `template_residue` job, before the build, so a release or a Test PyPI dry run fails on any finding, including an allowlist entry with no reason or one that matches no unreachable module. It runs nowhere else: a fresh scaffold carries the placeholder and the unwired toolkit by design, and its tests, lint and pre-commit stay green until the first release asks the question. The cost is that a fresh scaffold cannot rehearse on Test PyPI until the placeholder and unwired utils are dealt with; the dry run is meant to rehearse the release that will ship, so it asks the same question.
 
 ---
 
