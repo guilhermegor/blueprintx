@@ -2995,3 +2995,35 @@ branch is checked since #1339, so its approval takes the same path.
 >
 > **Why not treat a merge of `main` as neutral in the disarm rule.** It adds code to a security
 > rule, and somebody still has to update the branch.
+
+## Indirect dependency overrides in the TypeScript templates (blueprintx#1434)
+
+> **Decision.** `ts-common` overrides `minimatch@>=7` to `^11.0.25` and `test-exclude`'s `glob` to
+> exactly `13.0.6`, and its lockfile holds `eslint-plugin-import-x` 4.18.1.
+>
+> **Why the version key.** `eslint-plugin-jsx-a11y` needs the `minimatch` 3 API. An override nested
+> under it also reached `eslint` through its peer dependency, so the key selects the consumers
+> instead. `ts-lib` keeps its own shape (#1453).
+>
+> **Why `glob` moves too, and why exactly.** `glob` 10 on `minimatch` 11 matches no wildcard and
+> reports no error: `test-exclude` listed 0 files while the tests still passed. npm keeps the locked
+> `glob` when the override is first added, so the nested entry has to leave the lockfile. With a
+> `^13.0.6` range, `npm ci` on npm 10.9 (the template's `packageManager`) failed with
+> `glob@13.0.6 does not satisfy glob@13.0.7`.
+>
+> **Why `eslint-plugin-import-x` moves.** 4.17.1 imports `makeRe`, which `minimatch` 11 no longer
+> exports.
+>
+> **How to check a change here.** Compare the file lists of Jest, coverage, `test-exclude` and
+> ESLint before and after. Exit codes do not show an empty match.
+
+## TypeScript template alerts with no safe fix (blueprintx#1434)
+
+Measured 2027-01-01. All are development dependencies.
+
+| Package | Alerts need | Why it stays |
+|---|---|---|
+| `glob` | 14.0.6, 15.0.5 and 15.0.14 | Only 15.x covers all three. 15.0.0 is from 2026-11-30, inside the 90-day major cooldown, and Jest asks for `^13.0.6`. No 13.x release fixes them. Look again after 2027-02-28. |
+| `domutils` | 4.1.0 | `css-select` 4 and 5 ask for `domutils` 2 or 3, and `domutils` 4 removed `isTag`, which they call. `renderkid` and `cheerio` still pin those lines. |
+| `css-what` | 8.1.0 | Only `css-select` 7 asks for 8. Under `cheerio` and `css-select` 5, `css-what` 8 fails in Jest on Node 22. |
+| `html-minifier-terser` | no fixed release | 8.0.0 is also affected. `html-webpack-plugin` 5.6.8 and `@docusaurus/bundler` 3.10.2 ask for 6 and 7. |

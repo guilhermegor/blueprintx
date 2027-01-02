@@ -91,6 +91,8 @@
   },
   "overrides": {
     "handlebars": "^4.7.10",
-    "eslint-plugin-jsx-a11y": { "eslint": "$eslint" }
+    "minimatch@>=7": "^11.0.25",
+    "eslint-plugin-jsx-a11y": { "eslint": "$eslint" },
+    "test-exclude": { "glob": "13.0.6" }
   }
 }
