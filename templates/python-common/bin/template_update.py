@@ -20,6 +20,8 @@ that is not compared is listed; neither holds the stamp back. Rationale:
 ``docs/template-updates.md``.
 """
 
+from __future__ import annotations
+
 import argparse
 import contextlib
 import hashlib
@@ -650,7 +652,7 @@ def _write_unattempted(
 
     Returns
     -------
-    tuple of (set of str, dict of str to str)
+    tuple[set[str], dict[str, str]]
             Every file written on the branch so far and, on a resumed run only, the result
             of :func:`_save_originals`.
     """
@@ -852,7 +854,7 @@ def _update_locked(
         return _update(path_root, path_blueprintx=path_blueprintx, bool_apply=True)
 
 
-def _take_lock(cls_lock: "sqlite3.Connection") -> bool:
+def _take_lock(cls_lock: sqlite3.Connection) -> bool:
     """Take the exclusive lock of an empty SQLite file, held until the connection closes.
 
     SQLite locks through the operating system on Linux, macOS and Windows, so the lock of a

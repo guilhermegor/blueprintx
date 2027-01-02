@@ -2529,6 +2529,7 @@ def _seed_fake_blueprintx_checkout(path_root: Path) -> None:
         path_root / "templates" / "python-common" / "bin" / "check_complexity.sh",
         str_text="#!/bin/bash\n",
     )
+    _write(path_root / "templates" / "mvc-service-native-db" / ".keep", str_text="")
 
 
 def test_template_drift_skips_loudly_with_no_provenance_stamp(tmp_path: Path) -> None:
