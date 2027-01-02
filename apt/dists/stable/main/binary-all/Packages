@@ -1,13 +1,13 @@
 Package: blueprintx
-Version: 5.1.0
+Version: 5.1.1
 Architecture: all
 Maintainer: guilhermegor <guilhermegor.m1@gmail.com>
 Depends: bash (>= 4.0), git
-Filename: pool/main/blueprintx_5.1.0_all.deb
-Size: 1280510
-MD5sum: 07928c78b2b900e04e91c399a2210a9e
-SHA1: 9dcc0587805f4f2dd62381020dc1ce880e5abf51
-SHA256: af18a8b25ff753e7be25aa7511e0b52fdbc82c4259042b7f9d7c1b4067481d51
+Filename: pool/main/blueprintx_5.1.1_all.deb
+Size: 1305586
+MD5sum: 3e604beed0194600d45f643cb99c0d9a
+SHA1: 6014c9cf7d711d0399750c285aa0f8b91f10b68a
+SHA256: 98ceb78ffeba4d202189b26896bc69a97123abe33b045b8764af2997cb398c62
 Section: devel
 Priority: optional
 Homepage: https://github.com/guilhermegor/blueprintx
