@@ -5039,6 +5039,12 @@ interchangeable until a class crosses between them. Affected modules: <code>test
 is shaped as it is; a generated project gets the behavior, not the history.</p>
 <h3 id="small-config-files">Small config files<a class="headerlink" href="#small-config-files" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong><code>poetry.toml</code> sets <code>installer.re-resolve = false</code> (#1486).</strong> Poetry 2.0 to 2.2 resolve again
+  at install time by default, so a lock that splits one package by Python marker could install
+  the entry meant for another Python. 2.3.0 changed the default, but <code>requirements.txt</code> floors
+  Poetry only where <code>bin/venv.sh</code> or <code>bin/run.sh</code> install it; a developer's own <code>poetry install</code>
+  can still be older. Poetry before 2.0 ignores the key. A lock older than format 2.1 is still
+  resolved again.</li>
 <li><strong><code>.codespellrc</code>.</strong><ul>
 <li><code>skip</code> is the single source both gates read: <code>poe lint</code> scans the whole tree and
   pre-commit only staged files, so they agree only because the skip lives here.
