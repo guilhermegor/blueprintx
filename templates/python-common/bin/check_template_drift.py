@@ -177,7 +177,7 @@ def _lists_copies(path_script: pathlib.Path) -> bool:
     )
 
 
-def _list_script(path_blueprintx_root: pathlib.Path, *, str_tier: str) -> pathlib.Path:
+def _list_script(path_blueprintx_root: pathlib.Path, *, str_tier: str) -> pathlib.Path | None:
     """Return the script that lists the tier's copies.
 
     The tier's own scaffold entry covers every copy it makes; the shared lib covers only the
@@ -192,15 +192,21 @@ def _list_script(path_blueprintx_root: pathlib.Path, *, str_tier: str) -> pathli
 
     Returns
     -------
-    pathlib.Path
-            The tier's ``scaffold=`` script, else the shared scaffold lib.
+    pathlib.Path or None
+            The tier's ``scaffold=`` script, else the shared scaffold lib; ``None`` when that
+            script resolves outside ``bin/scaffold``.
     """
     path_meta = path_blueprintx_root / "templates" / str_tier / "skeleton.meta"
     str_meta = path_meta.read_text(encoding="utf-8") if path_meta.is_file() else ""
     cls_match = _RE_SCAFFOLD_ENTRY.search(str_meta)
     str_entry = cls_match[1] if cls_match else _TIER_LIST_SCRIPTS.get(str_tier)
-    if str_entry and _lists_copies(path_blueprintx_root / str_entry):
-        return path_blueprintx_root / str_entry
+    if str_entry:
+        path_entry = path_blueprintx_root / str_entry
+        path_allowed = (path_blueprintx_root / "bin" / "scaffold").resolve()
+        if not path_entry.resolve().is_relative_to(path_allowed):
+            return None
+        if _lists_copies(path_entry):
+            return path_entry
     return path_blueprintx_root / _SCAFFOLD_LIB_RELPATH
 
 
@@ -231,7 +237,7 @@ def _dry_run_lines(
     """
     path_script = _list_script(path_blueprintx_root, str_tier=str_tier)
     str_bash = shutil.which("bash")
-    if str_bash is None or not _lists_copies(path_script):
+    if str_bash is None or path_script is None or not _lists_copies(path_script):
         return None
     dict_env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     dict_env["SCAFFOLD_LIST_OFFLINE"] = "true" if bool_offline else "false"
@@ -1251,7 +1257,11 @@ def real_package(path_root: pathlib.Path) -> str | None:
         return list_declared[0] if (path_root / "src" / list_declared[0]).is_dir() else None
     path_src = path_root / "src"
     list_found = (
-        sorted(p.name for p in path_src.iterdir() if (p / "__init__.py").is_file())
+        sorted(
+            p.name
+            for p in path_src.iterdir()
+            if p.name.isidentifier() and (p / "__init__.py").is_file()
+        )
         if path_src.is_dir()
         else []
     )
@@ -1546,6 +1556,29 @@ def unmapped_relpaths(
     )
 
 
+def _unknown_tier_skip(path_blueprintx: pathlib.Path, *, str_tier: str) -> str | None:
+    """Say why a stamped tier is refused: it must name a directory of ``templates/``.
+
+    Parameters
+    ----------
+    path_blueprintx : pathlib.Path
+        Root of a BlueprintX checkout.
+    str_tier : str
+        The tier read from the project's stamp, which is later joined into paths.
+
+    Returns
+    -------
+    str or None
+            The SKIPPED message, or ``None`` when the tier is a template directory.
+    """
+    if str_tier in {p.name for p in (path_blueprintx / "templates").glob("*") if p.is_dir()}:
+        return None
+    return (
+        f"SKIPPED: the stamped tier {str_tier!r} is not a directory under "
+        f"{path_blueprintx}/templates. This run proves nothing about drift."
+    )
+
+
 def managed_sources(
     path_root: pathlib.Path, *, path_blueprintx: pathlib.Path | None
 ) -> tuple[str, dict[str, str], str | None]:
@@ -1586,6 +1619,9 @@ def managed_sources(
                 f"run proves nothing about drift."
             ),
         )
+    str_skip = _unknown_tier_skip(path_blueprintx, str_tier=str_tier)
+    if str_skip is not None:
+        return str_tier, {}, str_skip
     dict_sources = required_sources(
         path_blueprintx,
         str_tier=str_tier,

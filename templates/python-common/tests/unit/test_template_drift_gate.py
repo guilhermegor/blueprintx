@@ -103,6 +103,8 @@ def _checkout(
     list_paths = [path_tmp / str_f for str_f in list_files]
     list(map(lambda path_f: path_f.parent.mkdir(parents=True, exist_ok=True), list_paths))
     list(map(Path.touch, list_paths))
+    (path_tmp / "templates/mvc-service-native-db").mkdir(parents=True, exist_ok=True)
+    (path_tmp / "templates/lib-minimal").mkdir(parents=True, exist_ok=True)
     return path_tmp
 
 

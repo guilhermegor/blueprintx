@@ -15,10 +15,21 @@ three versions of every template-managed file exist:
 | theirs | the template file in the BlueprintX checkout now |
 | ours | the project's file |
 
-The set of template-managed files is never listed by hand. Each tier's scaffold entry
-answers `--list-copies` by dry-running its own copy steps (`bin/lib/scaffold_python_templates.sh`
-for the service tiers, `bin/scaffold/python_lib_minimal.sh` for lib-minimal) and printing one
-`COPY` or `RM` line per copy. The dry run stubs `cp`, `rm`, `mkdir`, `touch`, `chmod`,
+The set of template-managed files is never listed by hand. Each tier's scaffold entry (the
+`scaffold=` script of its `skeleton.meta`) answers `--list-copies` by dry-running its own copy
+steps and printing one `COPY` or `RM` line per copy, so the tier's shared tests, utilities and
+example code are compared along with the common step. A checkout or stamped commit whose entry
+cannot answer falls back to `bin/lib/scaffold_python_templates.sh`, which lists the common step
+only. An offline project (`bin/git_diff_export.sh` present, no `.github`) also gets the
+offline-mode copies, such as `poe_tasks.offline.toml`.
+
+Some scaffolds rewrite an import after copying (the MVC tiers turn `chassis.typing` into
+`utils.typing`; lib-minimal turns `utils.x` into `<package>._internal.utils.x`). The dry run
+prints each rewrite as a `SED` line, and base and theirs get the same rewrite before they are
+compared.
+
+The tier in the stamp must be a directory of `templates/` and the `scaffold=` script must be
+inside `bin/scaffold/`; otherwise the run prints `SKIPPED`. The dry run stubs `cp`, `rm`, `mkdir`, `touch`, `chmod`,
 `envsubst` and `print_status` through `scaffold_dry_run` in `bin/lib/scaffold_provenance.sh`,
 so the output cannot disagree with what the scaffold does.
 
@@ -36,6 +47,7 @@ scaffolds every tier for real and fails when `--list-copies` and the generated t
 A file the project edited while the template stood still is not drift. Files a scaffold
 renders through `envsubst` (`pyproject.toml`, `LICENSE`, `README.md`, `SECURITY.md`) are not
 verbatim copies, so they are outside the comparison, as are files copied from `bin/ci/`.
+`poe template_update` names the ones that changed (see "Files that are not compared").
 Copies guarded by an answer given at scaffold time (the review-bot roster) are listed exactly
 when the dry run is given the matching value, read back from the stamp. Other guarded copies
 (a GitGuardian key, publish targets) are not policed yet, and the dry run ignores the
@@ -97,7 +109,8 @@ paths is reused rather than repeated (`managed_sources` in `bin/check_template_d
 
 | Project file | Action |
 |---|---|
-| missing | add it, with the template's file mode |
+| missing, and the scaffold never delivered it | add it, with the template's file mode |
+| missing, and the scaffold delivered it | not added back: you deleted it |
 | equal to base | fast-forward to theirs |
 | equal to theirs, or theirs equal to base | nothing to do |
 | edited locally and the template moved too | `git merge-file` base, ours, theirs |
@@ -107,6 +120,28 @@ A clean merge is written as is. A conflict is written with `<<<<<<< ours`, `====
 is listed as unmergeable and left untouched. A local edit is never overwritten silently, and a
 file whose base is unknown (added to the template after the stamped commit) merges against an
 empty base, so a differing local copy surfaces as a conflict.
+
+### Files that are not compared
+
+A template file that changed since `blueprintx_commit`, has a copy in the project and is not
+compared is listed in the dry run and in `--apply`:
+
+```text
+🔍 not compared: bin/check_specs_structure.sh (template: bin/ci/check_specs_structure.sh)
+🚫 deleted in the project, not added back: src/view/example.py (template: ...)
+```
+
+These are rendered files (`README.md`, `pyproject.toml`), copies from `bin/ci/`, the ruff tier
+overlay appended to `ruff.toml`, and code from an opt-in answer given at scaffold time. Copies
+named by no scaffold line are found by file name, so treat the list as a prompt to look, not as
+proof. These lines do not hold the stamp back, unlike a conflict or an unnamed package: the
+update has no way to apply them, so the stamp could never move again. Compare each one before
+you commit, with the `git diff` command the output prints, because the next update measures
+from the new stamp.
+
+An update run by an older script may have moved the stamp past files it skipped. To compare
+them again, set `blueprintx_commit` in `.blueprintx-provenance.yaml` back to the value of
+`scaffold_commit` and run the update: files already at the current text are left alone.
 
 `--apply` first runs `git switch -c chore/template-update-<short-sha>`, where the short sha is
 the checkout's HEAD. It never writes to the branch you were on, and it stops before changing
@@ -125,7 +160,8 @@ Run `poe template_update --apply` again while the update branch is still checked
 branch is reused, a file an earlier run wrote is never rewritten (your edits to it stay), a
 file that is new to the plan is written, and a file counts as resolved once it holds no
 `<<<<<<<` or `>>>>>>>` marker line. Only files the update wrote are checked. Only then does
-`blueprintx_commit` move. An unmergeable file keeps blocking until it is dealt with by hand.
+`blueprintx_commit` move. A resumed run that finds every file it wrote back to its earlier
+content prints a `WARNING`, because the stamp moves with nothing applied. An unmergeable file keeps blocking until it is dealt with by hand.
 
 The files written are recorded per update branch inside the git directory, and a resumed run
 is refused without that record. A run that stopped half way leaves a marker beside it and

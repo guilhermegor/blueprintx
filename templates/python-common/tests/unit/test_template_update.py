@@ -183,6 +183,7 @@ def _scenario(
     """
     path_bx = path_tmp / "bx"
     _git(path_tmp, "init", "-q", str(path_bx))
+    (path_bx / "templates" / _TIER).mkdir(parents=True)
     _write_all(path_bx / _COMMON, dict_files=dict_base)
     _commit_all(path_bx, str_message="base")
     str_base = _git(path_bx, "rev-parse", "HEAD")
@@ -539,6 +540,7 @@ def _removal_scenario(
     path_bx = path_tmp / "bx"
     path_tpl = path_bx / _COMMON
     _git(path_tmp, "init", "-q", str(path_bx))
+    (path_bx / "templates" / _TIER).mkdir(parents=True)
     _write_all(path_tpl, dict_files=dict_then)
     _write(
         path_bx,
@@ -1863,9 +1865,9 @@ def test_an_unnamed_package_reports_only_the_changed_placeholder_files(
     """A placeholder file the template left alone needs no hand work."""
     path_project, path_bx, _ = _scenario(
         tmp_path,
-        dict_base={"src/project/same.py": "s\n", "src/project/mod.py": "old\n"},
+        dict_base={"src/project/same.py": "s\n", "src/project/mod.py": "old\n", **_BASE},
         dict_ours={"README.md": "x\n"},
-        dict_theirs={"src/project/same.py": "s\n", "src/project/mod.py": "new\n"},
+        dict_theirs={"src/project/same.py": "s\n", "src/project/mod.py": "new\n", **_BASE},
     )
 
     _update(path_project, path_bx=path_bx)
@@ -1883,3 +1885,42 @@ def test_a_fresh_clone_of_an_up_to_date_update_branch_exits_zero(tmp_path: Path)
     _git(tmp_path, "clone", "-q", str(path_project), "clone")
 
     assert _update(tmp_path / "clone", "--apply", path_bx=path_bx) == 0
+
+
+@pytest.mark.parametrize("str_name", ["a;w x", "my-pkg"])
+def test_a_folder_that_is_not_an_identifier_is_not_the_package(
+    tmp_path: Path, *, str_name: str
+) -> None:
+    """The name goes into ``sed`` expressions, so only an identifier is accepted."""
+    _write_all(tmp_path, dict_files={f"src/{str_name}/__init__.py": ""})
+
+    assert drift.real_package(tmp_path) is None
+
+
+@pytest.mark.parametrize("str_tier", ["../python-common", f"{_TIER}/..", "..", "absent"])
+def test_a_tier_that_is_not_a_template_directory_skips(tmp_path: Path, *, str_tier: str) -> None:
+    """The stamp's tier is joined into a path, so it must name a directory of ``templates/``."""
+    path_project, path_bx = _tier_scenario(
+        tmp_path, dict_base={_A: "a\n"}, dict_theirs={_A: "b\n"}, dict_ours={}, list_script=[]
+    )
+    _write(path_project, str_rel=drift._PROVENANCE_FILENAME, str_text=f"tier: {str_tier}\n")
+
+    str_skip = drift.managed_sources(path_project, path_blueprintx=path_bx)[2]
+
+    assert str_skip.startswith("SKIPPED: the stamped tier")
+
+
+def test_a_scaffold_entry_outside_bin_scaffold_is_not_run(tmp_path: Path) -> None:
+    """``scaffold=`` names a script that gets executed, so it stays inside ``bin/scaffold``."""
+    _, path_bx = _tier_scenario(
+        tmp_path,
+        dict_base={_A: "a\n"},
+        dict_theirs={
+            f"templates/{_TIER}/skeleton.meta": "scaffold=bin/scaffold/../outside.sh\n",
+            "bin/outside.sh": "# --list-copies\n" + _line(_A, str_dst="a.txt") + "\n",
+        },
+        dict_ours={},
+        list_script=[],
+    )
+
+    assert drift.required_sources(path_bx, str_tier=_TIER) == {}
