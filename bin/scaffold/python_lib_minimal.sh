@@ -876,9 +876,10 @@ conditional_pyproject_otel() {
     if [[ "$INCLUDE_OTEL" != "true" ]]; then return; fi
     local pyproject="$project_path/pyproject.toml"
     sed_inplace '/^defusedxml = ">=0.7"/a\
-opentelemetry-api = "==1.44.0"\
-opentelemetry-sdk = "==1.44.0"\
-opentelemetry-exporter-otlp-proto-http = "==1.44.0"' "$pyproject"
+opentelemetry-api = "==1.46.2"\
+opentelemetry-sdk = "==1.46.2"\
+opentelemetry-exporter-otlp-proto-http = "==1.46.2"\
+opentelemetry-instrumentation-logging = "==0.67b2"' "$pyproject"
     print_status "success" "OTLP log export (_internal/utils/otel_logging.py) added — call configure_otel_logging(your_logger) to wire it"
 }
 
