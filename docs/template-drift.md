@@ -45,8 +45,11 @@ or parsing its shell source.
   the checkout and the destination relative to the project, `RM <destination>` for a path the
   scaffold deletes after copying, `SED <directory> <sed -E expression>` for a rewrite of the
   files copied under that directory so far (`scaffold_rewrite_tree`), or
-  `APPEND <source> <destination>` (`scaffold_append`). A new post-copy edit must go through one
-  of those two functions, or the updater compares the file without it.
+  `APPEND <source> <destination>` (`scaffold_append`). A new rewrite must go through
+  `scaffold_rewrite_tree`, or the updater compares the file without it. An appended file is not
+  part of the comparison: `APPEND` only names its source as not compared, so a project's
+  `ruff.toml`, which carries the tier overlay, is merged rather than fast-forwarded even when
+  untouched.
 - Because the shell itself expands globs, loops and variables, a copy written in any form is seen.
   The earlier regex reader missed any form it was not written for; the first version was blind to 29
   of 52 copies behind a line continuation.

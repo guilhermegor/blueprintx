@@ -44,6 +44,9 @@ scaffolds every tier for real and fails when `--list-copies` and the generated t
 - Template changed since scaffold: ours equals base and theirs differs.
 - Both changed: ours and theirs both differ from base and from each other.
 
+The report still names files you deleted on purpose (it is a report and exits 0);
+`poe template_update` leaves them alone.
+
 A file the project edited while the template stood still is not drift. Files a scaffold
 renders through `envsubst` (`pyproject.toml`, `LICENSE`, `README.md`, `SECURITY.md`) are not
 verbatim copies, so they are outside the comparison, as are files copied from `bin/ci/`.
@@ -109,11 +112,15 @@ paths is reused rather than repeated (`managed_sources` in `bin/check_template_d
 
 | Project file | Action |
 |---|---|
-| missing, and the scaffold never delivered it | add it, with the template's file mode |
-| missing, and the scaffold delivered it | not added back: you deleted it |
+| missing, and never delivered | add it, with the template's file mode |
+| missing, and delivered | not added back: you deleted it |
 | equal to base | fast-forward to theirs |
 | equal to theirs, or theirs equal to base | nothing to do |
 | edited locally and the template moved too | `git merge-file` base, ours, theirs |
+
+"Delivered" means the scaffold lists it at `scaffold_commit` or at the current
+`blueprintx_commit`. When neither can be listed, missing files are added and a `NOTE` line says
+that deletions could not be determined.
 
 A clean merge is written as is. A conflict is written with `<<<<<<< ours`, `=======` and
 `>>>>>>> template` markers and listed in the output. A file git cannot merge (binary content)

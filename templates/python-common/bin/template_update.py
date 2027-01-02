@@ -839,7 +839,11 @@ def _update_locked(
     int
             The update's status; 1 when the lock cannot be opened or is held.
     """
-    import sqlite3  # noqa: PLC0415 -- a dry run must not need it
+    try:
+        import sqlite3  # noqa: PLC0415 -- a dry run must not need it
+    except ImportError as cls_error:
+        print(f"ERROR: --apply needs sqlite3 ({cls_error}); nothing was changed.")
+        return 1
 
     try:
         cls_lock = sqlite3.connect(path_lock, timeout=0)
@@ -920,10 +924,12 @@ def _find_base(
     return str_tier, dict_sources, str_commit
 
 
-def _scaffolded_paths(
+def _delivered_paths(
     path_root: pathlib.Path, *, path_blueprintx: pathlib.Path, str_tier: str
-) -> set[str]:
-    """Return the paths the project's scaffold delivered, as far as the checkout can tell.
+) -> set[str] | None:
+    """Return the paths the scaffold listed at ``scaffold_commit`` and ``blueprintx_commit``.
+
+    The first is what the scaffold delivered, the second adds what later updates brought.
 
     Parameters
     ----------
@@ -936,19 +942,21 @@ def _scaffolded_paths(
 
     Returns
     -------
-    set of str
-            Project-relative paths; empty when the scaffold commit cannot list its copies.
+    set of str or None
+            Project-relative paths; ``None`` when neither commit can list its copies.
     """
-    str_commit = drift.read_scaffold_commit(path_root)
-    if str_commit is None or not drift.commit_known(path_blueprintx, str_commit=str_commit):
-        return set()
-    dict_then = drift.stamped_sources(
-        path_blueprintx,
-        str_commit=str_commit,
-        str_tier=str_tier,
-        bool_roster=bool(drift.review_bot_roster_enabled(path_root)),
-        bool_offline=drift.is_offline_project(path_root),
-    )
+    dict_then: dict[str, str] = {}
+    for str_commit in {drift.read_scaffold_commit(path_root), drift.read_commit(path_root)}:
+        if str_commit and drift.commit_known(path_blueprintx, str_commit=str_commit):
+            dict_then |= drift.stamped_sources(
+                path_blueprintx,
+                str_commit=str_commit,
+                str_tier=str_tier,
+                bool_roster=bool(drift.review_bot_roster_enabled(path_root)),
+                bool_offline=drift.is_offline_project(path_root),
+            )
+    if not dict_then:
+        return None
     return set(drift.resolve_placeholder(dict_then, path_root=path_root))
 
 
@@ -1016,13 +1024,14 @@ def _plan_update(
     set_unnamed = set()
     if drift.real_package(path_root) is None:
         set_unnamed = {k for k, v in dict_rewrites.items() if drift._PACKAGE_PREFIX in "".join(v)}
-    set_scaffolded = _scaffolded_paths(
-        path_root, path_blueprintx=path_blueprintx, str_tier=str_tier
-    )
+    set_delivered = _delivered_paths(path_root, path_blueprintx=path_blueprintx, str_tier=str_tier)
+    if set_delivered is None:
+        print("NOTE: cannot tell which files you deleted, so missing files are added.")
+        set_delivered = set()
     set_changed = set(
         drift._changed_sources(path_blueprintx, str_commit=str_commit, str_tier=str_tier)
     )
-    set_deleted = {k for k in set_scaffolded & set(dict_sources) if not (path_root / k).is_file()}
+    set_deleted = {k for k in set_delivered & set(dict_sources) if not (path_root / k).is_file()}
     dict_compared = {k: v for k, v in dict_sources.items() if k not in set_deleted | set_unnamed}
     dict_plan = build_plan(
         path_root,
@@ -1074,13 +1083,17 @@ def _update(
     if tuple_base is None:
         return 0
     str_tier, dict_sources, str_commit = tuple_base
-    dict_plan, list_left = _plan_update(
-        path_root,
-        path_blueprintx=path_blueprintx,
-        str_tier=str_tier,
-        str_commit=str_commit,
-        dict_sources=dict_sources,
-    )
+    try:
+        dict_plan, list_left = _plan_update(
+            path_root,
+            path_blueprintx=path_blueprintx,
+            str_tier=str_tier,
+            str_commit=str_commit,
+            dict_sources=dict_sources,
+        )
+    except subprocess.CalledProcessError as cls_error:
+        print(f"ERROR: cannot compare with the template: {cls_error}")
+        return 1
     _print_plan(dict_plan)
     _print_left_alone(list_left, path_blueprintx=path_blueprintx, str_commit=str_commit)
     drift._report_removed(
@@ -1089,7 +1102,7 @@ def _update(
     bool_resuming = _current_branch(path_root) == (
         f"{_BRANCH_PREFIX}{_head(path_blueprintx, bool_short=True)}"
     ) and str_commit != _head(path_blueprintx, bool_short=False)
-    if not dict_plan and not (bool_apply and bool_resuming):
+    if not (dict_plan or list_left or (bool_apply and bool_resuming)):
         print("Template files are up to date.")
         return 0
     if not bool_apply:

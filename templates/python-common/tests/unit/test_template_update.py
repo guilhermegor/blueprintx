@@ -1924,3 +1924,116 @@ def test_a_scaffold_entry_outside_bin_scaffold_is_not_run(tmp_path: Path) -> Non
     )
 
     assert drift.required_sources(path_bx, str_tier=_TIER) == {}
+
+
+def test_a_deleted_file_alone_still_moves_the_stamp(tmp_path: Path) -> None:
+    """With nothing to write, ``--apply`` records the commit whose changes it listed."""
+    path_project, path_bx = _tier_scenario(
+        tmp_path,
+        dict_base={_A: "one\n"},
+        dict_theirs={_A: "two\n"},
+        dict_ours={},
+        list_script=[_line(_A, str_dst="a.txt")],
+    )
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert drift.read_commit(path_project) == _git(path_bx, "rev-parse", "HEAD")
+
+
+def test_a_dry_run_that_listed_changes_does_not_say_up_to_date(
+    tmp_path: Path, *, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An uncompared change is still a change."""
+    str_src = f"templates/{_TIER}/pyproject.toml"
+    path_project, path_bx = _tier_scenario(
+        tmp_path,
+        dict_base={_A: "a\n", str_src: "one\n"},
+        dict_theirs={str_src: "two\n"},
+        dict_ours={"a.txt": "a\n", "pyproject.toml": "rendered\n"},
+        list_script=[_line(_A, str_dst="a.txt")],
+    )
+
+    _update(path_project, path_bx=path_bx)
+
+    assert "up to date" not in capsys.readouterr().out
+
+
+def test_a_file_a_later_update_delivered_stays_deleted(tmp_path: Path) -> None:
+    """The list at ``blueprintx_commit`` covers what arrived after the scaffold."""
+    str_new = f"{_COMMON}/b.txt"
+    path_project, path_bx = _tier_scenario(
+        tmp_path,
+        dict_base={_A: "a\n"},
+        dict_theirs={
+            str_new: "one\n",
+            "bin/scaffold/tier.sh": "# --list-copies\n"
+            + _line(_A, str_dst="a.txt")
+            + "\n"
+            + _line(str_new, str_dst="b.txt")
+            + "\n",
+        },
+        dict_ours={"a.txt": "a\n"},
+        list_script=[_line(_A, str_dst="a.txt")],
+    )
+    str_then = drift.read_commit(path_project)
+    path_stamp = path_project / drift._PROVENANCE_FILENAME
+    str_stamp = _read(path_stamp).replace(
+        f"blueprintx_commit: {str_then}",
+        f"blueprintx_commit: {_git(path_bx, 'rev-parse', 'HEAD')}",
+    )
+    path_stamp.write_text(str_stamp, encoding="utf-8")
+    _write(path_bx, str_rel=str_new, str_text="two\n")
+    _commit_all(path_bx, str_message="template moves again")
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert not (path_project / "b.txt").exists()
+
+
+def test_unknown_deletions_are_said_out_loud(
+    tmp_path: Path, *, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """When no commit can list its copies, missing files are added, with a line saying so."""
+    path_project, path_bx, _ = _scenario(
+        tmp_path, dict_base=_BASE, dict_ours={}, dict_theirs={"a.txt": "new\n"}
+    )
+
+    _update(path_project, path_bx=path_bx)
+
+    assert "cannot tell which files you deleted" in capsys.readouterr().out
+
+
+def test_apply_without_sqlite_is_an_error_line(
+    tmp_path: Path, *, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``--apply`` needs the lock; a Python built without ``sqlite3`` is told so."""
+    path_project, path_bx, _ = _scenario(
+        tmp_path, dict_base=_BASE, dict_ours=_BASE, dict_theirs={"a.txt": "new\n"}
+    )
+    monkeypatch.setitem(sys.modules, "sqlite3", None)
+
+    int_status = _update(path_project, "--apply", path_bx=path_bx)
+
+    assert (int_status, "ERROR: --apply needs sqlite3" in capsys.readouterr().out) == (1, True)
+
+
+def test_a_rewrite_sed_refuses_is_an_error_line(
+    tmp_path: Path, *, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A failed comparison ends in ``ERROR:``, not a traceback."""
+    str_src = f"{_COMMON}/m.py"
+    path_project, path_bx = _tier_scenario(
+        tmp_path,
+        dict_base={str_src: "one\n"},
+        dict_theirs={str_src: "two\n"},
+        dict_ours={"src/m.py": "one\n"},
+        list_script=[
+            _line(str_src, str_dst="src/m.py"),
+            "echo -e 'SED\\tsrc\\ts|(|x'",
+        ],
+    )
+
+    int_status = _update(path_project, path_bx=path_bx)
+
+    assert (int_status, "ERROR: cannot compare" in capsys.readouterr().out) == (1, True)
