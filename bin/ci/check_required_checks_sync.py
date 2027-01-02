@@ -1066,8 +1066,8 @@ def reach_by_name(dict_workflows: dict) -> dict:
     return dict_by_name
 
 
-def posts_on_new_pr(dict_wf: dict, *, str_name: str, dict_events_by_name: dict) -> bool:
-    """Return whether a new or updated PR makes this workflow post check-run `str_name`.
+def new_pr_post_states(dict_wf: dict, *, str_name: str, dict_events_by_name: dict) -> set:
+    """Return whether the jobs that post check-run `str_name` for a new or updated PR run.
 
     Parameters
     ----------
@@ -1080,16 +1080,18 @@ def posts_on_new_pr(dict_wf: dict, *, str_name: str, dict_events_by_name: dict) 
 
     Returns
     -------
-    bool
-        ``True`` when a job that such an event can reach posts it.
+    set
+        ``True`` for a posting job that runs, ``None`` for one whose ``if:`` cannot be
+        evaluated; empty when no such event reaches a posting job.
     """
     dict_job_map = dict_wf.get("jobs") or {}
-    return any(
-        bool_runs is not False
-        and job_posts(dict_job_map[str_id], str_name=str_name, dict_context=dict_context)
+    return {
+        bool_runs
         for dict_context in new_pr_contexts(dict_wf, dict_events_by_name=dict_events_by_name)
         for str_id, bool_runs in job_states(dict_job_map, dict_context=dict_context).items()
-    )
+        if bool_runs is not False
+        and job_posts(dict_job_map[str_id], str_name=str_name, dict_context=dict_context)
+    }
 
 
 def check_run_producers(set_req: set, *, path_workflows: pathlib.Path) -> list:
@@ -1105,22 +1107,35 @@ def check_run_producers(set_req: set, *, path_workflows: pathlib.Path) -> list:
     Returns
     -------
     list
-        One message per required check-run that no workflow posts for every new PR.
+        One message per required check-run that no workflow posts for every new PR. A
+        notice is printed when only jobs with an unevaluable ``if:`` post it.
     """
     dict_workflows = {
         path_file.name: load_workflow(path_file) for path_file in workflow_files(path_workflows)
     }
     dict_events_by_name = reach_by_name(dict_workflows)
-    return [
-        f"required check-run '{str_name}' is posted by no workflow in {path_workflows} "
-        "that every new PR reaches"
-        for str_name in CHECK_RUN_CONTEXTS
-        if str_name in set_req
-        and not any(
-            posts_on_new_pr(dict_wf, str_name=str_name, dict_events_by_name=dict_events_by_name)
-            for dict_wf in dict_workflows.values()
+    list_err = []
+    for str_name in sorted(set_req.intersection(CHECK_RUN_CONTEXTS)):
+        set_states = set().union(
+            *(
+                new_pr_post_states(
+                    dict_wf, str_name=str_name, dict_events_by_name=dict_events_by_name
+                )
+                for dict_wf in dict_workflows.values()
+            )
         )
-    ]
+        if not set_states:
+            list_err.append(
+                f"required check-run '{str_name}' is posted by no workflow in "
+                f"{path_workflows} that every new PR reaches"
+            )
+        elif True not in set_states:
+            print(
+                f"::notice::required check-run '{str_name}' is posted only by jobs whose "
+                "`if:` cannot be evaluated; they are assumed to run",
+                file=sys.stderr,
+            )
+    return list_err
 
 
 def check_required_list(cls_args: argparse.Namespace) -> int:

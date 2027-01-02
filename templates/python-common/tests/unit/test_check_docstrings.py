@@ -491,7 +491,9 @@ def test_a_decorator_that_only_shares_the_overload_name_exempts_nothing(*, tmp_p
     """Without the ``typing`` import, ``@overload`` is an ordinary decorator."""
     str_source = '"""M."""\n\n\n@overload\ndef f() -> int:\n    return 1\n'
 
-    assert _run(tmp_path, str_dir="src", str_source=str_source).returncode == 1
+    cls_run = _run(tmp_path, str_dir="src", str_source=str_source)
+
+    assert _reports(cls_run, str_message="Missing docstring in f()")
 
 
 def test_an_overload_name_bound_again_after_the_import_exempts_nothing(*, tmp_path: Path) -> None:
@@ -502,7 +504,9 @@ def test_an_overload_name_bound_again_after_the_import_exempts_nothing(*, tmp_pa
         "@overload\ndef f() -> int:\n    return 1\n"
     )
 
-    assert _run(tmp_path, str_dir="src", str_source=str_source).returncode == 1
+    cls_run = _run(tmp_path, str_dir="src", str_source=str_source)
+
+    assert _reports(cls_run, str_message="Missing docstring in f()")
 
 
 def test_an_overload_reached_through_a_module_alias_is_exempt(*, tmp_path: Path) -> None:
@@ -521,14 +525,17 @@ def test_a_decorator_that_only_shares_an_accessor_name_exempts_nothing(
     """An ordinary function under ``@setter`` still documents what it returns."""
     str_source = f'"""M."""\n\n\n@{str_name}\ndef f() -> int:\n    """Do."""\n    return 1\n'
 
-    assert _run(tmp_path, str_dir="src", str_source=str_source).returncode == 1
+    cls_run = _run(tmp_path, str_dir="src", str_source=str_source)
+
+    assert _reports(cls_run, str_message="Missing or empty Returns section in f()")
 
 
 @pytest.mark.parametrize("str_annotation", ["t.NoReturn", '"t.Never"'])
 def test_a_qualified_no_return_needs_no_returns(*, tmp_path: Path, str_annotation: str) -> None:
     """``NoReturn``/``Never`` promise no value however the module is imported."""
     str_source = (
-        f'"""M."""\n\n\ndef f() -> {str_annotation}:\n    """Do."""\n    raise ValueError\n'
+        f'"""M."""\nimport typing as t\n\n\ndef f() -> {str_annotation}:\n'
+        '    """Do."""\n    raise ValueError\n'
     )
 
     assert _run(tmp_path, str_dir="src", str_source=str_source).returncode == 0
@@ -552,8 +559,13 @@ def f() -> int | typing.Never:
             "from typing import overload as checked\nfrom mylib import checked",
         ).replace("@overload", "@checked"),
         _OVERLOAD.replace("from typing import", "from .typing import"),
+        _OVERLOAD.replace(
+            "from typing import overload\n",
+            'if FLAG:\n    def g() -> None:\n        """G."""\n'
+            "        from typing import overload\n",
+        ),
     ],
-    ids=["imported-again", "relative-import"],
+    ids=["imported-again", "relative-import", "function-body-import-in-a-block"],
 )
 def test_a_name_that_is_not_typing_overload_exempts_nothing(
     *, tmp_path: Path, str_source: str
@@ -570,6 +582,21 @@ def test_a_name_that_is_not_typing_overload_exempts_nothing(
         _OVERLOAD + '\n\ndef g() -> None:\n    """G."""\n    overload = 1\n',
         _SETTER.replace("@n.setter", "@Base.n.setter"),
         _SETTER.replace("def n(self, value", "def m(self, value"),
+        _OVERLOAD + "\n\nREGISTRY = {}\nREGISTRY[overload] = 1\n",
+        _OVERLOAD.replace(
+            "from typing import overload\n",
+            "from typing import overload\noverload: object\n",
+        ),
+        _OVERLOAD.replace(
+            "from typing import overload\n",
+            "from typing import TYPE_CHECKING\n\n\nif TYPE_CHECKING:\n"
+            "    from typing import overload\nelse:\n\n"
+            "    def overload(fn: object) -> object:\n"
+            '        """Return it.\n\n        Parameters\n        ----------\n'
+            "        fn : object\n            F.\n\n        Returns\n        -------\n"
+            '        object\n            F.\n        """\n'
+            "        return fn\n",
+        ),
         _OVERLOAD.replace("from typing", "overload = None\nfrom typing"),
         _OVERLOAD.replace(
             "from typing import overload\n",
@@ -582,6 +609,9 @@ def test_a_name_that_is_not_typing_overload_exempts_nothing(
         "function-local-name",
         "setter-through-the-base-class",
         "setter-under-another-name",
+        "name-read-in-a-subscript-target",
+        "annotation-without-a-value",
+        "type-checking-shim",
         "bound-before-the-import",
         "import-with-a-fallback",
     ],
@@ -607,3 +637,24 @@ def test_a_no_return_of_another_module_still_needs_returns(*, tmp_path: Path) ->
     cls_run = _run(tmp_path, str_dir="src", str_source=str_source)
 
     assert _reports(cls_run, str_message="Missing or empty Returns section")
+
+
+def test_a_no_return_of_an_unrelated_module_named_t_still_needs_returns(*, tmp_path: Path) -> None:
+    """``t`` is a ``typing`` prefix only where the module imports ``typing`` under it."""
+    str_source = (
+        '"""M."""\nimport mylib as t\n\n\ndef f() -> t.NoReturn:\n    """Do."""\n    return 1\n'
+    )
+
+    cls_run = _run(tmp_path, str_dir="src", str_source=str_source)
+
+    assert _reports(cls_run, str_message="Missing or empty Returns section in f()")
+
+
+def test_a_no_return_alias_rebound_later_still_needs_no_returns(*, tmp_path: Path) -> None:
+    """The annotation was evaluated while ``t`` was ``typing``, so a later rebinding is moot."""
+    str_source = (
+        '"""M."""\nimport typing as t\n\n\ndef f() -> t.NoReturn:\n'
+        '    """Do."""\n    raise ValueError\n\n\nt = object()\n'
+    )
+
+    assert _run(tmp_path, str_dir="src", str_source=str_source).returncode == 0

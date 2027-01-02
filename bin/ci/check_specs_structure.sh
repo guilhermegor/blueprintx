@@ -51,7 +51,7 @@ check_tasks_markers() {
 	local file="$1" label="$2" bad line
 	bad="$(awk '
         { sub(/\r$/, "") }
-        !NF { next }
+        !NF { if (bare) depth--; bare = 0; para = 0; next }
         {
             while (i = index($0, "\t"))
                 $0 = substr($0, 1, i - 1) sprintf("%" (4 - (i - 1) % 4) "s", "") substr($0, i + 1)
@@ -65,15 +65,24 @@ check_tasks_markers() {
             next
         }
         {
-            fence = 0
+            fence = 0; bare = 0
+            if (para && depth && col < content[depth] &&
+                substr($0, col + 1) !~ /^(([-*+]|[0-9]+[.)])( |$)|#+( |$)|>|```|~~~|<[A-Za-z\/!?]|---|___|\*\*\*)/) next
+            base = depth ? content[depth] : 0
+            if (para && col >= base && col < base + 4 && substr($0, col + 1) ~ /^-+ *$/) { para = 0; next }
             while (depth && col < content[depth]) depth--
             if (col >= (depth ? content[depth] : 0) + 4) next
-            text = substr($0, col + 1); item = 0
+            text = substr($0, col + 1); item = 0; para = 0
+            sub(/ +$/, "", text)
             while (match(text, /^([-*+]|[0-9]+[.)]) +/)) {
                 if (RLENGTH - index(text, " ") >= 4) { content[++depth] = col + index(text, " "); next }
                 col += RLENGTH; content[++depth] = col; item = 1
                 text = substr(text, RLENGTH + 1)
             }
+            if (match(text, /^([-*+]|[0-9]+[.)]) *$/)) {
+                content[++depth] = col + index(text " ", " "); bare = 1; next
+            }
+            para = text != "" && text !~ /^(#+( |$)|>|```|~~~|<[A-Za-z\/!?]|---|___|\*\*\*|\[[^]]+\]: *[^ ]+ *$)/
         }
         match(text, /^(```+|~~~+)/) && (text ~ /^~/ || substr(text, RLENGTH + 1) !~ /`/) {
             fence = 1; fchar = substr(text, 1, 1); flen = RLENGTH; fline = NR
