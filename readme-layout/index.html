@@ -2104,6 +2104,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#package-family-boundary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Package family boundary
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#linkedin_url" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2871,6 +2882,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#package-family-boundary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Package family boundary
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#linkedin_url" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3036,6 +3058,40 @@ block between <code>&lt;!-- only: service --&gt;</code> and <code>&lt;!-- /only 
 archetype is listed, so a service gets <code>Configuration</code> and a library gets <code>Public API</code> and
 <code>Publishing</code>. <code>--template</code> mode accepts <code>${...}</code> placeholders, so the template READMEs are
 checked unrendered; the archetype slugs are only enforced on the rendered README.</p>
+<h2 id="package-family-boundary">Package family boundary<a class="headerlink" href="#package-family-boundary" title="Permanent link">&para;</a></h2>
+<p>A library whose package name starts with a family prefix (<code>-</code> or <code>_</code>, in any letter case)
+gets a <code>Boundary</code> block (<code>Fronteira</code> in pt-BR) under <code>Overview</code>. Any other name, and every
+service README, gets nothing.</p>
+<table>
+<thead>
+<tr>
+<th>Prefix</th>
+<th>Decided by the prefix</th>
+<th>Left for the author</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>opendata</code></td>
+<td>reads published data, makes network calls, read</td>
+<td>nothing</td>
+</tr>
+<tr>
+<td><code>integrations</code></td>
+<td>client of a system, makes calls</td>
+<td>direction: read, write or both</td>
+</tr>
+<tr>
+<td><code>layouts</code></td>
+<td>pure codec, no network or database, read and write</td>
+<td>regulatory filing or market standard</td>
+</tr>
+</tbody>
+</table>
+<p>Open questions are marked <code>TODO(boundary):</code>. <code>bin/check_template_residue.py</code> fails on any such
+line left in <code>README.md</code>. It runs in the release and Test PyPI workflows, not in lint or CI, so a
+fresh project stays green until the first release. Only the Python library skeleton does this;
+<code>ts-lib</code> does not.</p>
 <h2 id="linkedin_url"><code>LINKEDIN_URL</code><a class="headerlink" href="#linkedin_url" title="Permanent link">&para;</a></h2>
 <p>The scaffold resolves it once, in <code>resolve_linkedin_url</code>:</p>
 <ol>
