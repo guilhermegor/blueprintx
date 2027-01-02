@@ -930,6 +930,8 @@ def _delivered_paths(
     """Return the paths the scaffold listed at ``scaffold_commit`` and ``blueprintx_commit``.
 
     The first is what the scaffold delivered, the second adds what later updates brought.
+    Both are listed with the roster off, and ``.github/`` is left out, because the project
+    may have turned either on since.
 
     Parameters
     ----------
@@ -952,12 +954,13 @@ def _delivered_paths(
                 path_blueprintx,
                 str_commit=str_commit,
                 str_tier=str_tier,
-                bool_roster=bool(drift.review_bot_roster_enabled(path_root)),
+                bool_roster=False,
                 bool_offline=drift.is_offline_project(path_root),
             )
     if not dict_then:
         return None
-    return set(drift.resolve_placeholder(dict_then, path_root=path_root))
+    set_listed = set(drift.resolve_placeholder(dict_then, path_root=path_root))
+    return {k for k in set_listed if not k.startswith(".github/")}
 
 
 def _print_left_alone(
@@ -1092,7 +1095,7 @@ def _update(
             dict_sources=dict_sources,
         )
     except subprocess.CalledProcessError as cls_error:
-        print(f"ERROR: cannot compare with the template: {cls_error}")
+        print(f"ERROR: cannot compare with the template: {drift.error_cause(cls_error)}")
         return 1
     _print_plan(dict_plan)
     _print_left_alone(list_left, path_blueprintx=path_blueprintx, str_commit=str_commit)

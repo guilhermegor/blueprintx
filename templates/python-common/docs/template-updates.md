@@ -26,7 +26,8 @@ offline-mode copies, such as `poe_tasks.offline.toml`.
 Some scaffolds rewrite an import after copying (the MVC tiers turn `chassis.typing` into
 `utils.typing`; lib-minimal turns `utils.x` into `<package>._internal.utils.x`). The dry run
 prints each rewrite as a `SED` line, and base and theirs get the same rewrite before they are
-compared.
+compared. Both sides use the current scaffold's rule, so a change of the rule alone is not
+seen.
 
 The tier in the stamp must be a directory of `templates/` and the `scaffold=` script must be
 inside `bin/scaffold/`; otherwise the run prints `SKIPPED`. The dry run stubs `cp`, `rm`, `mkdir`, `touch`, `chmod`,
@@ -50,7 +51,8 @@ The report still names files you deleted on purpose (it is a report and exits 0)
 A file the project edited while the template stood still is not drift. Files a scaffold
 renders through `envsubst` (`pyproject.toml`, `LICENSE`, `README.md`, `SECURITY.md`) are not
 verbatim copies, so they are outside the comparison, as are files copied from `bin/ci/`.
-`poe template_update` names the ones that changed (see "Files that are not compared").
+`poe template_update` names the ones that changed (see "Files that are not compared"), except
+`LICENSE`: the license texts live in `templates/licenses/`, which it does not read.
 Copies guarded by an answer given at scaffold time (the review-bot roster) are listed exactly
 when the dry run is given the matching value, read back from the stamp. Other guarded copies
 (a GitGuardian key, publish targets) are not policed yet, and the dry run ignores the
@@ -119,7 +121,9 @@ paths is reused rather than repeated (`managed_sources` in `bin/check_template_d
 | edited locally and the template moved too | `git merge-file` base, ours, theirs |
 
 "Delivered" means the scaffold lists it at `scaffold_commit` or at the current
-`blueprintx_commit`. When neither can be listed, missing files are added and a `NOTE` line says
+`blueprintx_commit`, with the review-bot roster off. A `.github/` file never counts as
+delivered, because an offline project may have gone online since, so a deleted one is added
+back. When neither can be listed, missing files are added and a `NOTE` line says
 that deletions could not be determined.
 
 A clean merge is written as is. A conflict is written with `<<<<<<< ours`, `=======` and

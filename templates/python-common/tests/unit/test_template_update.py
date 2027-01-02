@@ -2036,4 +2036,82 @@ def test_a_rewrite_sed_refuses_is_an_error_line(
 
     int_status = _update(path_project, path_bx=path_bx)
 
-    assert (int_status, "ERROR: cannot compare" in capsys.readouterr().out) == (1, True)
+    assert (
+        int_status,
+        "ERROR: cannot compare with the template: sed" in capsys.readouterr().out,
+    ) == (1, True)
+
+
+def test_a_roster_enabled_after_the_scaffold_gets_its_file(tmp_path: Path) -> None:
+    """A file only the roster choice delivers was never received by a project that declined."""
+    str_other = f"{_COMMON}/b.txt"
+    path_project, path_bx = _tier_scenario(
+        tmp_path,
+        dict_base={_A: "one\n", str_other: "b\n"},
+        dict_theirs={_A: "two\n"},
+        dict_ours={"b.txt": "b\n"},
+        list_script=[
+            '[[ "$*" == *"--roster true"* ]] && ' + _line(_A, str_dst="a.txt"),
+            _line(str_other, str_dst="b.txt"),
+        ],
+    )
+    path_stamp = path_project / drift._PROVENANCE_FILENAME
+    path_stamp.write_text(_read(path_stamp) + "review_bot_roster: true\n", encoding="utf-8")
+    _commit_all(path_project, str_message="opt in")
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert (path_project / "a.txt").exists()
+
+
+def test_a_github_file_is_added_even_when_an_old_commit_listed_it(tmp_path: Path) -> None:
+    """A project scaffolded offline never received ``.github/``, and may be online now."""
+    path_project, path_bx = _tier_scenario(
+        tmp_path,
+        dict_base={_A: "one\n"},
+        dict_theirs={_A: "two\n"},
+        dict_ours={},
+        list_script=[_line(_A, str_dst=".github/w.yml")],
+    )
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert (path_project / ".github/w.yml").exists()
+
+
+def test_a_rewrite_sed_refuses_leaves_the_drift_report_at_exit_zero(
+    tmp_path: Path, *, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The report says nothing was proven instead of ending in a traceback."""
+    str_src = f"{_COMMON}/m.py"
+    path_project, path_bx = _tier_scenario(
+        tmp_path,
+        dict_base={str_src: "one\n"},
+        dict_theirs={str_src: "two\n"},
+        dict_ours={"src/m.py": "one\n"},
+        list_script=[
+            _line(str_src, str_dst="src/m.py"),
+            "echo -e 'SED\\tsrc\\ts|(|x'",
+        ],
+    )
+
+    int_status = drift.main(["--root", str(path_project), "--blueprintx-root", str(path_bx)])
+
+    assert (int_status, "SKIPPED content drift: sed" in capsys.readouterr().out) == (0, True)
+
+
+def test_a_placeholder_source_missing_from_the_checkout_is_skipped(tmp_path: Path) -> None:
+    """A listed file deleted from the working tree cannot be read, and must not raise."""
+    _, path_bx = _tier_scenario(
+        tmp_path,
+        dict_base={_A: "one\n"},
+        dict_theirs={_A: "two\n"},
+        dict_ours={},
+        list_script=[_line(f"{_COMMON}/gone.py", str_dst="src/project/gone.py")],
+    )
+
+    list_unmapped = drift.unmapped_relpaths(
+        tmp_path, path_blueprintx=path_bx, str_tier=_TIER, str_commit="HEAD"
+    )
+
+    assert list_unmapped == []

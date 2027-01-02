@@ -696,6 +696,25 @@ def rewrite(bytes_data: bytes | None, *, list_expressions: list[str]) -> bytes |
     ).stdout
 
 
+def error_cause(cls_error: subprocess.CalledProcessError) -> str:
+    """Return what a failed command said, on one line.
+
+    Parameters
+    ----------
+    cls_error : subprocess.CalledProcessError
+        A failure whose ``stderr`` was captured, as text or bytes.
+
+    Returns
+    -------
+    str
+            The command's stderr, or the exception's own text when it said nothing.
+    """
+    str_said = cls_error.stderr or ""
+    if isinstance(str_said, bytes):
+        str_said = str_said.decode("utf-8", errors="replace")
+    return " ".join(str_said.split()) or str(cls_error)
+
+
 def use_utf8_streams() -> None:
     """Make stdout and stderr UTF-8, so a cp1252 console cannot raise on a non-ASCII line.
 
@@ -851,13 +870,20 @@ def _report_content(
             f"nothing about content drift."
         )
         return None
-    dict_drift = content_drift(
-        path_root,
-        path_blueprintx_root=path_blueprintx_root,
-        str_commit=str_commit,
-        dict_sources=dict_sources,
-        dict_rewrites=dict_rewrites,
-    )
+    try:
+        dict_drift = content_drift(
+            path_root,
+            path_blueprintx_root=path_blueprintx_root,
+            str_commit=str_commit,
+            dict_sources=dict_sources,
+            dict_rewrites=dict_rewrites,
+        )
+    except subprocess.CalledProcessError as cls_error:
+        print(
+            f"SKIPPED content drift: {error_cause(cls_error)}. This run proves nothing about "
+            f"content drift."
+        )
+        return None
     if not any(dict_drift.values()):
         return False
     for str_label, str_key in _CONTENT_LABELS.items():
@@ -1550,7 +1576,8 @@ def unmapped_relpaths(
         if k.startswith(_PLACEHOLDER_PREFIX)
         and (
             str_commit is None
-            or base_blob(path_blueprintx, str_commit=str_commit, str_src=str_src)
+            or (path_blueprintx / str_src).is_file()
+            and base_blob(path_blueprintx, str_commit=str_commit, str_src=str_src)
             != fold_crlf((path_blueprintx / str_src).read_bytes())
         )
     )
