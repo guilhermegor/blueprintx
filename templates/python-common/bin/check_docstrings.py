@@ -17,6 +17,7 @@ since test functions take fixture arguments.
 """
 
 import ast
+from collections.abc import Iterator
 import pathlib
 import re
 import sys
@@ -584,13 +585,15 @@ def _has_section(docstring: str, *, name: str) -> bool:
     return re.search(str_heading + str_text, docstring, re.IGNORECASE | re.MULTILINE) is not None
 
 
-def _returns_value(node: ast.AST) -> bool:
+def _returns_value(node: ast.AST, *, spellings: set[str]) -> bool:
     """Return whether the return annotation promises a value.
 
     Parameters
     ----------
     node : ast.AST
         A function-definition node.
+    spellings : set[str]
+        Output of :func:`_overload_spellings`, which names the module's ``typing`` aliases.
 
     Returns
     -------
@@ -600,17 +603,21 @@ def _returns_value(node: ast.AST) -> bool:
     if node.returns is None:
         return False
     str_annotation = ast.unparse(node.returns).strip("'\"")
-    str_name = re.sub(r"^(typing|typing_extensions|t)\.", "", str_annotation)
+    str_prefix, _, str_name = str_annotation.rpartition(".")
+    if str_prefix and f"{str_prefix}.overload" not in spellings:
+        return True
     return str_name not in _NO_VALUE_RETURNS
 
 
-def _required_sections(node: ast.AST) -> list[str]:
+def _required_sections(node: ast.AST, *, spellings: set[str]) -> list[str]:
     """Return the section names the function's signature obliges it to document.
 
     Parameters
     ----------
     node : ast.AST
         A function-definition node.
+    spellings : set[str]
+        Output of :func:`_overload_spellings`.
 
     Returns
     -------
@@ -626,12 +633,14 @@ def _required_sections(node: ast.AST) -> list[str]:
     list_required = ["Parameters"] if list_real and "setter" not in set_decorators else []
     if _is_generator(node):
         return [*list_required, "Yields"]
-    if _returns_value(node) and not set_decorators & _ATTRIBUTE_DECORATORS:
+    if _returns_value(node, spellings=spellings) and not set_decorators & _ATTRIBUTE_DECORATORS:
         list_required.append("Returns")
     return list_required
 
 
-def _check_required(node: ast.AST, *, docstring: str | None, filepath: str) -> int:
+def _check_required(
+    node: ast.AST, *, docstring: str | None, filepath: str, spellings: set[str]
+) -> int:
     """Count the hard errors for a missing docstring or required section.
 
     Parameters
@@ -642,6 +651,8 @@ def _check_required(node: ast.AST, *, docstring: str | None, filepath: str) -> i
         The function's cleaned docstring, ``None`` when it has none.
     filepath : str
         Source file (for messages).
+    spellings : set[str]
+        Output of :func:`_overload_spellings`.
 
     Returns
     -------
@@ -652,7 +663,7 @@ def _check_required(node: ast.AST, *, docstring: str | None, filepath: str) -> i
         print(f"❌ Missing docstring in {node.name}() at line {node.lineno} ({filepath})")
         return 1
     errors = 0
-    for str_name in _required_sections(node):
+    for str_name in _required_sections(node, spellings=spellings):
         if not _has_section(docstring, name=str_name):
             print(
                 f"❌ Missing or empty {str_name} section in {node.name}()"
@@ -685,8 +696,95 @@ def _bindings(node: ast.AST) -> list[tuple[str, str]]:
         return [(node.name, "")]
     if isinstance(node, ast.Assign | ast.AnnAssign):
         list_targets = getattr(node, "targets", None) or [node.target]
-        return [(n.id, "") for t in list_targets for n in ast.walk(t) if isinstance(n, ast.Name)]
+        return [
+            (n.id, "")
+            for t in list_targets
+            for n in ast.walk(t)
+            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)
+        ]
     return []
+
+
+def _module_nodes(node: ast.AST) -> Iterator[ast.AST]:
+    """Yield a node and its descendants that run in the module's own scope.
+
+    Parameters
+    ----------
+    node : ast.AST
+        A module-level statement.
+
+    Yields
+    ------
+    ast.AST
+        The node and everything under it, without entering a function or class body.
+    """
+    yield node
+    if isinstance(node, (*_FUNC_TYPES, ast.ClassDef)):
+        return
+    for child in ast.iter_child_nodes(node):
+        yield from _module_nodes(child)
+
+
+def _bound_spellings(list_statements: list[ast.stmt]) -> set[str]:
+    """Return every spelling that some module statements could rebind.
+
+    Parameters
+    ----------
+    list_statements : list[ast.stmt]
+        Module-scope statements.
+
+    Returns
+    -------
+    set[str]
+        ``name`` and ``name.overload`` for each name bound in them.
+    """
+    return {
+        str_spelling
+        for statement in list_statements
+        for node in _module_nodes(statement)
+        for str_bound, _ in _bindings(node)
+        for str_spelling in (str_bound, f"{str_bound}.overload")
+    }
+
+
+def _spellings_after(list_statements: list[ast.stmt], *, set_before: set[str]) -> set[str]:
+    """Return the ``overload`` spellings that hold after running some module statements.
+
+    Parameters
+    ----------
+    list_statements : list[ast.stmt]
+        Module-scope statements, in order.
+    set_before : set[str]
+        The spellings that hold before them.
+
+    Returns
+    -------
+    set[str]
+        The spellings that hold after them. A branch of an ``if`` that binds a name to
+        something else takes it away, whatever the other branch does.
+    """
+    set_modules = {"typing", "typing_extensions"}
+    set_overloads = {f"{str_module}.overload" for str_module in set_modules}
+    set_names = set(set_before)
+    for statement in list_statements:
+        if isinstance(statement, ast.If):
+            set_kept: set[str] = set()
+            set_lost: set[str] = set()
+            for list_branch in (statement.body, statement.orelse):
+                set_branch = _spellings_after(list_branch, set_before=set_names)
+                set_kept |= set_branch
+                set_lost |= _bound_spellings(list_branch) - set_branch
+            set_names = set_kept - set_lost
+            continue
+        for str_bound, _ in _bindings(statement):
+            set_names -= {str_bound, f"{str_bound}.overload"}
+        for node in _module_nodes(statement):
+            for str_bound, str_origin in _bindings(node):
+                if str_origin in set_overloads:
+                    set_names.add(str_bound)
+                elif str_origin in set_modules:
+                    set_names.add(f"{str_bound}.overload")
+    return set_names
 
 
 def _overload_spellings(tree: ast.Module) -> set[str]:
@@ -694,7 +792,7 @@ def _overload_spellings(tree: ast.Module) -> set[str]:
 
     The statements of the module body are read in order, so a later one that binds the name
     again takes the exemption away and a later import gives it back. An import inside an
-    ``if`` or ``try`` counts; any other binding inside a block does not.
+    ``if`` or ``try`` counts, one inside a function or class body does not.
 
     Parameters
     ----------
@@ -707,21 +805,7 @@ def _overload_spellings(tree: ast.Module) -> set[str]:
         E.g. ``{"overload", "t.overload"}``; empty when the module does not import it or the
         last statement that binds the name is not that import.
     """
-    set_modules = {"typing", "typing_extensions"}
-    set_overloads = {f"{str_module}.overload" for str_module in set_modules}
-    set_names: set[str] = set()
-    for statement in tree.body:
-        for str_bound, _ in _bindings(statement):
-            set_names -= {str_bound, f"{str_bound}.overload"}
-        if isinstance(statement, (*_FUNC_TYPES, ast.ClassDef)):
-            continue
-        for node in ast.walk(statement):
-            for str_bound, str_origin in _bindings(node):
-                if str_origin in set_overloads:
-                    set_names.add(str_bound)
-                elif str_origin in set_modules:
-                    set_names.add(f"{str_bound}.overload")
-    return set_names
+    return _spellings_after(tree.body, set_before=set())
 
 
 def _strict_applies(node: ast.AST, *, nested: set[int], overloads: set[str]) -> bool:
@@ -780,7 +864,12 @@ def check_file(filepath: str, *, strict: bool = False) -> int:
             node, nested=set_nested, overloads=set_overloads
         )
         if bool_required:
-            errors += _check_required(node, docstring=ast.get_docstring(node), filepath=filepath)
+            errors += _check_required(
+                node,
+                docstring=ast.get_docstring(node),
+                filepath=filepath,
+                spellings=set_overloads,
+            )
         if not _is_checkable(node):
             continue
         docstring = ast.get_docstring(node)
