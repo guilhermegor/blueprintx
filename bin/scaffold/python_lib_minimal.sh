@@ -132,6 +132,10 @@ create_python_files() {
         < "$BLUEPRINTX_ROOT/templates/lib-minimal/rendered/$(lib_minimal_typing_test_template)" \
         > "$project_path/tests/unit/test_typing.py"
 
+    PROJECT_PKG_NAME="$PROJECT_PKG_NAME" envsubst '${PROJECT_PKG_NAME}' \
+        < "$BLUEPRINTX_ROOT/templates/lib-minimal/rendered/test_public_signatures.py.tmpl" \
+        > "$project_path/tests/unit/test_public_signatures.py"
+
     print_status "success" "Python files created"
 }
 
@@ -428,6 +432,8 @@ lib_minimal_copy_github_assets() {
 lib_minimal_copy_gate_tests() {
     local project_path="$1"
 
+    cp "$COMMON_TEMPLATE_ROOT/tests/unit/test_poe_network_folder.py" \
+        "$project_path/tests/unit/test_poe_network_folder.py"
     cp "$COMMON_TEMPLATE_ROOT/tests/unit/test_layer_imports_gate.py" \
         "$project_path/tests/unit/test_layer_imports_gate.py"
     cp "$COMMON_TEMPLATE_ROOT/tests/unit/test_docs_language_gate.py" \
@@ -874,9 +880,10 @@ conditional_pyproject_otel() {
     if [[ "$INCLUDE_OTEL" != "true" ]]; then return; fi
     local pyproject="$project_path/pyproject.toml"
     sed_inplace '/^defusedxml = ">=0.7"/a\
-opentelemetry-api = "==1.44.0"\
-opentelemetry-sdk = "==1.44.0"\
-opentelemetry-exporter-otlp-proto-http = "==1.44.0"' "$pyproject"
+opentelemetry-api = "==1.46.2"\
+opentelemetry-sdk = "==1.46.2"\
+opentelemetry-exporter-otlp-proto-http = "==1.46.2"\
+opentelemetry-instrumentation-logging = "==0.67b2"' "$pyproject"
     print_status "success" "OTLP log export (_internal/utils/otel_logging.py) added — call configure_otel_logging(your_logger) to wire it"
 }
 

@@ -87,7 +87,7 @@ differs). Override any of these to build for a **different** target:
 | `WHEELHOUSE_PIP_PLATFORM` | unset | pip's own `--platform` tag (`win_amd64`, `manylinux2014_x86_64`, ...) — needed only for a genuinely cross-platform binary download; see below |
 | `WHEELHOUSE_PIP_ABI` | unset | pip's own `--abi` tag, paired with `WHEELHOUSE_PIP_PLATFORM` |
 | `WHEELHOUSE_PART_MB` | `45` | Split-part size |
-| `DB_BACKEND` | unset | `postgresql`/`mysql`/`mariadb`/`oracle`/`mssql` — prunes the other native-DB drivers (see the install caveat below) |
+| `DB_BACKEND` | unset | `postgresql`/`mysql`/`mariadb`/`oracle`/`mssql`/`databricks` — prunes the other native-DB drivers (see the install caveat below). Only the MVC native-DB skeleton can run on `databricks` |
 
 `WHEELHOUSE_TARGET_*` only changes **which packages are selected** (the marker-evaluation
 step). It does not by itself make pip fetch a binary wheel built for a different platform —
@@ -101,6 +101,11 @@ building and installing on the same OS never need to set it.
 Copy `../_wheels/<repo-name>/` (USB drive, internal file share, whatever the corporate
 network policy allows) so it sits **beside** the offline clone of the project — the same
 sibling relationship it was built in.
+
+A zip made by `poe ship` already extracts to a folder named like the source one (`<repo-name>/`,
+underscores kept; only the archive's file name is kebab-case). That folder must sit directly beside
+`_wheels/`, with its name unchanged. "Extract All" in Windows Explorer adds an outer folder named
+after the archive: move the inner one out of it.
 
 ## Installing (on the OFFLINE target)
 

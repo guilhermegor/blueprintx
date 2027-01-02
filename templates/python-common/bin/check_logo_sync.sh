@@ -8,7 +8,7 @@ source "$SCRIPT_DIR/lib/common.sh"
 ROOT="${1:-.}"
 
 readme_logo() {
-	tr '\n' ' ' 2>/dev/null <"$ROOT/README.md" | grep -oE '<img[^>]*src="[^"]+"' |
+	tr '\n' ' ' 2>/dev/null <"$ROOT/README.md" | grep -oE '<img[^>]*[[:space:]]src="[^"]+"' |
 		sed -E 's#.*src="([^"]+)"#\1#' |
 		sed -E -e 's#^https://raw\.githubusercontent\.com/[^/]+/[^/]+/(refs/heads/)?main/(.+)$#\2#' \
 			-e '/^[A-Za-z][A-Za-z0-9+.-]*:|^\/\//d' -e 's#^\./##' | head -n 1 || true
@@ -16,7 +16,7 @@ readme_logo() {
 
 index_logo() {
 	grep -m 1 -E '^#[[:space:]].*<img' "$ROOT/docs/index.md" 2>/dev/null |
-		grep -oE '<img[^>]*src="[^"]+"' | head -n 1 | sed -E 's#.*src="([^"]+)"#docs/\1#' || true
+		grep -oE '<img[^>]*[[:space:]]src="[^"]+"' | head -n 1 | sed -E 's#.*src="([^"]+)"#docs/\1#' || true
 }
 
 theme_logo() {

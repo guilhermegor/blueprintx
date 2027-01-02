@@ -98,10 +98,7 @@ ignore-fully-untyped = false
 allow-star-arg-any = false
 
 [lint.per-file-ignores]
-"bin/**/*.py" = ["PLC2701"]
-
 "tests/**/*.py" = [
     "S101",
     "PLC2701",
-    "PLR2004",
 ]

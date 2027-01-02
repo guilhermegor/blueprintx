@@ -526,7 +526,15 @@ test suite keep the contract; this section records the reasoning that lived besi
   them; a corporate image often provisions one, and replacing it is how a working box stops
   working. A bundle generated on a previous run is skipped, or the union grows forever.
   Certificates are deduplicated on the base64 body, never on the `BEGIN` line every certificate
-  shares.
+  shares. A file from the environment counts only for the certificates it adds, so a copy or a
+  part of the corporate file is no evidence of other trust. The system roots are Python's
+  defaults, read without `SSL_CERT_FILE`, which redirects them, often to the corporate CA
+  itself; they stand in for `certifi`, which cannot be installed before the CA is wired. A
+  corporate file is a full bundle only when it holds all of `certifi`'s roots, or all of the
+  system's, and more besides. Two limits: a file identical to the system store is refused
+  without `certifi`, and a system store holding only part of the corporate chain cannot be told
+  apart from a public one. A corporate file with no PEM certificate (DER is not read) and any
+  malformed certificate are refused: OpenSSL rejects a whole bundle for one bad block.
 - **`lib/pip_requirements.py`.** Poetry's caret and tilde grammar has no pip equivalent, so it is
   expanded to an explicit range and everything pip understands passes through. A dependency
   declared by path, git or url cannot be a plain requirement line without reproducing Poetry's
@@ -860,10 +868,9 @@ interchangeable until a class crosses between them. Affected modules: `test_dail
     - `bin/check_*.py` on Windows: cp1252 stdout must not crash the glyph that `check_dtypes`
       prints for a banned binary float dtype.
     - `bootstrap.sh`: a corporate CA must be unioned with the existing roots, never replace them.
-      A replacement writes exactly one block, while only a union carries the roots too. certifi's
-      absence is simulated by hiding it from the child with a finder written against the modern
-      protocol: the older two-method form was dropped in Python 3.12 and a finder shaped that
-      way is skipped without a warning. The supported path reads the store the browser trusts.
+      A replacement writes exactly one block, while only a union carries the roots too. The
+      system roots and `certifi` are faked in the child by a `sitecustomize`, so no test depends
+      on the machine's certificates. The supported path reads the store the browser trusts.
     - `get_corporate_ca.sh`: the refusal carries the remedy, not only the verdict, and nothing is
       written on the refusal path. `check-clean-index`: editing a tracked file without staging it
       leaves the tree dirty and the index empty, the routine state the guard must never block;
@@ -876,10 +883,13 @@ interchangeable until a class crosses between them. Affected modules: `test_dail
       live upstream sources; a weekly `docstring-urls.yml` run opens one tracking issue instead,
       since a dead link has no mechanical fix. A filename-scoped scan reads every path passed,
       never the first as a `find` root. The cache lives in the git common dir so worktrees share
-      it, and failures expire after 6 hours against 7 days for a 2xx. 403, 408 and 429 are
-      never cached (a bot block or timeout clears), the hook selects files with `files: \.py$`
-      exactly as the script does, and the workflow closes the tracking issue when the scan is
-      clean and closes duplicates when several are open (#1058).
+      it, the hook selects files with `files: \.py$` exactly as the script does, and the
+      workflow closes the tracking issue when the scan is clean and closes duplicates when
+      several are open (#1058).
+    - `check-urls` (#1465): only 404 and 410 are dead. A 403, 408, 429, 5xx or no answer says
+      nothing about the link, so it is inconclusive: logged, never reported, never a reason to
+      close a tracker, and never cached (#1058's rule: only a final answer is). A 2xx is cached
+      for 7 days, moved and dead for 6 hours.
     - `check-urls` (#206, #224): every docstring shape must actually be scanned. The three shapes
       each hold the same unreachable URL, so a shape that reports clean is a check nobody ran.
       The third (a closing delimiter sharing a line with text) was never blind, since the URL was
@@ -999,6 +1009,12 @@ is shaped as it is; a generated project gets the behavior, not the history.
 
 ### Small config files
 
+- **`poetry.toml` sets `installer.re-resolve = false` (#1486).** Poetry 2.0 to 2.2 resolve again
+  at install time by default, so a lock that splits one package by Python marker could install
+  the entry meant for another Python. 2.3.0 changed the default, but `requirements.txt` floors
+  Poetry only where `bin/venv.sh` or `bin/run.sh` install it; a developer's own `poetry install`
+  can still be older. Poetry before 2.0 ignores the key. A lock older than format 2.1 is still
+  resolved again.
 - **`.codespellrc`.**
     - `skip` is the single source both gates read: `poe lint` scans the whole tree and
       pre-commit only staged files, so they agree only because the skip lives here.
@@ -1094,6 +1110,10 @@ is shaped as it is; a generated project gets the behavior, not the history.
   not delete it as noise. A warning is ignored by source, never by class alone: a bare
   `ignore::DeprecationWarning` hides every deprecation, including ones aimed at this code.
   With the four blanket lines removed the suite emitted four warnings, all from one vendor.
+  `tmp_path_retention_policy = failed` removes a passing test's `tmp_path` (#1474): the gate
+  tests build many git repositories there, and on a tmpfs `/tmp` the limit reached first is the
+  inode count (`df -i`, not `df -h`). Measured on the unit suite: 10,368 files left before, 2
+  after. A killed run still leaves its folders; the setting only shrinks them.
 - **`requirements.txt`** is the bootstrap install. `poetry-plugin-export` is pinned here and not
   only as a dev dependency: a dev dependency reaches the project venv and nothing else, so the
   recipe would work from an activated shell and fail from cron, CI and the offline host it
@@ -1328,13 +1348,23 @@ is shaped as it is; a generated project gets the behavior, not the history.
     - The `TID251` whole-file ignores for the seam and contract files became per-line
       `# noqa: TID251`, so a new `pd.read_*` in the same file fails instead of passing unseen.
 - **Per-file ignores.**
-    - `tests/**` ignores `S101`, `PLC2701` (tests exercise `_internal` on purpose) and
-      `PLR2004`: a literal in a test is the case under test (43 distinct sites, 223 findings
-      across the six tiers when measured on 2026-11-08, #1054). `TID251` and `N802` are
-      enforced in tests (#1054): a read-back via `pd.read_*` carries a line-scoped
-      `# noqa: TID251`, and the five emphatic upper-case test names were lower-cased.
-    - `bin/**` ignores `PLC2701` only. The former `ERA001` and `E101` ignores measured 0
-      findings and were removed (#1054).
+    - `tests/**` ignores `S101` and `PLC2701` (tests exercise `_internal` on purpose).
+      `TID251` and `N802` are enforced in tests (#1054): a read-back via `pd.read_*` carries a
+      line-scoped `# noqa: TID251`, and the five emphatic upper-case test names were
+      lower-cased.
+    - `PLR2004` is enforced in `tests/` since #1463. #1054 had kept the exception because a
+      literal in a test is the case under test (43 distinct sites, 223 findings across the six
+      tiers on 2026-11-08). The owner changed that on 2026-12-27: every compared number is
+      derived from the input of the test or has a name that says what it is, so a reader can
+      tell an expected value from an arbitrary one.
+    - `bin/**` has no exemption since #1463: `PLC2701` is enforced there and found nothing. The
+      former `ERA001` and `E101` ignores measured 0 findings and were removed (#1054).
+    - A type named by a public signature of a library is public (#1463). `PLC2701` in `bin/`
+      showed the cause in opendata-b3: public constructors took `RetryPolicy` and `LogEmitter`,
+      which existed only in `_internal`. `lib-minimal` ships
+      `tests/unit/test_public_signatures.py`, which does not inspect dunders other than
+      `__init__` and `__call__`, `lru_cache` wrappers, `TypeVar` bounds, `NewType` or `type`
+      aliases.
     - `ANN401` is no longer ignored anywhere (#1054): connections are typed by the
       `utils/dbapi.py` Protocols and `SanityCheck.validate()` takes `object`.
     - `N813` is ignored for `import defusedxml.ElementTree as defused_et`, a deliberate alias
@@ -1930,7 +1960,8 @@ is shaped as it is.
   forbid pyenv. `to_native_path` turns `/a/foo/bar` into `A:/foo/bar` through `cygpath` on Git
   Bash/MINGW, shell-only and stripping stray CR and LF; `POETRY_CMD` is an array so a `python -m
   poetry` fallback stays quotable. `build_union_ca_bundle` writes `bin/ca_bundle.pem` as the
-  union of certifi's roots, whatever bundle the host provisions and the corporate CA. Union is
+  union of certifi's and Python's roots, whatever bundle the host provisions and the corporate CA.
+  Union is
   the point: pointing `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE` and `PIP_CERT` at the corporate CA
   alone narrows trust to one certificate and breaks every connection not through the proxy's CA
   (Poetry went from "0 candidates" to "All attempts to connect to pypi.org failed" because the
@@ -2484,12 +2515,25 @@ scaffold scripts no longer append comment lines to a generated `pyproject.toml`.
       `http://localhost:4318`), and refusing none would ship an API key in the clear. An
       unparseable endpoint with credentials is refused. The error names the endpoint, because the
       fix is to change it, and never the header values, which are the credential.
-    - Redirects (CWE-319): the guard above vets the configured endpoint, but `requests` follows a
-      3xx by itself and re-sends the OTLP headers, the API key, to whatever host the hop names, over
-      `http://` if it says so. `max_redirects = 0` makes requests raise `TooManyRedirects` on the
-      first hop. `_session` is a vendor internal read through `getattr` and its absence is fatal on
-      purpose: if a future release renames it, the right outcome is "no export", never "export with
-      credentials unprotected". The raise is caught by the fire-and-forget handler in the caller.
+    - Redirects (CWE-319): the exporter of `opentelemetry-sdk` 1.46 sends every request with
+      `allow_redirects=False`, so the former `max_redirects = 0` patch on its private `_session`
+      (which no longer exists) is gone. `test_otel_logging.py` proves the behaviour against a
+      loopback server that redirects, so an SDK release that follows redirects again fails there.
+      A `3xx` now counts as delivered upstream, so those records are dropped silently, where the
+      patched 1.44 exporter logged `Exceeded 0 redirects`. A warning was rejected: it needs a
+      `requests` session passed to the exporter, so `requests` allowed in `chassis/` in three tiers
+      and declared in six scaffolds, and that session would replace a configured credential provider.
+    - Handler (blueprintx#1495): `LoggingHandler` left `opentelemetry-sdk` after 1.44, so the
+      module uses the one of `opentelemetry-instrumentation-logging`, the replacement the SDK
+      named. Its handler class patches nothing global (only `LoggingInstrumentor` does, and it is
+      not called). `log_code_attributes=True` keeps the `code.*` attributes. One difference: a
+      non-string message with no arguments is now exported as its string form. A small own handler
+      was rejected: it would duplicate severity mapping, exception attributes and the recursion
+      guard. The package is a beta `0.NNb` release, pinned to the line of the SDK.
+    - Precedence: an empty `OTEL_EXPORTER_OTLP_LOGS_*` variable falls back to the generic one.
+      The 1.46 exporter resolves it that way; 1.44 kept the empty value. The cleartext guard must
+      follow the exporter, or an empty logs-headers variable would hide the generic credential
+      that is in fact sent.
     - Fire-and-forget, deliberately: a failure must never become an application outage, raising
       would turn an unreachable collector into a crashed scaffolded project, and the `FileHandler`
       already gives the message somewhere to land. This is the one place a silently swallowed
@@ -2961,3 +3005,35 @@ branch is checked since #1339, so its approval takes the same path.
 >
 > **Why not treat a merge of `main` as neutral in the disarm rule.** It adds code to a security
 > rule, and somebody still has to update the branch.
+
+## Indirect dependency overrides in the TypeScript templates (blueprintx#1434)
+
+> **Decision.** `ts-common` overrides `minimatch@>=7` to `^11.0.25` and `test-exclude`'s `glob` to
+> exactly `13.0.6`, and its lockfile holds `eslint-plugin-import-x` 4.18.1.
+>
+> **Why the version key.** `eslint-plugin-jsx-a11y` needs the `minimatch` 3 API. An override nested
+> under it also reached `eslint` through its peer dependency, so the key selects the consumers
+> instead. `ts-lib` keeps its own shape (#1453).
+>
+> **Why `glob` moves too, and why exactly.** `glob` 10 on `minimatch` 11 matches no wildcard and
+> reports no error: `test-exclude` listed 0 files while the tests still passed. npm keeps the locked
+> `glob` when the override is first added, so the nested entry has to leave the lockfile. With a
+> `^13.0.6` range, `npm ci` on npm 10.9 (the template's `packageManager`) failed with
+> `glob@13.0.6 does not satisfy glob@13.0.7`.
+>
+> **Why `eslint-plugin-import-x` moves.** 4.17.1 imports `makeRe`, which `minimatch` 11 no longer
+> exports.
+>
+> **How to check a change here.** Compare the file lists of Jest, coverage, `test-exclude` and
+> ESLint before and after. Exit codes do not show an empty match.
+
+## TypeScript template alerts with no safe fix (blueprintx#1434)
+
+Measured 2027-01-01. All are development dependencies.
+
+| Package | Alerts need | Why it stays |
+|---|---|---|
+| `glob` | 14.0.6, 15.0.5 and 15.0.14 | Only 15.x covers all three. 15.0.0 is from 2026-11-30, inside the 90-day major cooldown, and Jest asks for `^13.0.6`. No 13.x release fixes them. Look again after 2027-02-28. |
+| `domutils` | 4.1.0 | `css-select` 4 and 5 ask for `domutils` 2 or 3, and `domutils` 4 removed `isTag`, which they call. `renderkid` and `cheerio` still pin those lines. |
+| `css-what` | 8.1.0 | Only `css-select` 7 asks for 8. Under `cheerio` and `css-select` 5, `css-what` 8 fails in Jest on Node 22. |
+| `html-minifier-terser` | no fixed release | 8.0.0 is also affected. `html-webpack-plugin` 5.6.8 and `@docusaurus/bundler` 3.10.2 ask for 6 and 7. |

@@ -1,4 +1,5 @@
 [tool.poe.tasks.install_dist_locally]
+cwd = "."
 shell = """
 rm -rf dist/* build/ ./*.egg-info/
 python -m build

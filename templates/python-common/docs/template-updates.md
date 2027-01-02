@@ -122,9 +122,44 @@ Without a usable stamp, checkout or `blueprintx_commit` the command prints `SKIP
 ### Retrying after a conflict
 
 Run `poe template_update --apply` again while the update branch is still checked out. The
-branch is reused, files already written are not rewritten, and a conflicted or merged file
-counts as resolved once it holds no `<<<<<<<` or `>>>>>>>` marker line. Only then does
+branch is reused, a file an earlier run wrote is never rewritten (your edits to it stay), a
+file that is new to the plan is written, and a file counts as resolved once it holds no
+`<<<<<<<` or `>>>>>>>` marker line. Only files the update wrote are checked. Only then does
 `blueprintx_commit` move. An unmergeable file keeps blocking until it is dealt with by hand.
+
+The files written are recorded per update branch inside the git directory, and a resumed run
+is refused without that record. A run that stopped half way leaves a marker beside it and
+cannot be resumed: commit everything on the update branch, rename it
+(`git branch -m saved-update`), switch back to your own branch and run again. Without the
+commit, `git switch` carries the half-written files to your branch. Only one `--apply` runs
+at a time, held by an exclusive SQLite lock that ends with its process.
+
+#### A branch with no record
+
+A project whose updater predates the record gets the new script from its own first run, so the
+second run finds no record and stops. Restart with the checkout's updater, which writes one:
+
+1. Commit your work on the update branch and rename it: `git branch -m saved-update`.
+2. Switch back to your own branch.
+3. Run the checkout's updater:
+
+    ```bash
+    python -B <checkout>/templates/python-common/bin/template_update.py \
+      --root . --blueprintx-root <checkout> --apply
+    ```
+
+4. Take your resolutions from `saved-update` (`git show saved-update:<file>`), then run
+   `poe template_update --apply` again.
+
+Files of the placeholder package in a project whose real package cannot be named are listed
+as errors and block the stamp; `poe template_drift` then says that not every check ran.
+
+### Renamed gate tests
+
+When the template renames a gate test (`test_check_x.py` to `test_x_gate.py`), delete the old
+file in the project. The update reports it but never deletes it, and until it is gone both
+copies run. `check_gate_integrity.py` reads the deletion of a gate test as a weakened gate and
+asks the owner for a `gate-change-ok` line.
 
 `--apply` also refuses a BlueprintX checkout with uncommitted or untracked changes, because
 theirs is read from the working tree while the stamped commit comes from history.

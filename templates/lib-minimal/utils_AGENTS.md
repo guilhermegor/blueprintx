@@ -4,6 +4,10 @@ Private helper modules for this library. Everything here ships inside the wheel 
 `_internal/` package but is **not** part of the public API — consumers import the library's
 core, never `_internal.utils`.
 
+A type from here that a **public signature** names (such as `RetryPolicy` or `LogEmitter`) must be
+exported from a public module, such as `<project_name>.config`, so a consumer never imports
+`_internal` to configure the library. `tests/unit/test_public_signatures.py` checks this.
+
 ## Logging → dependency injection, never a hard import
 
 **A distributable library must not hard-wire a logging backend.** Any module here that needs

@@ -348,6 +348,9 @@ jobs:
       - name: Release tag targets the built SHA
         run: bash tests/test_release_target_sha.sh
 
+      - name: Generated CI installs what poetry.lock gives
+        run: bash tests/test_generated_ci_honours_lock.sh
+
       - name: enable_pages requests the legacy build_type
         run: bash tests/test_enable_pages.sh
 
@@ -477,6 +480,9 @@ jobs:
 
       - name: No script writes the global git config
         run: bash tests/test_no_global_git_config.sh
+
+      - name: The template poetry.toml turns re-resolving off
+        run: bash tests/test_poetry_toml_honours_lock.sh
 
       - name: Should-fail regression tests for check_final_tree.sh
         run: bash tests/test_check_final_tree.sh
@@ -731,6 +737,9 @@ jobs:
 
       - name: lib-minimal ships py.typed and per-version classifiers
         run: bash tests/test_lib_minimal_py_typed.sh
+
+      - name: lib-minimal wheel holds no Markdown file (blueprintx#1460)
+        run: bash tests/test_wheel_has_no_markdown.sh
 
       - name: every Python tier cites only poe tasks it defines (blueprintx#1023)
         run: bash tests/test_python_docs_poe_tasks.sh

@@ -487,9 +487,10 @@ def _check_raises(node: ast.AST, *, docstring: str, filepath: str) -> int:
 
 _FUNC_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
 
-_NO_VALUE_RETURNS = {"None", "NoReturn", "Never", "typing.NoReturn", "typing.Never"}
+_NO_VALUE_RETURNS = {"None", "NoReturn", "Never"}
 
-_ATTRIBUTE_DECORATORS = {"property", "cached_property", "setter", "getter", "deleter"}
+_ACCESSORS = {"setter", "getter", "deleter"}
+_ATTRIBUTE_DECORATORS = {"property", "cached_property", *_ACCESSORS}
 
 
 def _nested_function_ids(tree: ast.AST) -> set[int]:
@@ -550,15 +551,15 @@ def _decorator_names(node: ast.AST) -> set[str]:
     Returns
     -------
     set[str]
-        Decorator names, e.g. ``{"overload", "setter"}``.
+        Decorator names, e.g. ``{"overload", "setter"}``. A bare ``setter``, ``getter`` or
+        ``deleter`` is left out, since an accessor is always reached through its property.
     """
     set_names: set[str] = set()
     for deco in node.decorator_list:
         target = deco.func if isinstance(deco, ast.Call) else deco
-        if isinstance(target, ast.Name):
-            set_names.add(target.id)
-        elif isinstance(target, ast.Attribute):
-            set_names.add(target.attr)
+        str_name = getattr(target, "attr", getattr(target, "id", ""))
+        if str_name not in _ACCESSORS or isinstance(target, ast.Attribute):
+            set_names.add(str_name)
     return set_names
 
 
@@ -598,7 +599,9 @@ def _returns_value(node: ast.AST) -> bool:
     """
     if node.returns is None:
         return False
-    return ast.unparse(node.returns).strip("'\"") not in _NO_VALUE_RETURNS
+    str_annotation = ast.unparse(node.returns).strip("'\"")
+    str_name = re.sub(r"^(typing|typing_extensions|t)\.", "", str_annotation)
+    return str_name not in _NO_VALUE_RETURNS
 
 
 def _required_sections(node: ast.AST) -> list[str]:
@@ -659,7 +662,69 @@ def _check_required(node: ast.AST, *, docstring: str | None, filepath: str) -> i
     return errors
 
 
-def _strict_applies(node: ast.AST, *, nested: set[int]) -> bool:
+def _bindings(node: ast.AST) -> list[tuple[str, str]]:
+    """Return the names a statement binds, each with the dotted origin of an import.
+
+    Parameters
+    ----------
+    node : ast.AST
+        Any AST node.
+
+    Returns
+    -------
+    list[tuple[str, str]]
+        ``(bound name, origin)``; the origin is empty for anything but an import, and starts
+        with a dot for a relative one.
+    """
+    if isinstance(node, ast.ImportFrom):
+        str_module = "." * node.level + (node.module or "")
+        return [(a.asname or a.name, f"{str_module}.{a.name}") for a in node.names]
+    if isinstance(node, ast.Import):
+        return [(a.asname or a.name.split(".")[0], a.name) for a in node.names]
+    if isinstance(node, (*_FUNC_TYPES, ast.ClassDef)):
+        return [(node.name, "")]
+    if isinstance(node, ast.Assign | ast.AnnAssign):
+        list_targets = getattr(node, "targets", None) or [node.target]
+        return [(n.id, "") for t in list_targets for n in ast.walk(t) if isinstance(n, ast.Name)]
+    return []
+
+
+def _overload_spellings(tree: ast.Module) -> set[str]:
+    """Return how the module spells ``typing.overload``.
+
+    The statements of the module body are read in order, so a later one that binds the name
+    again takes the exemption away and a later import gives it back. An import inside an
+    ``if`` or ``try`` counts; any other binding inside a block does not.
+
+    Parameters
+    ----------
+    tree : ast.Module
+        The parsed module.
+
+    Returns
+    -------
+    set[str]
+        E.g. ``{"overload", "t.overload"}``; empty when the module does not import it or the
+        last statement that binds the name is not that import.
+    """
+    set_modules = {"typing", "typing_extensions"}
+    set_overloads = {f"{str_module}.overload" for str_module in set_modules}
+    set_names: set[str] = set()
+    for statement in tree.body:
+        for str_bound, _ in _bindings(statement):
+            set_names -= {str_bound, f"{str_bound}.overload"}
+        if isinstance(statement, (*_FUNC_TYPES, ast.ClassDef)):
+            continue
+        for node in ast.walk(statement):
+            for str_bound, str_origin in _bindings(node):
+                if str_origin in set_overloads:
+                    set_names.add(str_bound)
+                elif str_origin in set_modules:
+                    set_names.add(f"{str_bound}.overload")
+    return set_names
+
+
+def _strict_applies(node: ast.AST, *, nested: set[int], overloads: set[str]) -> bool:
     """Return whether the strict required-section rules apply to a node.
 
     Parameters
@@ -668,6 +733,8 @@ def _strict_applies(node: ast.AST, *, nested: set[int]) -> bool:
         Any AST node.
     nested : set[int]
         Output of :func:`_nested_function_ids`.
+    overloads : set[str]
+        Output of :func:`_overload_spellings`.
 
     Returns
     -------
@@ -677,7 +744,7 @@ def _strict_applies(node: ast.AST, *, nested: set[int]) -> bool:
     """
     if not isinstance(node, _FUNC_TYPES) or id(node) in nested:
         return False
-    if "overload" in _decorator_names(node):
+    if any(ast.unparse(deco) in overloads for deco in node.decorator_list):
         return False
     is_dunder = node.name.startswith("__") and node.name.endswith("__")
     return not is_dunder or node.name == "__init__"
@@ -707,8 +774,11 @@ def check_file(filepath: str, *, strict: bool = False) -> int:
     with open(filepath, encoding="utf-8") as fh:
         tree = ast.parse(fh.read(), filename=filepath)
     set_nested = _nested_function_ids(tree)
+    set_overloads = _overload_spellings(tree)
     for node in ast.walk(tree):
-        bool_required = strict and _strict_applies(node, nested=set_nested)
+        bool_required = strict and _strict_applies(
+            node, nested=set_nested, overloads=set_overloads
+        )
         if bool_required:
             errors += _check_required(node, docstring=ast.get_docstring(node), filepath=filepath)
         if not _is_checkable(node):

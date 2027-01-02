@@ -592,3 +592,106 @@ def test_main_passes_on_a_clean_tree(tmp_path: Path, *, monkeypatch: pytest.Monk
     monkeypatch.chdir(tmp_path)
 
     assert gate.main() == 0
+
+
+_STR_TRY_CAST_BOUND = "SELECT TRY_CAST(amount AS INT) FROM t WHERE status = ?;\n"
+
+
+def _sql_file(path_root: Path, *, str_engine: str, str_sql: str) -> Path:
+    """Write ``queries/<engine>/q.sql`` under a root and return its path.
+
+    Parameters
+    ----------
+    path_root : pathlib.Path
+        Directory to write into.
+    str_engine : str
+        Engine directory name.
+    str_sql : str
+        File contents.
+
+    Returns
+    -------
+    pathlib.Path
+        The written file.
+    """
+    path_file = path_root / "queries" / str_engine / "q.sql"
+    path_file.parent.mkdir(parents=True)
+    path_file.write_text(str_sql, encoding="utf-8")
+    return path_file
+
+
+@pytest.mark.parametrize(
+    "str_sql",
+    [
+        _STR_TRY_CAST_BOUND,
+        r"SELECT 'it\'s -- text', TRY_CAST(a AS INT) FROM t WHERE b = ?;",
+        """SELECT "it's -- text", TRY_CAST(a AS INT) FROM t WHERE b = ?;""",
+        "SELECT 'it''s -- text', TRY_CAST(a AS INT) FROM t WHERE b = ?;",
+        "SELECT/* x */TRY_CAST(a AS INT) FROM t WHERE b = ?;",
+        "SELECT a?::INT FROM t WHERE b = ?;",
+        "SELECT `client's id`, TRY_CAST(a AS INT) FROM t WHERE b = ? AND c = 'x';",
+    ],
+    ids=[
+        "plain",
+        "backslash-quote",
+        "double-quoted",
+        "doubled-quote",
+        "glued-comment",
+        "operator",
+        "backtick-apostrophe",
+    ],
+)
+def test_try_cast_with_a_bound_parameter_is_reported_for_databricks(
+    tmp_path: Path, *, str_sql: str
+) -> None:
+    """The Databricks driver leaves ``?`` unbound in a query that uses ``TRY_CAST``.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        A throwaway directory pytest provides per test.
+    str_sql : str
+        Query text; quoted text that looks like a comment must not hide the rest of the line.
+    """
+    path_file = _sql_file(tmp_path, str_engine="databricks", str_sql=str_sql)
+    list_problems = gate._try_cast_problems(path_file)
+    assert "q.sql:1: TRY_CAST" in list_problems[0]
+
+
+@pytest.mark.parametrize(
+    ("str_engine", "str_sql"),
+    [
+        ("mssql", _STR_TRY_CAST_BOUND),
+        ("databricks", "SELECT CAST(amount AS INT) FROM t WHERE status = ?;\n"),
+        ("databricks", "SELECT TRY_CAST(amount AS INT) FROM t;\n"),
+        ("databricks", "-- why?\nSELECT TRY_CAST(a AS INT) FROM t WHERE b = '?';\n"),
+        ("databricks", "SELECT TRY_CAST(a AS INT) FROM t WHERE `active?` = 1;\n"),
+        ("databricks", "SELECT TRY_CAST(a AS INT), b?::INT FROM t;\n"),
+        ("databricks", "SELECT TRY_CAST(a AS INT) FROM t WHERE b = ?; -- sql-guard-ok: x\n"),
+    ],
+    ids=[
+        "other-engine",
+        "cast",
+        "no-parameter",
+        "not-a-parameter",
+        "backtick-name",
+        "operator",
+        "hatch",
+    ],
+)
+def test_try_cast_is_allowed_where_it_cannot_fail(
+    tmp_path: Path, *, str_engine: str, str_sql: str
+) -> None:
+    """Only a Databricks query that really binds a parameter is refused.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        A throwaway directory pytest provides per test.
+    str_engine : str
+        Engine directory name.
+    str_sql : str
+        Query text.
+    """
+    path_file = _sql_file(tmp_path, str_engine=str_engine, str_sql=str_sql)
+    assert gate._try_cast_problems(path_file) == []

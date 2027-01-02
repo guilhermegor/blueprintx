@@ -32,6 +32,50 @@ linkedin_for() {
     )
 }
 
+render_family_readme() {
+    local str_name="$1" path_template="$2" path_out="$3"
+    (
+        BLUEPRINTX_ROOT="$REPO_ROOT"
+        PROJECT_NAME="$str_name" PROJECT_DESCRIPTION="Esta biblioteca não é para os usuários." PROJECT_DISPLAY_NAME=Acme
+        GITHUB_USERNAME=ci-bot LICENSE_CHOICE=MIT LINKEDIN_URL=https://www.linkedin.com/in/ci-bot
+        scaffold_render_readme "${4:-lib-minimal}" "$REPO_ROOT/$path_template" "$path_out" >/dev/null
+    )
+}
+
+expect_boundary() {
+    local str_name="$1" path_template="$2" str_heading="$3" str_direction="$4" int_todo="$5" path_out
+    path_out="$(mktemp)"
+    render_family_readme "$str_name" "$path_template" "$path_out"
+    expect "$str_name has one $str_heading block" "1" "$(grep -c "^### $str_heading\$" "$path_out")"
+    expect "$str_name direction" "1" "$(grep -cF -- "$str_direction" "$path_out")"
+    expect "$str_name open questions" "$int_todo" "$(grep -c 'TODO(boundary):' "$path_out" || true)"
+    expect "$str_name README passes the structure gate" "0" "$(bash "$GATE" --strict "$path_out" >/dev/null 2>&1 && echo 0 || echo 1)"
+    rm -f "$path_out"
+}
+
+test_family_prefix_adds_the_boundary_block() {
+    local str_en=templates/python-common/README.md str_pt=templates/lib-minimal/README.pt-BR.md
+    expect_boundary opendata-acme "$str_en" Boundary "Direction: read." 0
+    expect_boundary opendata_acme "$str_pt" Fronteira "Direção: leitura." 0
+    expect_boundary integrations_acme "$str_en" Boundary "Direction: TODO(boundary):" 1
+    expect_boundary integrations-acme "$str_pt" Fronteira "Direção: TODO(boundary):" 1
+    expect_boundary layouts-acme "$str_en" Boundary "Direction: read and write." 1
+    expect_boundary OpenData-Acme "$str_en" Boundary "Direction: read." 0
+    expect_boundary layouts_acme "$str_pt" Fronteira "Direção: leitura e escrita." 1
+}
+
+test_no_family_means_no_block_and_no_marker() {
+    local str_name path_out
+    path_out="$(mktemp)"
+    for str_name in acme opendataacme acme-layouts; do
+        render_family_readme "$str_name" templates/python-common/README.md "$path_out"
+        expect "$str_name gets no block" "0" "$(grep -cE '^### Boundary$|TODO\(boundary\)|only:' "$path_out" || true)"
+    done
+    render_family_readme layouts-acme templates/python-common/README.md "$path_out" ddd-service-native-db
+    expect "a service never gets the block" "0" "$(grep -cE '^### Boundary$|TODO\(boundary\)' "$path_out" || true)"
+    rm -f "$path_out"
+}
+
 render_python_readme() {
     local str_skeleton="$1" path_out="$2"
     (

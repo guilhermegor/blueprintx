@@ -18,6 +18,12 @@ bash bin/venv.sh      # create the Poetry venv + install deps, poethepoet includ
 poetry run poe init   # .env (when the tier ships one), venv, git hooks, GitHub helpers
 ```
 
+As instalações locais também seguem o `poetry.lock`: o `poetry.toml` define
+`installer.re-resolve = false`, porque sem isso o Poetry 2.0 a 2.2 resolve de novo na
+instalação. Se as dependências do `pyproject.toml` mudaram depois que o lock foi escrito, o
+`poetry install` para: rode `poetry lock` e faça commit do resultado. Faça o mesmo com um lock
+escrito pelo Poetry 1.x, que ainda é resolvido de novo.
+
 Se o `poetry` não estiver no `PATH`, `bash bin/poe_exec.sh <task>` faz o mesmo: ele encontra o
 `poe` do venv sem depender do `poetry` e monta o bundle de CAs corporativas quando
 `bin/corporate_ca.pem` existe. Veja a tabela "`poetry run poe` ou `bash bin/poe_exec.sh`?" no README.
@@ -124,6 +130,11 @@ do GitHub:
 - O workflow de release roda a **suíte de testes completa** como gate obrigatório, constrói com
   `python -m build` e publica por **OIDC trusted publishing** (`pypa/gh-action-pypi-publish`) —
   nenhum segredo de token é necessário.
+- O CI e os workflows de release instalam o que o `poetry.lock` define para o Python de cada um
+  (`POETRY_INSTALLER_RE_RESOLVE: "false"`; o Poetry 2.0 a 2.2 resolve de novo na instalação).
+  Todo job que instala roda antes `poetry check --lock`, então um lock ausente ou desatualizado
+  o interrompe: rode `poetry lock` e faça commit do resultado. Uma dependência só de Windows
+  precisa de um marcador de plataforma (`sys_platform == 'win32'`).
 - O changelog é regenerado a partir das tags no momento do release/build (`poe changelog`
   localmente); o CI nunca faz commit do `CHANGELOG.md` na branch padrão protegida.
 

@@ -1,6 +1,7 @@
 """Flag lib-minimal template residue that would ship in the next wheel.
 
-The placeholder guard fails when a ``src/<pkg>/main.py`` still holds the template's greeting
+An unfilled package-boundary question in ``README.md`` fails like a placeholder. The placeholder
+guard fails when a ``src/<pkg>/main.py`` still holds the template's greeting
 literal, even reformatted. The reachability report walks imports from the public modules
 (the walk of ``check_unreachable_modules.py``, with its allowlist) and lists the vendored
 ``_internal.utils`` modules left outside, plus the third-party imports only those modules
@@ -20,13 +21,16 @@ import check_unreachable_modules as unreachable
 STR_PLACEHOLDER = "Hello from lib-minimal!"
 STR_UTILS_SEGMENT = "._internal.utils."
 STR_ENTRY_SUFFIX = ".main"
+STR_BOUNDARY_MARKER = "TODO(boundary):"
 RE_REQUIREMENT_NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 RE_NAME_SEPARATORS = re.compile(r"[-_.]+")
 RE_STALE_AGENTS = re.compile(
     r"^\s*main\.py\s+# library core / entry point"
     r"|dump everything into `main\.py`"
-    r"|^#+\s+Placeholder files\b",
 )
+RE_PLACEHOLDER_HEADING = re.compile(r"^(#+)\s+Placeholder files\b")
+RE_MAIN_FILE = re.compile(r"\bmain\.py\b")
+RE_FENCE = re.compile(r"^ {0,3}(`{3,}(?=[^`]*$)|~{3,})(.*)$")
 
 
 def is_placeholder(path_file: pathlib.Path) -> bool:
@@ -102,6 +106,58 @@ def project_packages(
     return (set_named & set_shipped) or set_shipped
 
 
+def section_lines(list_lines: list[str], *, int_level: int) -> list[str]:
+    """Cut the lines of a section at the next heading of its level or higher.
+
+    Parameters
+    ----------
+    list_lines : list of str
+        The lines after the section's heading.
+    int_level : int
+        The number of ``#`` of that heading.
+
+    Returns
+    -------
+    list of str
+        The section's lines; a heading-like line inside a fenced block does not end it.
+    """
+    re_end = re.compile(rf"^#{{1,{int_level}}}\s")
+    str_open = ""
+    for int_index, str_text in enumerate(list_lines):
+        if not str_open and re_end.match(str_text):
+            return list_lines[:int_index]
+        cls_fence = RE_FENCE.match(str_text)
+        if not str_open:
+            str_open = cls_fence[1] if cls_fence else ""
+        elif cls_fence and cls_fence[1].startswith(str_open) and not cls_fence[2].strip():
+            str_open = ""
+    return list_lines
+
+
+def is_stale_line(list_lines: list[str], *, int_index: int) -> bool:
+    """Say whether an ``AGENTS.md`` line describes the deleted placeholder ``main.py``.
+
+    Parameters
+    ----------
+    list_lines : list of str
+        The file's lines.
+    int_index : int
+        The line to judge.
+
+    Returns
+    -------
+    bool
+        True for a stale instruction, and for a ``Placeholder files`` heading whose section
+        or its own text names ``main.py``; the same heading over other files is legitimate.
+    """
+    str_line = list_lines[int_index]
+    cls_heading = RE_PLACEHOLDER_HEADING.match(str_line)
+    if not cls_heading:
+        return bool(RE_STALE_AGENTS.search(str_line))
+    list_section = section_lines(list_lines[int_index + 1 :], int_level=len(cls_heading[1]))
+    return any(RE_MAIN_FILE.search(str_text) for str_text in [str_line, *list_section])
+
+
 def stale_agents_lines(
     path_root: pathlib.Path, *, dict_modules: dict[str, pathlib.Path]
 ) -> list[str]:
@@ -130,7 +186,31 @@ def stale_agents_lines(
     return [
         f"AGENTS.md:{int_line}: {str_text.strip()}"
         for int_line, str_text in enumerate(list_lines, start=1)
-        if RE_STALE_AGENTS.search(str_text)
+        if is_stale_line(list_lines, int_index=int_line - 1)
+    ]
+
+
+def unfilled_boundary_lines(path_root: pathlib.Path) -> list[str]:
+    """Name the ``README.md`` lines whose package-boundary question is still unanswered.
+
+    Parameters
+    ----------
+    path_root : pathlib.Path
+        Project root holding ``README.md``.
+
+    Returns
+    -------
+    list of str
+        One ``README.md:<line>: <text>`` per marker; empty when there is no ``README.md``.
+    """
+    path_readme = path_root / "README.md"
+    if not path_readme.is_file():
+        return []
+    list_lines = path_readme.read_text(encoding="utf-8").splitlines()
+    return [
+        f"README.md:{int_line}: {str_text.strip()}"
+        for int_line, str_text in enumerate(list_lines, start=1)
+        if STR_BOUNDARY_MARKER in str_text
     ]
 
 
@@ -350,10 +430,13 @@ def report_stale_agents(path_root: pathlib.Path) -> list[str]:
     return stale_agents_lines(path_root, dict_modules=unreachable.module_map(path_root / "src"))
 
 
-def print_blockers(list_files: list[str], *, list_stale: list[str]) -> None:
-    """Print the placeholder files and the stale ``AGENTS.md`` lines.
+def print_blockers(
+    list_files: list[str], *, list_stale: list[str], list_unfilled: list[str]
+) -> None:
+    """Print the placeholder files, unfilled boundary lines and stale ``AGENTS.md`` lines.
 
-    Placeholder files always fail the gate; stale lines fail it only under ``--strict``.
+    Placeholder files and unfilled boundary lines always fail the gate; stale lines fail it only
+    under ``--strict``.
 
     Parameters
     ----------
@@ -361,7 +444,11 @@ def print_blockers(list_files: list[str], *, list_stale: list[str]) -> None:
         Files still holding the placeholder.
     list_stale : list of str
         ``AGENTS.md`` lines describing a deleted ``main.py``.
+    list_unfilled : list of str
+        ``README.md`` boundary questions nobody answered.
     """
+    for str_line in list_unfilled:
+        print(f"❌ {str_line}: answer the package boundary question before releasing")
     for str_file in list_files:
         print(
             f"❌ {str_file} still holds the lib-minimal placeholder ({STR_PLACEHOLDER!r}):"
@@ -385,8 +472,8 @@ def main(list_argv: list[str] | None = None) -> int:
     Returns
     -------
     int
-        1 on a placeholder, an unparsable tree, or (under ``--strict``) any residue or
-        allowlist problem; else 0.
+        1 on a placeholder, an unfilled boundary line, an unparsable tree, or (under
+        ``--strict``) any residue or allowlist problem; else 0.
     """
     cls_parser = argparse.ArgumentParser(description=__doc__)
     cls_parser.add_argument("--root", type=pathlib.Path, default=unreachable.PATH_ROOT)
@@ -396,10 +483,11 @@ def main(list_argv: list[str] | None = None) -> int:
         path_root = cls_args.root.resolve()
         list_files, list_residue, list_deps, list_problems = audit(path_root)
         list_stale = report_stale_agents(path_root)
+        list_unfilled = unfilled_boundary_lines(path_root)
     except (SyntaxError, ValueError) as cls_error:
         print(f"❌ {cls_error}")
         return 1
-    print_blockers(list_files, list_stale=list_stale)
+    print_blockers(list_files, list_stale=list_stale, list_unfilled=list_unfilled)
     for str_problem in list_problems:
         print(f"allowlist: {str_problem}")
     for str_module in list_residue:
@@ -423,7 +511,8 @@ def main(list_argv: list[str] | None = None) -> int:
             " dynamically."
         )
     return int(
-        bool(list_files) or (cls_args.strict and bool(list_residue or list_problems or list_stale))
+        bool(list_files or list_unfilled)
+        or (cls_args.strict and bool(list_residue or list_problems or list_stale))
     )
 
 

@@ -1,4 +1,5 @@
 [tool.poe.tasks.docs_serve]
+cwd = "."
 sequence = [
 	{ cmd = "bash bin/poetry_exec.sh install --with docs" },
 	{ cmd = "mkdocs serve -a 0.0.0.0:8000 --livereload" },

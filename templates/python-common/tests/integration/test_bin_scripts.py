@@ -33,6 +33,8 @@ import yaml
 
 _STR_GIT = shutil.which("git")
 _STR_BASH = shutil.which("bash") or "bash"
+_INT_USAGE_ERROR_EXIT = 2
+_INT_VENV_SUCCESS_BRANCHES = 2
 
 _MAPPING_NO_EXTRA_ENV: Mapping[str, str] = MappingProxyType({})
 
@@ -182,7 +184,7 @@ def test_poetry_exec_no_args_exits_with_usage_error() -> None:
     """No arguments yields exit code 2 and a usage message routed to stderr."""
     cls_result = _run("poetry_exec.sh")
 
-    assert cls_result.returncode == 2
+    assert cls_result.returncode == _INT_USAGE_ERROR_EXIT
     assert "Usage" in cls_result.stderr
     assert cls_result.stdout == ""
 
@@ -240,7 +242,7 @@ def test_precommit_registers_safe_directory_for_shared_worktree(tmp_path: Path) 
     path_home.mkdir()
     path_global_cfg = path_home / ".gitconfig"
     subprocess.run(  # noqa: S603
-        [str(_STR_GIT), "init", "-q", str(path_repo)], check=True
+        [str(_STR_GIT), "init", "-q", str(path_repo)], check=True, env=_clean_git_env()
     )
 
     dict_env = {
@@ -466,6 +468,51 @@ def test_an_offline_install_refuses_a_bare_url(tmp_path: Path) -> None:
     assert "-m pip" not in (tmp_path / "calls.txt").read_text(encoding="utf-8")
 
 
+@pytest.mark.skipif(
+    _STR_GIT is None or shutil.which("tar") is None or shutil.which("zip") is None,
+    reason="ship.sh needs git, tar and zip",
+)
+@pytest.mark.skipif(
+    not _bin_script("ship.sh").exists(), reason="ship.sh ships to service tiers only"
+)
+def test_a_shipped_zip_finds_the_wheelhouse_beside_it(tmp_path: Path) -> None:
+    """The zip root keeps the source folder's name, which the wheelhouse lookup is keyed on.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Holds the source project, the archive and the offline target.
+    """
+    path_source = tmp_path / "my_project"
+    (path_source / "bin" / "lib").mkdir(parents=True)
+    shutil.copy(_bin_script("ship.sh"), path_source / "bin")
+    shutil.copy(_bin_script("lib/common.sh"), path_source / "bin" / "lib")
+    _git_as_tester(path_source, "init", "-q", "-b", "main")
+    _git_as_tester(path_source, "add", ".")
+    _git_as_tester(path_source, "commit", "-q", "-m", "chore: seed")
+    subprocess.run(  # noqa: S603
+        [_STR_BASH, str(path_source / "bin" / "ship.sh")],
+        check=True,
+        capture_output=True,
+        env={**_clean_git_env(), "SHIP_BRANCH": "main", "SHIP_DIR": str(tmp_path / "out")},
+    )
+    [path_zip] = (tmp_path / "out").glob("my-project_*.zip")
+    path_target = tmp_path / "target"
+    shutil.unpack_archive(path_zip, path_target)
+    [path_extracted] = path_target.iterdir()
+    (path_target / "_wheels" / "my_project").mkdir(parents=True)
+    (path_target / "_wheels" / "my_project" / "manifest.json").write_text("[]", encoding="utf-8")
+    path_lib = Path(__file__).resolve().parents[2] / "bin" / "lib" / "pip_fallback.sh"
+
+    cls_result = subprocess.run(  # noqa: S603
+        [_STR_BASH, "-c", f'source "{path_lib}"; test -f "$(wheelhouse_root)/manifest.json"'],
+        check=False,
+        env={**_clean_git_env(), "PROJECT_ROOT": str(path_extracted), "WHEELHOUSE_DIR": ""},
+    )
+
+    assert (path_extracted.name, cls_result.returncode) == ("my_project", 0)
+
+
 def test_prune_drops_every_db_driver_for_sqlite(tmp_path: Path) -> None:
     """A SQLite project asks the index for no DB driver at all.
 
@@ -486,6 +533,7 @@ def test_prune_drops_every_db_driver_for_sqlite(tmp_path: Path) -> None:
         ("mariadb", "mysql-connector-python"),
         ("mssql", "pyodbc"),
         ("oracle", "oracledb"),
+        ("databricks", "pyodbc"),
         ("PostgreSQL", "psycopg"),
         ("ORACLE", "oracledb"),
     ],
@@ -505,6 +553,23 @@ def test_prune_keeps_only_the_configured_backends_driver(
     ]
     assert len(list_drivers) == 1
     assert list_drivers[0].startswith(str_driver)
+
+
+@pytest.mark.skipif(
+    not (Path(__file__).resolve().parents[2] / "bin" / "build_wheelhouse.sh").exists(),
+    reason="this tier does not ship bin/build_wheelhouse.sh",
+)
+def test_the_wheelhouse_keeps_pyodbc_for_databricks() -> None:
+    """The wheelhouse prune list must not treat ``databricks`` as an unknown backend."""
+    path_script = Path(__file__).resolve().parents[2] / "bin" / "build_wheelhouse.sh"
+    str_script = (
+        f"eval \"$(sed -n '/^driver_prune_list()/,/^}}/p' '{path_script}')\"; "
+        'DB_BACKEND=databricks; driver_prune_list; echo "${DROP_PACKAGES[*]}"'
+    )
+    cls_result = subprocess.run(  # noqa: S603
+        [_STR_BASH, "-c", str_script], check=True, capture_output=True, text=True, encoding="utf-8"
+    )
+    assert cls_result.stdout.split() == ["psycopg", "mysql-connector-python", "oracledb"]
 
 
 _GLYPH_GATES = (
@@ -537,9 +602,8 @@ def test_gate_reports_a_finding_under_cp1252_stdout(tmp_path: Path) -> None:
     (path_src / "loader.py").write_text('dict_dtypes = {"amount": "float64"}\n', encoding="utf-8")
     dict_env = dict(os.environ)
     dict_env["PYTHONIOENCODING"] = "cp1252"
-    str_python = shutil.which("python3") or shutil.which("python") or "python3"
     cls_run = subprocess.run(  # noqa: S603
-        [str_python, str(_bin_script("check_dtypes.py"))],
+        [sys.executable, str(_bin_script("check_dtypes.py"))],
         cwd=tmp_path,
         env=dict_env,
         capture_output=True,
@@ -569,114 +633,311 @@ def test_every_glyph_printing_gate_reconfigures_its_streams(str_script: str) -> 
 
 _CA_ENV_VARS = ("PIP_CERT", "REQUESTS_CA_BUNDLE", "SSL_CERT_FILE", "CURL_CA_BUNDLE")
 
+_STR_CORPORATE = "Q09SUE9SQVRFQ0E="
+_STR_CHAIN = "SU5URVJNRURJQVRF"
+_STR_ROOT = "U1lTVEVNUk9PVA=="
+_STR_CERTIFI = "Q0VSVElGSVJPT1Q="
 
-def _fake_pem(str_marker: str) -> str:
-    """Build a syntactically valid PEM block whose body identifies it.
+_STR_FAKE_TRUST = """
+import base64, os, pathlib, re, ssl, sys, types
+
+path_here = pathlib.Path(__file__).parent
+
+def _context():
+    path_roots = pathlib.Path(os.environ.get("SSL_CERT_FILE") or path_here / "system.pem")
+    str_text = path_roots.read_text(encoding="utf-8")
+    list_der = [
+        base64.b64decode(str_body)
+        for str_body in re.findall(r"-----BEGIN CERTIFICATE-----(.*?)-----END", str_text, re.S)
+    ]
+    return types.SimpleNamespace(
+        get_ca_certs=lambda binary_form: list_der, load_verify_locations=_load
+    )
+
+def _load(cadata):
+    if "TUFMRk9STUVE" in cadata:
+        raise ssl.SSLError("PEM lib")
+
+ssl.create_default_context = _context
+path_certifi = path_here / "certifi.pem"
+bool_certifi = bool(path_certifi.read_text(encoding="utf-8"))
+sys.modules["certifi"] = (
+    types.SimpleNamespace(where=lambda: str(path_certifi)) if bool_certifi else None
+)
+"""
+
+
+def _fake_pem(*tuple_markers: str) -> str:
+    """Build syntactically valid PEM blocks whose bodies identify them.
 
     Parameters
     ----------
-    str_marker : str
-        A base64-safe token embedded in the certificate body so the test can find it.
+    *tuple_markers : str
+        Base64-safe tokens, one per certificate.
 
     Returns
     -------
     str
-        One ``BEGIN/END CERTIFICATE`` block.
+        One ``BEGIN/END CERTIFICATE`` block per marker.
     """
-    return f"-----BEGIN CERTIFICATE-----\n{str_marker}\n-----END CERTIFICATE-----\n"
+    return "".join(
+        f"-----BEGIN CERTIFICATE-----\n{str_marker}\n-----END CERTIFICATE-----\n"
+        for str_marker in tuple_markers
+    )
+
+
+def _write_pem(path_pem: Path, *, tuple_markers: tuple) -> str:
+    """Write fake certificates to a file.
+
+    Parameters
+    ----------
+    path_pem : pathlib.Path
+        Destination.
+    tuple_markers : tuple
+        One marker per certificate.
+
+    Returns
+    -------
+    str
+        The destination path.
+    """
+    path_pem.write_text(_fake_pem(*tuple_markers), encoding="utf-8")
+    return str(path_pem)
+
+
+def _build_ca_bundle(
+    tmp_path: Path,
+    *,
+    tuple_corporate: tuple = (_STR_CORPORATE,),
+    tuple_system: tuple = (),
+    tuple_certifi: tuple = (),
+    mapping_env_files: Mapping[str, object] = MappingProxyType({}),
+) -> tuple:
+    """Run ``build_union_ca_bundle`` against fake system and ``certifi`` roots.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Throwaway directory.
+    tuple_corporate : tuple
+        Markers in the corporate file.
+    tuple_system : tuple
+        Markers Python trusts by default; empty for none.
+    tuple_certifi : tuple
+        Markers ``certifi`` ships; empty for not installed.
+    mapping_env_files : Mapping[str, object]
+        CA variable to the markers of the file it names; ``None`` names the corporate file.
+
+    Returns
+    -------
+    tuple
+        ``(CompletedProcess, bundle text)``; the text is empty when nothing was written.
+    """
+    path_bin = tmp_path / "bin"
+    _materialise_bin_lib(path_bin)
+    str_corporate = _write_pem(path_bin / "corporate_ca.pem", tuple_markers=tuple_corporate)
+    _write_pem(tmp_path / "system.pem", tuple_markers=tuple_system)
+    _write_pem(tmp_path / "certifi.pem", tuple_markers=tuple_certifi)
+    (tmp_path / "sitecustomize.py").write_text(_STR_FAKE_TRUST, encoding="utf-8")
+
+    dict_env = {k: v for k, v in os.environ.items() if k not in _CA_ENV_VARS}
+    dict_env["PYTHONPATH"] = str(tmp_path)
+    dict_env.update(
+        {
+            str_var: str_corporate
+            if tuple_markers is None
+            else _write_pem(tmp_path / f"{str_var}.pem", tuple_markers=tuple_markers)
+            for str_var, tuple_markers in mapping_env_files.items()
+        }
+    )
+
+    str_script = (
+        f'source "{path_bin}/lib/common.sh"; source "{path_bin}/lib/bootstrap.sh"; '
+        f'BIN_DIR="{path_bin}"; PYTHON="$(command -v python3 || command -v python)"; '
+        f'build_union_ca_bundle "{str_corporate}"'
+    )
+    cls_run = subprocess.run(  # noqa: S603
+        [_STR_BASH, "-c", str_script],
+        env=dict_env,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    path_bundle = path_bin / "ca_bundle.pem"
+    return cls_run, path_bundle.read_text(encoding="utf-8") if path_bundle.exists() else ""
 
 
 def test_corporate_ca_bundle_is_a_union_not_a_replacement(tmp_path: Path) -> None:
-    """The generated bundle must ADD the corporate CA to the existing trust, never replace it.
+    """The bundle adds the corporate CA to the existing trust, never replaces it.
 
-    Pointing SSL_CERT_FILE/REQUESTS_CA_BUNDLE/PIP_CERT at the corporate CA alone narrows the
-    trust store to one certificate, so every TLS connection not through the proxy breaks —
-    measured, Poetry went from "0 candidates" to "All attempts to connect to pypi.org failed"
-    BECAUSE the helper ran.
-
-    The certificate COUNT is the assertion that distinguishes a union from a replacement: both
-    implementations write a file containing the corporate CA, and only the union keeps the
-    rest.
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Throwaway directory.
     """
-    path_bin = tmp_path / "bin"
-    _materialise_bin_lib(path_bin)
+    cls_run, str_bundle = _build_ca_bundle(tmp_path, mapping_env_files={"PIP_CERT": (_STR_ROOT,)})
 
-    path_corporate = path_bin / "corporate_ca.pem"
-    path_corporate.write_text(_fake_pem("Q09SUE9SQVRFQ0E="), encoding="utf-8")
-    path_host = tmp_path / "host_bundle.pem"
-    path_host.write_text(_fake_pem("SE9TVEJVTkRMRQ=="), encoding="utf-8")
+    assert (cls_run.returncode, _STR_CORPORATE in str_bundle, _STR_ROOT in str_bundle) == (
+        0,
+        True,
+        True,
+    ), cls_run.stderr
 
-    dict_env = dict(os.environ)
-    dict_env["PIP_CERT"] = str(path_host)
-    str_bash = shutil.which("bash") or "bash"
-    str_script = (
-        f'source "{path_bin}/lib/common.sh"; source "{path_bin}/lib/bootstrap.sh"; '
-        f'BIN_DIR="{path_bin}"; PYTHON="$(command -v python3 || command -v python)"; '
-        f'build_union_ca_bundle "{path_corporate}"'
+
+def test_ca_bundle_uses_the_system_roots_without_certifi(tmp_path: Path) -> None:
+    """A new machine behind the proxy has no ``certifi`` yet, only Python's roots.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Throwaway directory.
+    """
+    cls_run, str_bundle = _build_ca_bundle(tmp_path, tuple_system=(_STR_ROOT,))
+
+    assert (cls_run.returncode, _STR_CORPORATE in str_bundle, _STR_ROOT in str_bundle) == (
+        0,
+        True,
+        True,
+    ), cls_run.stderr
+
+
+@pytest.mark.parametrize(
+    ("tuple_system", "tuple_certifi"),
+    [
+        ((_STR_ROOT,), ()),
+        ((), (_STR_CERTIFI,)),
+        ((_STR_CERTIFI, _STR_CHAIN), (_STR_CERTIFI,)),
+    ],
+)
+def test_ca_bundle_accepts_a_corporate_file_that_is_a_full_bundle(
+    tmp_path: Path, *, tuple_system: tuple, tuple_certifi: tuple
+) -> None:
+    """A file with the public roots and the corporate CA narrows nothing.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Throwaway directory.
+    tuple_system : tuple
+        Markers Python trusts by default.
+    tuple_certifi : tuple
+        Markers ``certifi`` ships.
+    """
+    cls_run, str_bundle = _build_ca_bundle(
+        tmp_path,
+        tuple_corporate=(*(tuple_certifi or tuple_system), _STR_CHAIN),
+        tuple_system=tuple_system,
+        tuple_certifi=tuple_certifi,
     )
-    cls_run = subprocess.run(  # noqa: S603
-        [str_bash, "-c", str_script],
-        env=dict_env,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
+
+    assert (cls_run.returncode, _STR_CHAIN in str_bundle) == (0, True), cls_run.stderr
+
+
+_TUPLE_REPEATS_OF_CORPORATE = (
+    {},
+    {"SSL_CERT_FILE": None},
+    {"SSL_CERT_FILE": (_STR_CORPORATE, _STR_CHAIN)},
+    {"SSL_CERT_FILE": (_STR_CHAIN,)},
+    {"PIP_CERT": (_STR_CORPORATE, _STR_CHAIN)},
+    {"REQUESTS_CA_BUNDLE": (_STR_CHAIN,)},
+)
+
+
+@pytest.mark.parametrize("mapping_env_files", _TUPLE_REPEATS_OF_CORPORATE)
+def test_ca_bundle_refuses_when_only_the_corporate_ca_is_available(
+    tmp_path: Path, *, mapping_env_files: dict
+) -> None:
+    """A copy or a part of the corporate file is no evidence of other trust.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Throwaway directory.
+    mapping_env_files : dict
+        CA variables that only repeat the corporate certificates.
+    """
+    cls_run, str_bundle = _build_ca_bundle(
+        tmp_path,
+        tuple_corporate=(_STR_CORPORATE, _STR_CHAIN),
+        mapping_env_files=mapping_env_files,
     )
-    assert cls_run.returncode == 0, cls_run.stderr
 
-    str_bundle = (path_bin / "ca_bundle.pem").read_text(encoding="utf-8")
-    assert "Q09SUE9SQVRFQ0E=" in str_bundle, "the corporate CA must be in the bundle"
-    assert "SE9TVEJVTkRMRQ==" in str_bundle, "the host's existing bundle must survive"
-    assert str_bundle.count("BEGIN CERTIFICATE") > 2
+    assert (
+        cls_run.returncode,
+        str_bundle,
+        "narrows the trust store" in cls_run.stderr,
+    ) == (1, "", True), cls_run.stderr
 
 
-def test_bundle_construction_refuses_when_only_the_corporate_ca_is_available(
+@pytest.mark.parametrize("mapping_env_files", _TUPLE_REPEATS_OF_CORPORATE)
+def test_ca_bundle_reads_the_system_roots_without_ssl_cert_file(
+    tmp_path: Path, *, mapping_env_files: dict
+) -> None:
+    """``SSL_CERT_FILE`` redirects Python's default roots, often to the corporate CA.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Throwaway directory.
+    mapping_env_files : dict
+        CA variables that only repeat the corporate certificates.
+    """
+    cls_run, str_bundle = _build_ca_bundle(
+        tmp_path,
+        tuple_corporate=(_STR_CORPORATE, _STR_CHAIN),
+        tuple_system=(_STR_ROOT,),
+        mapping_env_files=mapping_env_files,
+    )
+
+    assert (cls_run.returncode, _STR_ROOT in str_bundle) == (0, True), cls_run.stderr
+
+
+def test_ca_bundle_refuses_system_roots_that_only_repeat_the_corporate_file(
     tmp_path: Path,
 ) -> None:
-    """With no certifi and no host bundle, writing the file would narrow the trust store.
+    """A system store equal to the corporate file is no evidence of other trust.
 
-    A union of exactly one source is a replacement wearing the word "union" — the same defect
-    this function exists to remove, reached from the other direction. It must fail loudly so
-    the caller leaves TLS settings untouched, rather than write a one-certificate bundle that
-    breaks every connection not through the proxy.
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Throwaway directory.
     """
-    path_bin = tmp_path / "bin"
-    _materialise_bin_lib(path_bin)
-    path_corporate = path_bin / "corporate_ca.pem"
-    path_corporate.write_text(_fake_pem("Q09SUE9SQVRFQ0E="), encoding="utf-8")
+    cls_run, str_bundle = _build_ca_bundle(tmp_path, tuple_system=(_STR_CORPORATE,))
 
-    dict_env = {k: v for k, v in os.environ.items() if k not in _CA_ENV_VARS}
-    path_sitecustomize = tmp_path / "sitecustomize.py"
-    path_sitecustomize.write_text(
-        "import sys\n"
-        "from importlib.abc import MetaPathFinder\n"
-        "class _Block(MetaPathFinder):\n"
-        "    def find_spec(self, fullname, path=None, target=None):\n"
-        "        if fullname == 'certifi':\n"
-        "            raise ModuleNotFoundError(fullname)\n"
-        "        return None\n"
-        "sys.meta_path.insert(0, _Block())\n",
-        encoding="utf-8",
-    )
-    dict_env["PYTHONPATH"] = str(tmp_path)
+    assert (cls_run.returncode, str_bundle) == (1, ""), cls_run.stderr
 
-    str_bash = shutil.which("bash") or "bash"
-    str_script = (
-        f'source "{path_bin}/lib/common.sh"; source "{path_bin}/lib/bootstrap.sh"; '
-        f'BIN_DIR="{path_bin}"; PYTHON="$(command -v python3 || command -v python)"; '
-        f'build_union_ca_bundle "{path_corporate}"'
+
+@pytest.mark.parametrize(
+    ("tuple_corporate", "mapping_env_files"),
+    [
+        ((), {}),
+        ((_STR_CORPORATE, "TUFMRk9STUVE"), {}),
+        ((_STR_CORPORATE,), {"PIP_CERT": ("TUFMRk9STUVE",)}),
+    ],
+)
+def test_ca_bundle_refuses_a_missing_or_malformed_certificate(
+    tmp_path: Path, *, tuple_corporate: tuple, mapping_env_files: dict
+) -> None:
+    """No corporate certificate, or one bad block, would give a bundle that cannot work.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Throwaway directory.
+    tuple_corporate : tuple
+        Markers in the corporate file.
+    mapping_env_files : dict
+        CA variables and the markers of their files.
+    """
+    cls_run, str_bundle = _build_ca_bundle(
+        tmp_path,
+        tuple_corporate=tuple_corporate,
+        tuple_system=(_STR_ROOT,),
+        mapping_env_files=mapping_env_files,
     )
-    cls_run = subprocess.run(  # noqa: S603
-        [str_bash, "-c", str_script],
-        env=dict_env,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-    )
-    assert cls_run.returncode != 0, "a corporate-only bundle must not be written"
-    assert not (path_bin / "ca_bundle.pem").exists()
-    assert "narrows the trust store" in cls_run.stderr
+
+    assert (cls_run.returncode, str_bundle) == (1, ""), cls_run.stderr
 
 
 def test_corporate_ca_wiring_never_disables_verification_for_pypi() -> None:
@@ -730,14 +991,18 @@ def _init_repo_with_one_commit(path_repo: Path) -> str:
 
     path_repo.mkdir(parents=True, exist_ok=True)
     list_identity = ["-c", "user.email=t@t.invalid", "-c", "user.name=t"]
-    subprocess.run([str_git, "init", "-q", str(path_repo)], check=True)  # noqa: S603
+    subprocess.run(  # noqa: S603
+        [str_git, "init", "-q", str(path_repo)], check=True, env=_clean_git_env()
+    )
     (path_repo / "seed.txt").write_text("seed\n", encoding="utf-8")
     subprocess.run(  # noqa: S603
-        [str_git, "-C", str(path_repo), "add", "seed.txt"], check=True
+        [str_git, "-C", str(path_repo), "add", "seed.txt"], check=True, env=_clean_git_env()
     )
     list_commit = [str_git, "-C", str(path_repo), *list_identity]
     list_commit += ["commit", "-q", "--no-verify", "-m", "seed"]
-    subprocess.run(list_commit, check=True, capture_output=True)  # noqa: S603
+    subprocess.run(  # noqa: S603
+        list_commit, check=True, capture_output=True, env=_clean_git_env()
+    )
     return str_git
 
 
@@ -779,7 +1044,7 @@ def test_clean_index_guard_blocks_a_populated_index(tmp_path: Path) -> None:
     str_git = _init_repo_with_one_commit(path_repo)
     (path_repo / "left_behind.py").write_text("x = 1\n", encoding="utf-8")
     subprocess.run(  # noqa: S603
-        [str_git, "-C", str(path_repo), "add", "left_behind.py"], check=True
+        [str_git, "-C", str(path_repo), "add", "left_behind.py"], check=True, env=_clean_git_env()
     )
 
     cls_result = _run("check_clean_index.sh", cwd=path_repo)
@@ -804,7 +1069,7 @@ def test_clean_index_guard_is_inert_off_a_git_tree(tmp_path: Path) -> None:
     assert cls_result.returncode == 0
 
 
-def test_poe_exec_resolves_the_print_status_it_calls() -> None:
+def test_poe_exec_resolves_the_print_status_it_calls(tmp_path: Path) -> None:
     """``poe_exec.sh`` must source the lib defining ``print_status``, which it calls.
 
     Inherited from the ``tasks.sh`` test this replaces, because the DEFECT outlived the file.
@@ -818,7 +1083,18 @@ def test_poe_exec_resolves_the_print_status_it_calls() -> None:
     through, and its unresolved-Poe path is nothing but ``print_status`` calls -- the branch that
     runs on the machine LEAST able to diagnose it. An unsourced lib would turn a readable
     "install poe like this" into ``command not found``.
+
+    The stub Poetry answers ``--version`` and fails everything else, so a machine with neither
+    tool never reaches the branch that installs Poetry from the network.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Pytest throwaway dir that holds the stub.
     """
+    path_stub = tmp_path / "poetry"
+    path_stub.write_text('#!/bin/bash\n[ "$1" = --version ]\n', encoding="utf-8")
+    path_stub.chmod(0o755)
     str_bash = shutil.which("bash") or "bash"
     path_exec = Path(__file__).resolve().parents[2] / "bin" / "poe_exec.sh"
     cls_result = subprocess.run(  # noqa: S603
@@ -827,6 +1103,7 @@ def test_poe_exec_resolves_the_print_status_it_calls() -> None:
         encoding="utf-8",
         check=False,
         cwd=str(path_exec.parents[1]),
+        env={**os.environ, "LC_ALL": "C", "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"},
     )
     str_output = cls_result.stdout + cls_result.stderr
     assert "print_status: command not found" not in str_output
@@ -980,7 +1257,9 @@ def test_check_urls_uses_the_seeded_cache_inside_a_git_work_tree(tmp_path: Path)
     Without the ``URL_CHECK_CACHE_DIR`` isolation in ``_run_url_hook`` the hook would look in
     the git common dir, miss the seed and fetch the URL live instead.
     """
-    subprocess.run([str(_STR_GIT), "init", "-q", str(tmp_path)], check=True)  # noqa: S603
+    subprocess.run(  # noqa: S603
+        [str(_STR_GIT), "init", "-q", str(tmp_path)], check=True, env=_clean_git_env()
+    )
     (tmp_path / "module_under_test.py").write_text(
         DICT_DOCSTRING_SHAPES["one_line"], encoding="utf-8"
     )
@@ -1424,9 +1703,8 @@ def _run_py_gate(str_gate: str, *, path_root: Path) -> subprocess.CompletedProce
     subprocess.CompletedProcess
         The completed run, stdout and stderr captured as text.
     """
-    str_python = shutil.which("python3") or shutil.which("python") or "python3"
     return subprocess.run(  # noqa: S603
-        [str_python, str(_bin_script(str_gate))],
+        [sys.executable, str(_bin_script(str_gate))],
         cwd=path_root,
         capture_output=True,
         encoding="utf-8",
@@ -1585,9 +1863,8 @@ def _run_docs_code_refs_gate(path_root: Path) -> subprocess.CompletedProcess:
     subprocess.CompletedProcess
         The completed run, stdout and stderr captured as text.
     """
-    str_python = shutil.which("python3") or shutil.which("python") or "python3"
     return subprocess.run(  # noqa: S603
-        [str_python, str(_bin_script("check_docs_code_refs.py")), "--root", str(path_root)],
+        [sys.executable, str(_bin_script("check_docs_code_refs.py")), "--root", str(path_root)],
         capture_output=True,
         encoding="utf-8",
         errors="replace",
@@ -2213,9 +2490,8 @@ def _run_template_drift(list_args: list[str]) -> subprocess.CompletedProcess:
     subprocess.CompletedProcess
         The completed run, stdout and stderr captured as text.
     """
-    str_python = shutil.which("python3") or shutil.which("python") or "python3"
     return subprocess.run(  # noqa: S603
-        [str_python, str(_bin_script("check_template_drift.py")), *list_args],
+        [sys.executable, str(_bin_script("check_template_drift.py")), *list_args],
         capture_output=True,
         encoding="utf-8",
         errors="replace",
@@ -2857,7 +3133,9 @@ def _run_url_hook_with_stub_curl(
 @pytest.mark.skipif(_STR_GIT is None, reason="git not available -- integration guard only")
 def test_check_urls_cache_defaults_to_the_git_common_dir(tmp_path: Path) -> None:
     """With no override, a probed URL is cached under ``.git/url_check_cache``."""
-    subprocess.run([str(_STR_GIT), "init", "-q", str(tmp_path)], check=True)  # noqa: S603
+    subprocess.run(  # noqa: S603
+        [str(_STR_GIT), "init", "-q", str(tmp_path)], check=True, env=_clean_git_env()
+    )
     path_bin = tmp_path / "stubs"
     path_bin.mkdir()
     _stub_curl_returning_404(path_bin)
@@ -2892,7 +3170,7 @@ def test_check_urls_does_not_cache_an_unstable_answer(tmp_path: Path, *, str_sta
     assert not list(path_cache.iterdir())
 
 
-@pytest.mark.parametrize("str_status", ["403", "408", "429"])
+@pytest.mark.parametrize("str_status", ["000", "403", "408", "429", "503"])
 def test_check_urls_reprobes_an_unstable_answer_already_cached(
     tmp_path: Path, *, str_status: str
 ) -> None:
@@ -3153,7 +3431,7 @@ def _run_track_mode(
 def test_track_mode_opens_a_tracker_for_a_dead_url(tmp_path: Path) -> None:
     """A failing scan with no open tracker creates one; runs in any generated project."""
     cls_result, list_calls = _run_track_mode(
-        tmp_path, str_report="URL issue (404) in a.py (line 1): u\n", str_open="[]"
+        tmp_path, str_report="Dead URL (404) in a.py (line 1): u\n", str_open="[]"
     )
 
     assert cls_result.returncode == 0, cls_result.stdout + cls_result.stderr
@@ -3165,13 +3443,13 @@ def test_track_mode_opens_a_tracker_for_a_dead_url(tmp_path: Path) -> None:
     ]
     str_body = (tmp_path / "docstring_urls_body.md").read_text(encoding="utf-8")
     assert "<!-- docstring-urls-tracker -->" in str_body
-    assert "URL issue (404) in a.py (line 1): u" in str_body
+    assert "Dead URL (404) in a.py (line 1): u" in str_body
 
 
 def test_track_mode_lists_only_open_docstring_url_trackers(tmp_path: Path) -> None:
     """The tracker lookup must carry the label and state filters, and must happen."""
     cls_result, _ = _run_track_mode(
-        tmp_path, str_report="URL issue (404) in a.py (line 1): u\n", str_open="[]"
+        tmp_path, str_report="Dead URL (404) in a.py (line 1): u\n", str_open="[]"
     )
 
     assert cls_result.returncode == 0, cls_result.stdout + cls_result.stderr
@@ -3209,7 +3487,7 @@ def test_track_mode_does_not_open_a_duplicate_when_listing_trackers_fails(tmp_pa
     """A failed tracker lookup must fail the step, never fall through to ``issue create``."""
     cls_result, list_calls = _run_track_mode(
         tmp_path,
-        str_report="URL issue (404) in a.py (line 1): u\n",
+        str_report="Dead URL (404) in a.py (line 1): u\n",
         str_open="[]",
         bool_fail_list=True,
     )
@@ -3261,7 +3539,7 @@ def test_track_mode_dedupes_to_one_open_tracker(tmp_path: Path) -> None:
     """With duplicates open, a failing scan updates the oldest and closes the rest."""
     cls_result, list_calls = _run_track_mode(
         tmp_path,
-        str_report="URL issue (404) in a.py (line 1): u\n",
+        str_report="Dead URL (404) in a.py (line 1): u\n",
         str_open=_STR_OPEN_TRACKERS_NEWEST_FIRST,
     )
 
@@ -3276,13 +3554,150 @@ def test_track_mode_dedupe_survives_a_failed_close(tmp_path: Path) -> None:
     """A failed duplicate close must not abort the step or skip later duplicates."""
     cls_result, list_calls = _run_track_mode(
         tmp_path,
-        str_report="URL issue (404) in a.py (line 1): u\n",
+        str_report="Dead URL (404) in a.py (line 1): u\n",
         str_open='[{"number": 11}, {"number": 9}, {"number": 7}]',
         str_fail_close="9",
     )
 
     assert cls_result.returncode == 0, cls_result.stdout + cls_result.stderr
     assert list_calls[-1] == "issue close 11 --reason not planned --comment Duplicate of #7."
+
+
+def _scan_with_statuses(
+    path_root: Path, *, dict_statuses: dict[str, str]
+) -> subprocess.CompletedProcess:
+    """Scan one docstring per URL path, with ``curl`` answering the given status for each.
+
+    Parameters
+    ----------
+    path_root : pathlib.Path
+        The hook's CWD.
+    dict_statuses : dict[str, str]
+        URL path segment mapped to the status the stub serves for it.
+
+    Returns
+    -------
+    subprocess.CompletedProcess
+        The completed run.
+    """
+    path_bin = path_root / "stubs"
+    path_bin.mkdir()
+    str_cases = "".join(
+        f"*/{str_name}) printf {str_status} ;; " for str_name, str_status in dict_statuses.items()
+    )
+    (path_bin / "curl").write_text(
+        f'#!/bin/bash\ncase "${{@: -1}}" in {str_cases}esac\n', encoding="utf-8"
+    )
+    (path_bin / "curl").chmod(0o755)
+    (path_bin / "wget").write_text("#!/bin/bash\nexit 1\n", encoding="utf-8")
+    (path_bin / "wget").chmod(0o755)
+    str_links = " ".join(f"https://example.invalid/{str_name}" for str_name in dict_statuses)
+    (path_root / "mod.py").write_text(f'"""See {str_links} here."""\n', encoding="utf-8")
+    return _run_url_hook_with_stub_curl(
+        path_root,
+        path_stub_dir=path_bin,
+        list_args=["mod.py"],
+        dict_env={"URL_CHECK_CACHE_DIR": str(path_root / "cache")},
+    )
+
+
+@pytest.mark.parametrize(
+    ("str_status", "str_label", "int_code"),
+    [
+        ("200", "All docstring URLs are reachable", 0),
+        ("301", "Moved URL (301)", 0),
+        ("404", "Dead URL (404)", 1),
+        ("410", "Dead URL (410)", 1),
+        ("000", "Inconclusive URL (000)", 0),
+        ("403", "Inconclusive URL (403)", 0),
+        ("408", "Inconclusive URL (408)", 0),
+        ("429", "Inconclusive URL (429)", 0),
+        ("503", "Inconclusive URL (503)", 0),
+    ],
+)
+def test_check_urls_classifies_every_status(
+    tmp_path: Path, *, str_status: str, str_label: str, int_code: int
+) -> None:
+    """Each answer gets its class, and only a dead link fails the run."""
+    cls_result = _scan_with_statuses(tmp_path, dict_statuses={"page": str_status})
+
+    str_all = cls_result.stdout + cls_result.stderr
+    assert cls_result.returncode == int_code, str_all
+    assert str_label in str_all
+
+
+def test_check_urls_says_the_network_is_probably_down_when_all_are_inconclusive(
+    tmp_path: Path,
+) -> None:
+    """A scan with no conclusive answer at all must not read as a clean result."""
+    cls_result = _scan_with_statuses(tmp_path, dict_statuses={"a": "000", "b": "503"})
+
+    assert cls_result.returncode == 0, cls_result.stdout + cls_result.stderr
+    assert "probably has no network" in cls_result.stdout
+    assert "All docstring URLs are reachable" not in cls_result.stdout
+
+
+def test_check_urls_does_not_call_a_partly_inconclusive_scan_clean(tmp_path: Path) -> None:
+    """One inconclusive answer withholds the success line without blaming the network."""
+    cls_result = _scan_with_statuses(tmp_path, dict_statuses={"a": "200", "b": "503"})
+
+    assert cls_result.returncode == 0, cls_result.stdout + cls_result.stderr
+    assert "1 inconclusive" in cls_result.stdout
+    assert "All docstring URLs are reachable" not in cls_result.stdout
+    assert "probably has no network" not in cls_result.stdout
+
+
+_STR_MOVED_LINE = "Moved URL (301) in a.py (line 2): m\n"
+_STR_INCONCLUSIVE_LINE = "Inconclusive URL (503) in a.py (line 3): i\n"
+
+
+def test_track_mode_lists_moved_urls_apart_and_leaves_inconclusive_out(tmp_path: Path) -> None:
+    """An issue opened for a dead link shows moved ones in their own section."""
+    cls_result, _ = _run_track_mode(
+        tmp_path,
+        str_report="Dead URL (404) in a.py (line 1): d\n"
+        + _STR_MOVED_LINE
+        + _STR_INCONCLUSIVE_LINE,
+        str_open="[]",
+    )
+
+    assert cls_result.returncode == 0, cls_result.stdout + cls_result.stderr
+    str_body = (tmp_path / "docstring_urls_body.md").read_text(encoding="utf-8")
+    str_dead, str_moved = str_body.split("Moved docstring URLs")
+    assert "line 1" in str_dead
+    assert "line 2" in str_moved
+    assert "redirected; the target was not checked" in str_moved
+    assert "line 3" not in str_body
+
+
+@pytest.mark.parametrize(
+    "str_verdict",
+    ["No dead docstring URLs; 1 inconclusive", "Every URL is inconclusive (1)"],
+)
+def test_track_mode_leaves_the_tracker_alone_on_an_inconclusive_scan(
+    tmp_path: Path, *, str_verdict: str
+) -> None:
+    """Inconclusive answers never open, update or close an issue."""
+    cls_result, list_calls = _run_track_mode(
+        tmp_path,
+        str_report=f"{_STR_INCONCLUSIVE_LINE}{str_verdict}\n",
+        str_open=_STR_OPEN_TRACKERS_NEWEST_FIRST,
+    )
+
+    assert cls_result.returncode == 0, cls_result.stdout + cls_result.stderr
+    assert not list_calls
+
+
+def test_track_mode_closes_the_tracker_when_urls_only_moved(tmp_path: Path) -> None:
+    """A redirect is not a dead link, so it does not keep the tracker open."""
+    cls_result, list_calls = _run_track_mode(
+        tmp_path,
+        str_report=_STR_MOVED_LINE + "All docstring URLs are reachable\n",
+        str_open='[{"number": 7}]',
+    )
+
+    assert cls_result.returncode == 0, cls_result.stdout + cls_result.stderr
+    assert list_calls == ["issue close 7 --comment All docstring URLs are reachable again."]
 
 
 def test_check_urls_hook_selects_files_the_way_the_script_does() -> None:
@@ -3370,7 +3785,7 @@ def test_unparseable_dependency_never_reaches_the_success_message(tmp_path: Path
         encoding="utf-8",
     )
     str_script = (
-        f'export PROJECT_ROOT="{tmp_path}" PYTHON="{sys.executable}"; '
+        f'export PROJECT_ROOT="{tmp_path}" PYTHON="{Path(sys.executable).as_posix()}"; '
         f'source "{path_lib}/common.sh"; source "{path_lib}/bootstrap.sh"; '
         f'source "{path_lib}/pip_fallback.sh"; '
         "pip_fallback_ensure_toml_reader() { return 0; }; "
@@ -3399,7 +3814,7 @@ def test_unparseable_dependency_never_reaches_the_success_message(tmp_path: Path
 def test_venv_sh_installs_git_hooks_on_both_success_branches() -> None:
     """``venv.sh`` must reach ``precommit.sh`` after the Poetry and the pip-fallback env."""
     str_text = _bin_script("venv.sh").read_text(encoding="utf-8")
-    assert str_text.count("\n\t\tinstall_git_hooks\n") == 2
+    assert str_text.count("\n\t\tinstall_git_hooks\n") == _INT_VENV_SUCCESS_BRANCHES
 
 
 _PATH_MERGE_SCRIPT = next(
@@ -3522,7 +3937,10 @@ def _run_merge(path_root: Path, *, path_repo: Path) -> subprocess.CompletedProce
     )
 
 
-@pytest.mark.skipif(_PATH_MERGE_SCRIPT is None, reason="git_merge_to_main.sh ships offline only")
+@pytest.mark.skipif(
+    _PATH_MERGE_SCRIPT is None or _STR_GIT is None,
+    reason="needs git and git_merge_to_main.sh, which ships offline only",
+)
 def test_merge_checkpoint_passes_gitlint_for_a_long_branch_name(tmp_path: Path) -> None:
     """A 40+ character branch must not push the checkpoint title past 72 or drop its body."""
     path_repo = _merge_repo(
@@ -3538,7 +3956,10 @@ def test_merge_checkpoint_passes_gitlint_for_a_long_branch_name(tmp_path: Path) 
     assert (path_repo / "docs" / "checkpoints.md").exists()
 
 
-@pytest.mark.skipif(_PATH_MERGE_SCRIPT is None, reason="git_merge_to_main.sh ships offline only")
+@pytest.mark.skipif(
+    _PATH_MERGE_SCRIPT is None or _STR_GIT is None,
+    reason="needs git and git_merge_to_main.sh, which ships offline only",
+)
 def test_merge_rejected_first_checkpoint_leaves_no_checkpoints_file(tmp_path: Path) -> None:
     """A rejected first-merge checkpoint commit must restore the tree to its pre-run state."""
     path_repo = _merge_repo(

@@ -18,6 +18,11 @@ bash bin/venv.sh      # create the Poetry venv + install deps, poethepoet includ
 poetry run poe init   # .env (when the tier ships one), venv, git hooks, GitHub helpers
 ```
 
+Local installs follow `poetry.lock` too: `poetry.toml` sets `installer.re-resolve = false`,
+because Poetry 2.0 to 2.2 otherwise resolve again at install time. If the dependencies in
+`pyproject.toml` changed after the lock was written, `poetry install` stops: run `poetry lock` and
+commit the result. Do the same with a lock written by Poetry 1.x, which is still resolved again.
+
 If `poetry` is not on `PATH`, `bash bin/poe_exec.sh <task>` does the same: it finds the venv's
 `poe` without depending on `poetry`, and wires the corporate CA bundle when `bin/corporate_ca.pem`
 exists. See the README's "`poetry run poe` or `bash bin/poe_exec.sh`?" table.
@@ -118,6 +123,11 @@ Releases are **tag-driven and secret-free** when the project is connected to a G
 - The release workflow runs the **full test suite** as a hard gate, builds with `python -m build`,
   and publishes via **OIDC trusted publishing** (`pypa/gh-action-pypi-publish`) — no token secrets
   are needed.
+- CI and the release workflows install what `poetry.lock` gives for their Python
+  (`POETRY_INSTALLER_RE_RESOLVE: "false"`; Poetry 2.0 to 2.2 re-resolve at install time by default).
+  Every job that installs runs `poetry check --lock` first, so a missing or outdated lock stops
+  it: run `poetry lock` and commit the result. A Windows-only dependency needs a platform marker
+  (`sys_platform == 'win32'`).
 - The changelog is regenerated from tags at release/build time (`poe changelog` locally); CI never
   commits `CHANGELOG.md` back to the protected default branch.
 

@@ -1139,6 +1139,33 @@ def resolve_placeholder(
     return {k: v for k, v in dict_sources.items() if not k.startswith(_PLACEHOLDER_PREFIX)}
 
 
+def unmapped_relpaths(
+    path_root: pathlib.Path, *, path_blueprintx: pathlib.Path, str_tier: str
+) -> list[str]:
+    """List the placeholder-package files that no comparison can cover.
+
+    Parameters
+    ----------
+    path_root : pathlib.Path
+        The project root.
+    path_blueprintx : pathlib.Path
+        Root of a BlueprintX checkout.
+    str_tier : str
+        The project's stamped tier.
+
+    Returns
+    -------
+    list of str
+            Template paths under ``src/project/``, sorted; empty when the real package is known.
+    """
+    if real_package(path_root) is not None:
+        return []
+    dict_all = required_sources(
+        path_blueprintx, str_tier=str_tier, bool_roster=bool(review_bot_roster_enabled(path_root))
+    )
+    return sorted(k for k in dict_all if k.startswith(_PLACEHOLDER_PREFIX))
+
+
 def managed_sources(
     path_root: pathlib.Path, *, path_blueprintx: pathlib.Path | None
 ) -> tuple[str, dict[str, str], str | None]:
@@ -1197,6 +1224,15 @@ def managed_sources(
         )
     if any(k.startswith(_PLACEHOLDER_PREFIX) for k in dict_sources):
         dict_sources = resolve_placeholder(dict_sources, path_root=path_root, bool_warn=True)
+    if not dict_sources:
+        return (
+            str_tier,
+            {},
+            (
+                f"SKIPPED: every required path is under {_PLACEHOLDER_PREFIX} and the real "
+                f"package under {path_root}/src is unknown. This run proves nothing about drift."
+            ),
+        )
     return str_tier, dict_sources, None
 
 
@@ -1230,7 +1266,12 @@ def main(list_argv: list) -> int:
         path_root, path_blueprintx_root=path_blueprintx, str_tier=str_tier, dict_now=dict_sources
     )
     if not (list_missing or bool_content_drift or bool_removed):
-        bool_all_checked = bool_content_drift is False and bool_removed is False
+        list_unmapped = unmapped_relpaths(
+            path_root, path_blueprintx=path_blueprintx, str_tier=str_tier
+        )
+        bool_all_checked = (
+            bool_content_drift is False and bool_removed is False and not list_unmapped
+        )
         str_note = "" if bool_all_checked else " (not every check ran)"
         print(
             f"No template drift detected — {len(dict_sources)} required path(s) present{str_note}."

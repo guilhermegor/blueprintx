@@ -5,13 +5,17 @@ moving on) and a project stamped with the base commit, then runs the updater aga
 The checkout's scaffold lib is a stand-in speaking the ``--list-copies`` contract.
 """
 
+from collections.abc import Iterator
+import contextlib
 import importlib.util
 import os
 from pathlib import Path
 import re
+import sqlite3
 import subprocess
 import sys
 from types import ModuleType
+from unittest import mock
 
 import pytest
 
@@ -20,6 +24,7 @@ _BIN = Path(__file__).resolve().parents[2] / "bin"
 _COMMON = "templates/python-common"
 _TIER = "mvc-service-native-db"
 _LIB = "bin/lib/scaffold_python_templates.sh"
+_STR_LOCK = ".git/template-update-merges-lock"
 
 
 def _load(str_name: str) -> ModuleType:
@@ -829,6 +834,432 @@ def test_an_undeterminable_package_still_updates_other_files(
     assert (unmapped_run[0] / "a.txt").read_text(encoding="utf-8") == "l1\nl2\nl3\n"
 
 
+def test_an_undeterminable_package_keeps_the_stamp(tmp_path: Path) -> None:
+    """The stamp never moves past package files that were left out of the comparison."""
+    path_project, path_bx, _ = _scenario(
+        tmp_path,
+        dict_base={**_PLACEHOLDER, **_BASE},
+        dict_ours=_BASE,
+        dict_theirs={"src/project/mod.py": "new\n", "a.txt": "new\n"},
+    )
+    str_before = drift.read_commit(path_project)
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert drift.read_commit(path_project) == str_before
+
+
+@pytest.fixture
+def remapped_project(tmp_path: Path) -> tuple[Path, Path]:
+    """Stop an update on an unknown package, then declare the package in ``pyproject.toml``.
+
+    Returns
+    -------
+    tuple of (pathlib.Path, pathlib.Path)
+            The project root, on the update branch, and the checkout root.
+    """
+    path_project, path_bx, _ = _scenario(
+        tmp_path,
+        dict_base=_PLACEHOLDER,
+        dict_ours={
+            "src/one/__init__.py": "",
+            "src/two/__init__.py": "",
+            "src/two/mod.py": "mine\n",
+        },
+        dict_theirs={"src/project/mod.py": "new\n"},
+    )
+    _update(path_project, "--apply", path_bx=path_bx)
+    _write(
+        path_project,
+        str_rel="pyproject.toml",
+        str_text='[[tool.poetry.packages]]\ninclude = "two"\nfrom = "src"\n',
+    )
+    return path_project, path_bx
+
+
+def test_a_merge_new_to_a_resumed_plan_is_written(remapped_project: tuple[Path, Path]) -> None:
+    """Naming the package after the first run still brings the template edit in."""
+    path_project, path_bx = remapped_project
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert "new\n" in (path_project / "src/two/mod.py").read_text(encoding="utf-8")
+
+
+def test_a_merge_new_to_a_resumed_plan_keeps_the_stamp(
+    remapped_project: tuple[Path, Path],
+) -> None:
+    """The conflict written on the second run blocks the stamp like one of the first run."""
+    path_project, path_bx = remapped_project
+    str_before = drift.read_commit(path_project)
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert drift.read_commit(path_project) == str_before
+
+
+def test_a_resolution_equal_to_the_template_advances_the_stamp(tmp_path: Path) -> None:
+    """Taking the template's own text empties the plan, and the resume still finishes."""
+    path_project, path_bx, str_head = _scenario(
+        tmp_path, dict_base=_BASE, dict_ours={"a.txt": "mine\n"}, dict_theirs={"a.txt": "new\n"}
+    )
+    _update(path_project, "--apply", path_bx=path_bx)
+    (path_project / "a.txt").write_text("new\n", encoding="utf-8")
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert drift.read_commit(path_project) == str_head
+
+
+def test_markers_in_an_untracked_file_that_left_the_plan_keep_the_stamp(tmp_path: Path) -> None:
+    """Git lists no untracked file, so the merge record is what still finds the conflict."""
+    path_project, path_bx, _ = _scenario(
+        tmp_path,
+        dict_base=_PLACEHOLDER,
+        dict_ours={"src/one/__init__.py": ""},
+        dict_theirs={"src/project/mod.py": "new\n"},
+    )
+    _write(path_project, str_rel="src/one/mod.py", str_text="mine\n")
+    str_before = drift.read_commit(path_project)
+    _update(path_project, "--apply", path_bx=path_bx)
+    _write_all(
+        path_project,
+        dict_files={
+            "pyproject.toml": '[[tool.poetry.packages]]\ninclude = "two"\nfrom = "src"\n',
+            "src/two/__init__.py": "",
+        },
+    )
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert drift.read_commit(path_project) == str_before
+
+
+def _raise_disk_full(*_tuple_args: object, **_dict_kwargs: object) -> None:
+    """Stand in for a step of the update that the disk refuses.
+
+    Raises
+    ------
+    OSError
+        Always.
+    """
+    raise OSError("disk full")
+
+
+@pytest.fixture(params=["a.txt\n", "other.txt\n"], ids=["file-recorded", "file-not-recorded"])
+def str_old_record(request: pytest.FixtureRequest) -> str:
+    """Return a merge record left by an earlier run on a branch of the same name.
+
+    Returns
+    -------
+    str
+            One that names the file under test, or one that does not.
+    """
+    return request.param
+
+
+@pytest.fixture(params=["_write_plan", "_record_merges", "_enter_branch"])
+def interrupted_update(
+    tmp_path: Path,
+    *,
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+    str_old_record: str,
+) -> tuple[Path, Path]:
+    """Stop an update in one of its steps, with the update branch checked out.
+
+    Returns
+    -------
+    tuple of (pathlib.Path, pathlib.Path)
+            The project root and the checkout root.
+    """
+    path_project, path_bx, str_head = _scenario(
+        tmp_path, dict_base=_BASE, dict_ours={"a.txt": "mine\n"}, dict_theirs={"a.txt": "new\n"}
+    )
+    str_short = _git(path_bx, "rev-parse", "--short=10", str_head)
+    path_record = path_project / f".git/template-update-merges-chore-template-update-{str_short}"
+    path_record.write_text(str_old_record, encoding="utf-8")
+    with monkeypatch.context() as cls_patch:
+        cls_patch.setattr(updater, request.param, _raise_disk_full)
+        with pytest.raises(OSError, match="disk full"):
+            _update(path_project, "--apply", path_bx=path_bx)
+    _git(path_project, "switch", "-q", "-C", f"chore/template-update-{str_short}")
+    (path_project / "a.txt").write_text("resolved\n", encoding="utf-8")
+    return path_project, path_bx
+
+
+def test_an_interrupted_update_is_not_resumed_over_a_resolution(
+    interrupted_update: tuple[Path, Path],
+) -> None:
+    """Whatever step failed, the next run leaves the file alone."""
+    path_project, path_bx = interrupted_update
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert (path_project / "a.txt").read_text(encoding="utf-8") == "resolved\n"
+
+
+def test_resuming_an_interrupted_update_reports_a_failure(
+    interrupted_update: tuple[Path, Path],
+) -> None:
+    """The refusal is an error status, not a quiet success."""
+    path_project, path_bx = interrupted_update
+
+    assert _update(path_project, "--apply", path_bx=path_bx) == 1
+
+
+@pytest.fixture
+def locked_project(tmp_path: Path) -> Iterator[tuple[Path, Path]]:
+    """Yield a project where another update holds the lock.
+
+    Yields
+    ------
+    tuple of (pathlib.Path, pathlib.Path)
+            The project root and the checkout root.
+    """
+    path_project, path_bx, _ = _scenario(
+        tmp_path, dict_base=_BASE, dict_ours=_BASE, dict_theirs={"a.txt": "new\n"}
+    )
+    with contextlib.closing(sqlite3.connect(path_project / _STR_LOCK, timeout=0)) as cls_lock:
+        cls_lock.execute("BEGIN EXCLUSIVE")
+        yield path_project, path_bx
+
+
+def _lock_is_free(path_project: Path) -> bool:
+    """Return whether an update could take the lock now.
+
+    Parameters
+    ----------
+    path_project : pathlib.Path
+        The project root.
+
+    Returns
+    -------
+    bool
+        ``False`` when a connection holds it.
+    """
+    with contextlib.closing(sqlite3.connect(path_project / _STR_LOCK, timeout=0)) as cls_lock:
+        return updater._take_lock(cls_lock)
+
+
+def test_a_second_update_at_the_same_time_is_refused(locked_project: tuple[Path, Path]) -> None:
+    """Two updates in one worktree would write the same files and share one record."""
+    path_project, path_bx = locked_project
+
+    assert _update(path_project, "--apply", path_bx=path_bx) == 1
+
+
+def test_a_refused_second_update_writes_nothing(locked_project: tuple[Path, Path]) -> None:
+    """The files stay as the running update left them."""
+    path_project, path_bx = locked_project
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert (path_project / "a.txt").read_text(encoding="utf-8") == "base\n"
+
+
+def test_a_refused_second_update_leaves_the_lock(locked_project: tuple[Path, Path]) -> None:
+    """Only the update that took the lock may release it."""
+    path_project, path_bx = locked_project
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert not _lock_is_free(path_project)
+
+
+def test_a_finished_update_releases_the_lock(tmp_path: Path) -> None:
+    """The next update can run."""
+    path_project, path_bx, _ = _scenario(
+        tmp_path, dict_base=_BASE, dict_ours=_BASE, dict_theirs={"a.txt": "new\n"}
+    )
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert _lock_is_free(path_project)
+
+
+def test_the_lock_file_of_an_earlier_run_does_not_block(tmp_path: Path) -> None:
+    """Only a live process holds the lock, so nobody has to delete the file of a killed one."""
+    path_project, path_bx, _ = _scenario(
+        tmp_path, dict_base=_BASE, dict_ours=_BASE, dict_theirs={"a.txt": "new\n"}
+    )
+    (path_project / _STR_LOCK).touch()
+
+    assert _update(path_project, "--apply", path_bx=path_bx) == 0
+
+
+def test_a_lock_that_fails_for_another_reason_is_not_reported_as_held() -> None:
+    """A disk error is not another update."""
+    cls_error = sqlite3.OperationalError("disk I/O error")
+    cls_error.sqlite_errorname = "SQLITE_IOERR"
+    cls_lock = mock.Mock(spec=sqlite3.Connection)
+    cls_lock.execute.side_effect = cls_error
+
+    with pytest.raises(sqlite3.OperationalError, match="disk I/O"):
+        updater._take_lock(cls_lock)
+
+
+def test_an_interrupted_update_keeps_the_stamp(interrupted_update: tuple[Path, Path]) -> None:
+    """A run that does not know what was written never claims the update is complete."""
+    path_project, path_bx = interrupted_update
+    str_base = _git(path_bx, "rev-parse", "HEAD~1")
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert drift.read_commit(path_project) == str_base
+
+
+def test_renaming_the_branch_of_an_interrupted_update_allows_a_new_one(
+    interrupted_update: tuple[Path, Path],
+) -> None:
+    """The way out the error names works: the merge is written on the new branch."""
+    path_project, path_bx = interrupted_update
+    _commit_all(path_project, str_message="half written")
+    _git(path_project, "branch", "-m", "saved-update")
+    _git(path_project, "switch", "-q", "--detach", "HEAD~1")
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert "new\n" in (path_project / "a.txt").read_text(encoding="utf-8")
+
+
+@pytest.fixture
+def path_record_after_failed_write(  # complexity-ok: nested stub
+    tmp_path: Path, *, monkeypatch: pytest.MonkeyPatch
+) -> Path:
+    """Fail a merge-record write half way; the error must reach the caller.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Holds the record.
+    monkeypatch : pytest.MonkeyPatch
+        Makes the write stop half way.
+
+    Returns
+    -------
+    pathlib.Path
+        The record that existed before the failed write.
+    """
+    path_record = tmp_path / "record"
+    path_record.write_bytes(b"a.txt\nb.txt\n")
+
+    def _fail(path_self: Path, *_tuple_args: object, **_dict_kwargs: object) -> None:
+        path_self.write_bytes(b"a.txt\n")
+        raise OSError("disk full")
+
+    monkeypatch.setattr(Path, "write_text", _fail)
+    with pytest.raises(OSError, match="disk full"):
+        updater._record_merges(path_record, set_merges={"a.txt", "b.txt", "c.txt"})
+    return path_record
+
+
+def test_a_failed_record_write_keeps_the_previous_record(
+    path_record_after_failed_write: Path,
+) -> None:
+    """The record is replaced whole: a write that fails half way leaves the old one."""
+    assert path_record_after_failed_write.read_bytes() == b"a.txt\nb.txt\n"
+
+
+def test_a_resolution_that_restores_the_original_text_is_accepted(tmp_path: Path) -> None:
+    """Keeping the project's own text is a valid resolution, and is not merged again."""
+    path_project, path_bx, str_head = _scenario(
+        tmp_path, dict_base=_BASE, dict_ours={"a.txt": "mine\n"}, dict_theirs={"a.txt": "new\n"}
+    )
+    _update(path_project, "--apply", path_bx=path_bx)
+    (path_project / "a.txt").write_text("mine\n", encoding="utf-8")
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    str_kept = (path_project / "a.txt").read_text(encoding="utf-8")
+    assert (drift.read_commit(path_project), str_kept) == (str_head, "mine\n")
+
+
+def test_a_later_update_leaves_the_earlier_branch_resumable(tmp_path: Path) -> None:
+    """Each update branch keeps its own record, so a second update does not erase the first."""
+    path_project, path_bx, str_head = _conflict_then_resolve(tmp_path)
+    str_first = _git(path_project, "branch", "--show-current")
+    _commit_all(path_project, str_message="first update")
+    _git(path_project, "switch", "-q", "-")
+    _write(path_bx / _COMMON, str_rel="a.txt", str_text="newer\n")
+    _commit_all(path_bx, str_message="template moves again")
+    _update(path_project, "--apply", path_bx=path_bx)
+    _commit_all(path_project, str_message="second update")
+    _git(path_project, "switch", "-q", str_first)
+    _git(path_bx, "checkout", "-q", str_head)
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert drift.read_commit(path_project) == str_head
+
+
+def test_resuming_without_a_record_of_the_merges_is_refused(tmp_path: Path) -> None:
+    """Without the record a hand-made resolution could be overwritten, so nothing runs."""
+    path_project, path_bx, _ = _conflict_then_resolve(tmp_path)
+    str_branch = _git(path_project, "branch", "--show-current").replace("/", "-")
+    (path_project / f".git/template-update-merges-{str_branch}").unlink()
+
+    int_status = _update(path_project, "--apply", path_bx=path_bx)
+
+    str_kept = (path_project / "a.txt").read_text(encoding="utf-8")
+    assert (int_status, str_kept) == (1, "resolved\n")
+
+
+def test_the_missing_record_error_names_the_checkout_updater(
+    tmp_path: Path, *, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An older updater leaves no record, and only the checkout's script can start one."""
+    path_project, path_bx, _ = _conflict_then_resolve(tmp_path)
+    str_branch = _git(path_project, "branch", "--show-current").replace("/", "-")
+    (path_project / f".git/template-update-merges-{str_branch}").unlink()
+    capsys.readouterr()
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    str_script = str(path_bx / _COMMON / "bin" / "template_update.py")
+    assert str_script in capsys.readouterr().out
+
+
+def test_the_drift_summary_says_the_package_was_not_compared(
+    tmp_path: Path, *, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With the package files left out, a clean report does not read as a full comparison."""
+    monkeypatch.setattr(drift, "_report_removed", lambda *_tuple_args, **_dict_kwargs: False)
+    path_project, path_bx, _ = _scenario(
+        tmp_path,
+        dict_base={**_PLACEHOLDER, **_BASE},
+        dict_ours=_BASE,
+        dict_theirs={"src/project/mod.py": "new\n", **_BASE},
+    )
+
+    drift.main(["--root", str(path_project), "--blueprintx-root", str(path_bx)])
+
+    assert "(not every check ran)" in capsys.readouterr().out
+
+
+def test_markers_outside_the_new_plan_still_keep_the_stamp(tmp_path: Path) -> None:
+    """A conflicted file that a mapping change dropped from the plan still blocks a resume."""
+    path_project, path_bx, _ = _scenario(
+        tmp_path,
+        dict_base=_PLACEHOLDER,
+        dict_ours={"src/one/__init__.py": "", "src/one/mod.py": "mine\n"},
+        dict_theirs={"src/project/mod.py": "new\n"},
+    )
+    str_before = drift.read_commit(path_project)
+    _update(path_project, "--apply", path_bx=path_bx)
+    _write_all(
+        path_project,
+        dict_files={
+            "pyproject.toml": '[[tool.poetry.packages]]\ninclude = "two"\nfrom = "src"\n',
+            "src/two/__init__.py": "",
+        },
+    )
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert drift.read_commit(path_project) == str_before
+
+
 @pytest.mark.parametrize(
     "str_toml",
     [
@@ -920,3 +1351,178 @@ def test_removed_files_follow_the_real_package(
     )
 
     assert dict_removed == {"src/mypkg/old.py": []}
+
+
+def _fail_discovery(_path_project: Path) -> str:
+    """Return the skip message of a template checkout that cannot list its copies.
+
+    Parameters
+    ----------
+    _path_project : pathlib.Path
+        The project root, unused.
+
+    Returns
+    -------
+    str
+        The message.
+    """
+    return "SKIPPED: no copies"
+
+
+def _advance_stamp(path_project: Path) -> None:
+    """Stamp a commit that the checkout does not know, as another update would.
+
+    Parameters
+    ----------
+    path_project : pathlib.Path
+        The project root.
+    """
+    path_stamp = path_project / drift._PROVENANCE_FILENAME
+    str_stamp = path_stamp.read_text(encoding="utf-8")
+    path_stamp.write_text(
+        str_stamp.replace(drift.read_commit(path_project), "f" * 40), encoding="utf-8"
+    )
+
+
+@pytest.fixture(params=[_fail_discovery, _advance_stamp], ids=["discovery-fails", "stamp-moves"])
+def base_lost_before_the_lock(  # complexity-ok: nested stub, fires between two steps
+    remapped_project: tuple[Path, Path],
+    *,
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+) -> tuple[Path, Path, list[str]]:
+    """Lose the merge base between an apply's first check and its lock.
+
+    Returns
+    -------
+    tuple of (pathlib.Path, pathlib.Path, list of str)
+            The project root, the checkout root and, once the base is lost, the stamp then.
+    """
+    path_project, path_bx = remapped_project
+    fn_managed_sources = drift.managed_sources
+    fn_attempts_file = updater._attempts_file
+    list_stamp: list[str] = []
+
+    def _lose_then_locate(path_root: Path, *, str_branch: str) -> Path:
+        str_skip = request.param(path_root)
+        list_stamp.append(drift.read_commit(path_root))
+        monkeypatch.setattr(updater, "_attempts_file", fn_attempts_file)
+        monkeypatch.setattr(
+            drift,
+            "managed_sources",
+            lambda *tuple_args, **dict_kwargs: (
+                ("", {}, str_skip) if str_skip else fn_managed_sources(*tuple_args, **dict_kwargs)
+            ),
+        )
+        return fn_attempts_file(path_root, str_branch=str_branch)
+
+    monkeypatch.setattr(updater, "_attempts_file", _lose_then_locate)
+    return path_project, path_bx, list_stamp
+
+
+def test_an_apply_whose_base_is_lost_before_the_lock_writes_nothing(
+    base_lost_before_the_lock: tuple[Path, Path, list[str]],
+) -> None:
+    """The template edit that the new package needs is still pending afterwards."""
+    path_project, path_bx, _ = base_lost_before_the_lock
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert (path_project / "src/two/mod.py").read_text(encoding="utf-8") == "mine\n"
+
+
+def test_an_apply_whose_base_is_lost_before_the_lock_keeps_the_stamp(
+    base_lost_before_the_lock: tuple[Path, Path, list[str]],
+) -> None:
+    """An update that did not run is not recorded as done."""
+    path_project, path_bx, list_stamp = base_lost_before_the_lock
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert [drift.read_commit(path_project)] == list_stamp
+
+
+@pytest.fixture
+def edited_after_a_partial_apply(tmp_path: Path) -> tuple[Path, Path]:
+    """Apply an update with one conflict, then edit the other files the run wrote.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        A temporary directory to build under.
+
+    Returns
+    -------
+    tuple of (pathlib.Path, pathlib.Path)
+            The project root and the checkout root.
+    """
+    path_project, path_bx, _ = _scenario(
+        tmp_path,
+        dict_base={"a.txt": "base\n", "b.txt": "base\n"},
+        dict_ours={"a.txt": "base\n", "b.txt": "mine\n"},
+        dict_theirs={"a.txt": "new\n", "b.txt": "new\n", "c.txt": "fresh\n"},
+    )
+    _update(path_project, "--apply", path_bx=path_bx)
+    _write_all(
+        path_project,
+        dict_files={"a.txt": "new, tweaked\n", "b.txt": "resolved\n", "c.txt": "tweaked\n"},
+    )
+    return path_project, path_bx
+
+
+@pytest.mark.parametrize(
+    ("str_rel", "str_text"),
+    [("a.txt", "new, tweaked\n"), ("c.txt", "tweaked\n")],
+    ids=["fast-forwarded", "added"],
+)
+def test_a_resume_keeps_an_edit_to_a_file_the_update_wrote(
+    edited_after_a_partial_apply: tuple[Path, Path], *, str_rel: str, str_text: str
+) -> None:
+    """A file the first run wrote belongs to the person from then on."""
+    path_project, path_bx = edited_after_a_partial_apply
+
+    int_status = _update(path_project, "--apply", path_bx=path_bx)
+
+    assert (int_status, (path_project / str_rel).read_text(encoding="utf-8")) == (0, str_text)
+
+
+def test_a_marker_line_in_a_file_the_update_never_wrote_does_not_block(tmp_path: Path) -> None:
+    """The project's own files may hold a line that looks like a marker."""
+    path_project, path_bx, str_head = _scenario(
+        tmp_path,
+        dict_base=_BASE,
+        dict_ours={"a.txt": "mine\n", "notes.txt": "n\n"},
+        dict_theirs={"a.txt": "new\n"},
+    )
+    _update(path_project, "--apply", path_bx=path_bx)
+    _write_all(
+        path_project, dict_files={"a.txt": "resolved\n", "notes.txt": "<<<<<<< an example\n"}
+    )
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert drift.read_commit(path_project) == str_head
+
+
+def test_a_resume_in_a_repository_with_no_commit_finishes(tmp_path: Path) -> None:
+    """An unborn update branch has no ``HEAD`` to compare against, and needs none."""
+    path_project, path_bx, str_head = _conflict_then_resolve(tmp_path)
+    _git(path_project, "update-ref", "-d", "HEAD")
+
+    _update(path_project, "--apply", path_bx=path_bx)
+
+    assert drift.read_commit(path_project) == str_head
+
+
+def test_an_apply_outside_a_git_repository_reports_and_fails(
+    tmp_path: Path, *, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Git's refusal is printed with an exit status, not a traceback."""
+    path_project, path_bx, _ = _scenario(
+        tmp_path, dict_base=_BASE, dict_ours=_BASE, dict_theirs={"a.txt": "new\n"}
+    )
+    (path_project / ".git").rename(tmp_path / "moved-git-dir")
+
+    int_status = _update(path_project, "--apply", path_bx=path_bx)
+
+    assert (int_status, "ERROR: git cannot read" in capsys.readouterr().out) == (1, True)

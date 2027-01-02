@@ -17,6 +17,11 @@ bash bin/venv.sh      # create the Poetry venv + install deps, poethepoet includ
 poetry run poe init   # .env, venv, git hooks, GitHub helpers
 ```
 
+Local installs follow `poetry.lock` too: `poetry.toml` sets `installer.re-resolve = false`,
+because Poetry 2.0 to 2.2 otherwise resolve again at install time. If the dependencies in
+`pyproject.toml` changed after the lock was written, `poetry install` stops: run `poetry lock` and
+commit the result. Do the same with a lock written by Poetry 1.x, which is still resolved again.
+
 If `poetry` is not on `PATH`, `bash bin/poe_exec.sh <task>` does the same: it finds the venv's
 `poe` without depending on `poetry`, and wires the corporate CA bundle when `bin/corporate_ca.pem`
 exists. See the README's "`poetry run poe` or `bash bin/poe_exec.sh`?" table.
@@ -44,6 +49,11 @@ poe lint                # ruff + mypy + codespell + pydocstyle + shell/sql/yaml 
 ```
 
 CI runs the same gates on every pull request; keep them green locally before pushing.
+
+CI installs what `poetry.lock` gives for its Python: Poetry 2.0 to 2.2 resolve again at install
+time by default, so the workflows set `POETRY_INSTALLER_RE_RESOLVE: "false"`. Commit `poetry.lock`:
+every job that installs runs `poetry check --lock` first and stops without an up-to-date one. A
+Windows-only dependency needs a platform marker (`sys_platform == 'win32'`).
 
 ## Publishing the documentation (GitHub Pages)
 

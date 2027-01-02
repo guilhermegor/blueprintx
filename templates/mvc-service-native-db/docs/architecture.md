@@ -48,7 +48,7 @@ project/
 
 ## Data access
 
-`config/connection_db.build_connection()` reads `DB_BACKEND` from `.env` and returns a raw DB-API 2.0 connection. Supported backends: `sqlite`, `postgresql`, `mariadb`, `mysql`, `mssql`, `oracle`. Drivers are imported lazily — install only the one you use. SQLite is the zero-config default. SQL Server adds `DB_MSSQL_AUTH` (`sql` or `aad` for Azure AD Interactive).
+`config/connection_db.build_connection()` reads `DB_BACKEND` from `.env` and returns a raw DB-API 2.0 connection. Supported backends: `sqlite`, `postgresql`, `mariadb`, `mysql`, `mssql`, `oracle`, `databricks`. Drivers are imported lazily — install only the one you use. SQLite is the zero-config default. SQL Server adds `DB_MSSQL_AUTH` (`sql` or `aad` for Azure AD Interactive).
 
 `model/example_entity.ExampleEntity` shows the pattern: take the connection, run SQL via a cursor, and shape the rows into a DataFrame with `pd.DataFrame.from_records`.
 

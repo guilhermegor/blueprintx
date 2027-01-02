@@ -6,24 +6,6 @@ not a new API application code calls — this module is the only place ``opentel
 imported (the vendor boundary ``.layer-policy.yaml`` enforces via ``bin/check_layer_imports.py``),
 and it forwards to the same stdlib :class:`logging.Logger` every existing caller already writes
 through (``utils.logs.log_message``, ``utils.retry.log_emitter.LogEmitter``, …).
-
-⚠️ MEASURED (2026-09), not assumed: OpenTelemetry's Logs signal is "Development" status for
-Python — https://opentelemetry.io/docs/languages/python/ lists Traces and Metrics as Stable and
-Logs as Development, and ``opentelemetry.sdk._logs`` is documented as experimental (its APIs may
-change in a minor/patch release with no backward-compatibility guarantee). Traces and metrics
-stabilised first; logs is still the signal this project already has a *shape* for (a project
-logger every layer writes through), so it ships anyway with the instability named here and in
-``optional/otel.env.fragment`` — pin exact versions in ``pyproject.toml`` and re-read this comment
-before bumping ``opentelemetry-sdk``.
-
-⚠️ SECOND, SHARPER measurement (running ``opentelemetry-sdk`` 1.44.0 against a real scaffolded
-project): ``opentelemetry.sdk._logs.LoggingHandler`` itself — the class this module builds on —
-already emits ``DeprecationWarning: LoggingHandler in opentelemetry-sdk is deprecated. Use the
-handler from opentelemetry-instrumentation-logging instead`` on every construction. That
-replacement package is real but is ITSELF pre-release (``0.65b0`` on PyPI as of 2026-09) — moving
-to it now would trade one instability for a less-tested one. This module uses the deprecated-but-
-working handler deliberately (ponytail: known ceiling, not an oversight) — re-check both package
-versions before the next bump and switch once the replacement leaves beta.
 """
 
 import logging
@@ -48,12 +30,9 @@ _TUPLE_LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")
 def _signal_override(str_signal_var: str, *, str_generic_var: str) -> str:
     """Resolve a signal-specific OTLP variable over its generic fallback.
 
-    ⚠️ Presence decides, never truthiness. ``OTLPLogExporter`` reads the environment when it
-    is constructed and honours a signal-specific variable that is SET BUT EMPTY — an `or`
-    chain does not, because ``""`` is falsy, so it silently falls through to the generic
-    value. That divergence is the whole defect: the caller would then vet an endpoint the
-    exporter is not using, and could report credentials as safe that are in fact sent
-    nowhere, or unsafe when they are not sent at all.
+    ⚠️ An empty signal variable falls back to the generic one, because ``OTLPLogExporter``
+    resolves it that way (truthiness, not presence). Any other rule would vet an endpoint or
+    headers the exporter is not using.
 
     Parameters
     ----------
@@ -72,10 +51,7 @@ def _signal_override(str_signal_var: str, *, str_generic_var: str) -> str:
     >>> isinstance(_signal_override("A_MISSING_VAR", str_generic_var="ANOTHER_MISSING_VAR"), str)
     True
     """
-    str_signal = os.getenv(str_signal_var)
-    if str_signal is not None:
-        return str_signal.strip()
-    return (os.getenv(str_generic_var) or "").strip()
+    return (os.getenv(str_signal_var) or os.getenv(str_generic_var) or "").strip()
 
 
 @type_checker
@@ -86,8 +62,7 @@ def _effective_otlp_logs_config() -> tuple[str, bool]:
     ``OTEL_EXPORTER_OTLP_ENDPOINT``/``_HEADERS`` therefore answers about a configuration the
     SDK may not be using — it would miss a project that sets only ``..._LOGS_...``, and the
     miss is silent in both directions: no export where one was configured, or no TLS check
-    where credentials are in fact being sent. Precedence is resolved by ``_signal_override``,
-    which keys on PRESENCE so a set-but-empty override is preserved rather than skipped.
+    where credentials are in fact being sent.
 
     Returns
     -------
@@ -202,33 +177,6 @@ def _exportable_endpoint(logger: logging.Logger) -> str:
 
 
 @type_checker
-def _reject_credential_forwarding_redirects(cls_exporter: object) -> None:
-    """Refuse to follow redirects, so credential headers cannot reach another host.
-
-    Parameters
-    ----------
-    cls_exporter : object
-        The ``OTLPLogExporter`` whose underlying ``requests`` session is hardened.
-
-    Returns
-    -------
-    None
-
-    Raises
-    ------
-    RuntimeError
-        When the exporter exposes no session to harden — see the note above the function.
-    """
-    cls_session = getattr(cls_exporter, "_session", None)
-    if cls_session is None:
-        raise RuntimeError(
-            "OTLPLogExporter exposes no _session, so redirect-based credential forwarding "
-            "(CWE-319) cannot be blocked; refusing to start the exporter"
-        )
-    cls_session.max_redirects = 0
-
-
-@type_checker
 def _build_otel_handler() -> logging.Handler:
     """Build the OTLP logger provider and return the handler that feeds it.
 
@@ -237,25 +185,19 @@ def _build_otel_handler() -> logging.Handler:
     logging.Handler
         A handler exporting log records through the configured OTLP collector.
     """
-    from opentelemetry._logs import set_logger_provider  # noqa: PLC0415, PLC2701
-    from opentelemetry.exporter.otlp.proto.http._log_exporter import (  # noqa: PLC0415, PLC2701
-        OTLPLogExporter,  # noqa: PLC2701
+    from opentelemetry.exporter.otlp.proto.http.log_exporter import (  # noqa: PLC0415
+        OTLPLogExporter,
     )
-    from opentelemetry.sdk._logs import (  # noqa: PLC0415, PLC2701
-        LoggerProvider,  # noqa: PLC2701
-        LoggingHandler,  # noqa: PLC2701
-    )
-    from opentelemetry.sdk._logs.export import (  # noqa: PLC0415, PLC2701
-        BatchLogRecordProcessor,  # noqa: PLC2701
-    )
+    from opentelemetry.instrumentation.logging.handler import LoggingHandler  # noqa: PLC0415
+    from opentelemetry.logs import set_logger_provider  # noqa: PLC0415
+    from opentelemetry.sdk.logs import LoggerProvider  # noqa: PLC0415
+    from opentelemetry.sdk.logs.export import BatchLogRecordProcessor  # noqa: PLC0415
     from opentelemetry.sdk.resources import Resource  # noqa: PLC0415
 
-    cls_exporter = OTLPLogExporter()
-    _reject_credential_forwarding_redirects(cls_exporter)
     cls_provider = LoggerProvider(resource=Resource.create())
-    cls_provider.add_log_record_processor(BatchLogRecordProcessor(cls_exporter))
+    cls_provider.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter()))
     set_logger_provider(cls_provider)
-    return LoggingHandler(logger_provider=cls_provider)
+    return LoggingHandler(logger_provider=cls_provider, log_code_attributes=True)
 
 
 @type_checker

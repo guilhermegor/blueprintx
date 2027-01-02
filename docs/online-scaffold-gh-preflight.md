@@ -35,13 +35,18 @@ guessing.
    preflight then says the scopes are "not verified" and continues, because
    there is nothing to compare.
    The `workflow` scope depends on how the first push authenticates. The
-   scaffold adds the remote as `git@github.com:<slug>.git`, so its push uses
-   SSH and does not need it. `bin/promote_offline_to_online.sh` runs
-   `gh repo create --source=.`, which follows the `git_protocol` gh setting;
-   over HTTPS, GitHub rejects a push that adds `.github/workflows/*` without
-   `workflow`, so the promoter requires `repo` and `workflow` unless
-   `gh config get git_protocol -h github.com` is `ssh` (the per-host value gh
-   itself uses). The promoter never sets up a board, so it does not require
+   scaffold adds `origin` in the form `gh config get git_protocol -h github.com`
+   names (the per-host value gh itself uses): `git@github.com:<slug>.git` when
+   it says `ssh`, otherwise `https://github.com/<slug>.git`. Without `gh`
+   installed it adds the SSH form.
+   `bin/promote_offline_to_online.sh` runs `gh repo create --source=.`, which
+   follows the same setting. Over HTTPS, GitHub rejects a push that adds
+   `.github/workflows/*` without `workflow`. The promoter requires it unless the
+   protocol is `ssh`. The scaffold looks at the push URL of `origin`, because it
+   keeps an `origin` that already points at the repository (and skips this when
+   `SCAFFOLD_GH_REQUIRED_SCOPES` is empty). An HTTPS push also needs git to
+   have the token: run `gh auth setup-git` once if the push asks for a
+   password. The promoter never sets up a board, so it does not require
    `project`.
    `project` is required by the scaffold even if you later decline the board:
    the board prompt comes after `gh repo create`, and a token that cannot
