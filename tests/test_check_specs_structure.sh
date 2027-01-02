@@ -171,6 +171,13 @@ test_fence_tracking() {
     printf '%s\n' '~~~' '- [?] tilde-fenced example' '~~~' '````' '```' '- [?] nested' '````' \
         >"$str_root/.specs/features/one-thing/tasks.md"
     expect "tilde fence and a longer backtick fence" "$str_root" pass
+
+    str_root="$(make_tree)"
+    feature "$str_root" "one-thing"
+    printf '%s\n' '```md' '- step' '    ```' '    code' '    ```' '```' \
+        >"$str_root/.specs/features/one-thing/tasks.md"
+    expect "a fence line indented four columns closes nothing" "$str_root" pass
+
     str_root="$(make_tree)"
     feature "$str_root" "one-thing"
     printf '%s\n' '```' '- [ ] opened and never closed' >"$str_root/.specs/features/one-thing/tasks.md"
@@ -212,6 +219,75 @@ test_shipped_skeleton_passes() {
     expect "the retired top-level spec.md" "$str_root" fail "unexpected top-level entry .specs/spec.md"
 }
 
+with_lib() {
+    mkdir -p "$1/bin/lib"
+    cp "$REPO_ROOT/templates/common/bin/lib/common.sh" "$1/bin/lib/common.sh"
+}
+
+test_markers_inside_list_items_and_code() {
+    local str_root str_line
+    for str_line in '-  [?] a' '-\t[?] a' '-  [~] agent-7' '- a\n    - [?] nested' \
+        '- ~~~\n  code\n  ~~~\n- [?] after a fence' '- a\r\n\r\n    - [?] nested\r'; do
+        str_root="$(make_tree)"
+        feature "$str_root" "one-thing" design.md
+        printf '%b\n' "$str_line" >"$str_root/.specs/features/one-thing/tasks.md"
+        expect "spaced or nested task '$str_line'" "$str_root" fail "markers are [ ]"
+    done
+    str_root="$(make_tree)"
+    feature "$str_root" "one-thing" design.md
+    printf '%s\n' '- [Design](design.md)' '- [Plan][plan]' '- ~~~md' '  - [?] fenced in an item' \
+        '  ~~~' '- ```x``` inline' '' 'text' '' '    - [?] indented code' '' '-     - [?] code' \
+        >"$str_root/.specs/features/one-thing/tasks.md"
+    expect "links, fences in items and indented code hold no marker" "$str_root" pass
+}
+
+test_windows_line_endings_keep_a_list_owned_fence() {
+    local str_root
+    str_root="$(make_tree)"
+    feature "$str_root" "one-thing" design.md
+    printf '%s\r\n' '- ~~~' '  code' '' '  - [?] fenced' '  ~~~' '- [x] done' \
+        >"$str_root/.specs/features/one-thing/tasks.md"
+    expect "a fence with a blank line and CRLF" "$str_root" pass
+}
+
+test_a_list_owned_fence_ends_with_its_item() {
+    local str_root
+    str_root="$(make_tree)"
+    feature "$str_root" "one-thing" design.md
+    printf '%s\n' '- ~~~' '  code' '' '- [?] after the item' '~~~' \
+        >"$str_root/.specs/features/one-thing/tasks.md"
+    expect "a fence left open in a list item" "$str_root" fail "markers are [ ]"
+}
+
+test_file_in_place_of_a_directory_fails() {
+    local str_name str_root
+    for str_name in features backlog _lessons; do
+        str_root="$(make_tree)"
+        rmdir "$str_root/.specs/features"
+        touch "$str_root/.specs/$str_name"
+        expect "a file named $str_name" "$str_root" fail ".specs/$str_name is not a directory"
+    done
+}
+
+test_pr_names_are_checked_whole() {
+    local str_root str_name
+    str_root="$(make_tree)"
+    feature "$str_root" "one-thing" design.md pricing.md
+    expect "pricing.md is no PR body" "$str_root" pass
+    str_root="$(make_tree)"
+    feature "$str_root" "one-thing" design.md pr.old.md
+    expect "pr.old.md" "$str_root" fail "pr.old.md is not pr.md or"
+    for str_name in 'features/one-thing\nBad_Name/plan.md' 'features/one-thing/pr.old\npr.md' \
+        'backlog/one_20261227_010000.md\nwrong.md'; do
+        str_name="$(printf '%b' "$str_name")"
+        str_root="$(make_tree)"
+        feature "$str_root" "one-thing" design.md
+        mkdir -p "$(dirname "$str_root/.specs/$str_name")"
+        touch "$str_root/.specs/$str_name"
+        expect "a name with a newline" "$str_root" fail "error(s) found"
+    done
+}
+
 run_default_root() {
     (cd / && bash "$1/bin/check_specs_structure.sh" 2>&1)
 }
@@ -222,6 +298,7 @@ test_default_root_follows_the_script_location() {
     mkdir -p "$str_root/bin" "$str_root/.specs/features"
     printf '# specs\n' >"$str_root/.specs/CLAUDE.md"
     cp "$GATE" "$str_root/bin/check_specs_structure.sh"
+    with_lib "$str_root"
     str_out="$(run_default_root "$str_root")" || str_got="fail"
     if [ "$str_got" != "pass" ]; then
         print_status "error" "default root, valid project tree -> $str_got: $str_out"
@@ -244,6 +321,7 @@ test_default_root_from_inside_bin_ci() {
     printf '# specs\n' >"$str_root/.specs/CLAUDE.md"
     touch "$str_root/.specs/notes.md"
     cp "$GATE" "$str_root/bin/ci/check_specs_structure.sh"
+    with_lib "$str_root"
     str_out="$(cd "$str_root/bin/ci" && bash check_specs_structure.sh 2>&1)" || str_got="fail"
     if [ "$str_got" != "fail" ] || ! printf '%s' "$str_out" | grep -qF -- "unexpected top-level entry .specs/notes.md"; then
         print_status "error" "default root from inside bin/ci -> $str_got: $str_out"
@@ -304,10 +382,10 @@ print(int(bool(mod.CHECKBOX_RE.search(mod.FENCE_RE.sub("", text)))))' \
 ```|```|1|0
 ```|````|1|0
 ~~~|~~~~|1|0
-    ```|```|1|0
+    ```|```|0|0
 ```|~~~|0|0
 ```||0|0
-```x```|```|1|0
+```x```|```|0|0
 ```x```||0|0
 CASES
 }
@@ -336,6 +414,11 @@ main() {
     test_backlog_rules
     test_ledger_grammar_parity
     test_fence_grammar_parity
+    test_markers_inside_list_items_and_code
+    test_file_in_place_of_a_directory_fails
+    test_pr_names_are_checked_whole
+    test_a_list_owned_fence_ends_with_its_item
+    test_windows_line_endings_keep_a_list_owned_fence
     if [ "$int_failures" -gt 0 ]; then
         print_status "error" "$int_failures failure(s)"
         exit 1

@@ -261,17 +261,31 @@ str_db_password=$(_read_env_var DB_PASSWORD)
 `bin/test_urls_docstrings.sh` (pre-commit `check-urls`, **manual stage** — run
 `pre-commit run check-urls --hook-stage manual --all-files`, or weekly via
 `docstring-urls.yml`) fetches every
-`https://…` URL it finds in a docstring and fails on any 3xx/4xx — it does
-**not** follow redirects. So never put a *fetchable* example URL in a
-docstring: doctest-style fakes (`https://hooks.slack.com/services/T000/…` →
-404) and truncated real links (`…/l/channel/19%3A…` → 302) will fail the
-scan. The hook **skips host-only URLs** (regex `https?://[^/]+$`), so write
-examples as bare hosts (`https://hooks.slack.com`) and refresh any stale doc
-URL to its current 200 home.
+`https://…` URL it finds in a docstring. It does **not** follow redirects, and it classes
+each answer:
+
+| Class | Answer | Effect |
+|---|---|---|
+| ok | 2xx | none |
+| moved | 3xx | logged; listed apart in the tracking issue when there is one |
+| dead | 404, 410 | non-zero exit; opens or updates the tracking issue |
+| inconclusive | anything else, 000 included | logged; no issue, and no open issue is closed |
+
+When every URL is inconclusive the scan says the runner probably has no network. Never put a
+*fetchable* example URL in a docstring: a doctest-style fake
+(`https://hooks.slack.com/services/T000/…` → 404) fails the scan.
+
+Known blind spot: a domain that no longer exists gives no answer (000), so it stays
+inconclusive and is never reported. The target of a redirect is not checked either.
+
+The hook **skips host-only
+URLs** (regex `https?://[^/]+$`), so write examples as bare hosts (`https://hooks.slack.com`)
+and refresh any stale doc URL to its current 200 home.
 
 `bin/test_urls_docstrings.sh --track <report>` is the tracking-issue step of
 `docstring-urls.yml` (comment on the oldest open `docstring-urls` issue and close
-duplicates, or open one; close every tracker on a clean scan; exit 1 when the report has
+duplicates, or open one, only for dead URLs; close every tracker on a clean scan, never on
+an inconclusive one; exit 1 when the report has
 no verdict). It lives in the script, not the workflow, so
 `tests/integration/test_bin_scripts.py` witnesses it with a stub `gh` in every
 generated project, including those without a GitHub remote.

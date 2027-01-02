@@ -1197,6 +1197,15 @@ def managed_sources(
         )
     if any(k.startswith(_PLACEHOLDER_PREFIX) for k in dict_sources):
         dict_sources = resolve_placeholder(dict_sources, path_root=path_root, bool_warn=True)
+    if not dict_sources:
+        return (
+            str_tier,
+            {},
+            (
+                f"SKIPPED: every required path is under {_PLACEHOLDER_PREFIX} and the real "
+                f"package under {path_root}/src is unknown. This run proves nothing about drift."
+            ),
+        )
     return str_tier, dict_sources, None
 
 

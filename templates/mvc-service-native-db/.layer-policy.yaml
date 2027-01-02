@@ -60,7 +60,7 @@ layers:
       dotenv: "loads .env at startup; this is the layer that owns environment resolution"
       yaml: "parses inputs.yaml / outputs.yaml"
       psycopg: "PostgreSQL driver, imported lazily by the configured DB_BACKEND"
-      pyodbc: "SQL Server driver, imported lazily by the configured DB_BACKEND"
+      pyodbc: "SQL Server and Databricks driver, imported lazily by the configured DB_BACKEND"
       oracledb: "Oracle driver, imported lazily by the configured DB_BACKEND"
       mysql: "MySQL/MariaDB driver, imported lazily by the configured DB_BACKEND"
 

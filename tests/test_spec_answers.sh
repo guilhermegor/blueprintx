@@ -535,6 +535,7 @@ make_gh_stub() {
 echo "$*" >>"$STUB_STATE/calls.log"
 case "$1 $2" in
     "auth status") [ "${STUB_AUTH:-ok}" = ok ] || exit 1 ;;
+    "config get") echo "${STUB_PROTOCOL:-https}" ;;
     "api user") echo ci-bot ;;
     "api graphql") echo "5000 2099-01-01T00:00:00Z" ;;
     "api repos/"*) echo true ;;
@@ -573,8 +574,10 @@ run_ts_lib_with_gh_stub() {
     file="$(SPEC_LANGUAGE="${E2E_LANGUAGE:-typescript}" write_spec "$str_name" "${E2E_SKELETON:-ts-lib}" "project_root=$WORK_DIR/$str_name-root" "$@")"
     make_gh_stub
     (cd "$WORK_DIR" && env TMPDIR="$WORK_DIR" PATH="$WORK_DIR/stubbin:$PATH" STUB_STATE="$STUB_STATE" \
-        GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$WORK_DIR/$str_name-remote/.insteadOf" \
-        GIT_CONFIG_VALUE_0="git@github.com:ci-bot/" GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t \
+        GIT_ALLOW_PROTOCOL=file GIT_CONFIG_COUNT=2 \
+        GIT_CONFIG_KEY_0="url.$WORK_DIR/$str_name-remote/.insteadOf" GIT_CONFIG_VALUE_0="git@github.com:ci-bot/" \
+        GIT_CONFIG_KEY_1="url.$WORK_DIR/$str_name-remote/.insteadOf" GIT_CONFIG_VALUE_1="https://github.com/ci-bot/" \
+        GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t \
         GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t GH_PAT_REVIEW_TRIGGER= GITGUARDIAN_API_KEY= \
         "${list_env[@]}" bash "$REPO_ROOT/bin/blueprintx.sh" new --spec "$file" 2>&1 </dev/null) \
         >"$WORK_DIR/$str_name.out"
@@ -657,7 +660,8 @@ test_protect_branch_yes_reaches_every_newly_mapped_tier() {
 test_create_repo_n_never_calls_gh_repo_create() {
     run_ts_lib_with_gh_stub e2e-nocreate -- git_remote=y create_repo=n
     if [ "$INT_RUN_RC" -eq 0 ] && [ -d "$WORK_DIR/e2e-nocreate-root/spec-probe" ] \
-        && ! grep -q '^repo create' "$WORK_DIR/e2e-nocreate-state/calls.log" 2>/dev/null; then
+        && ! grep -q '^repo create' "$WORK_DIR/e2e-nocreate-state/calls.log" 2>/dev/null \
+        && [ "$(git -C "$WORK_DIR/e2e-nocreate-root/spec-probe" config remote.origin.url)" = https://github.com/ci-bot/spec-probe.git ]; then
         pass "git_remote=y with create_repo=n adds origin but never asks gh to create a repo"
     else
         fail "create_repo=n" "out=$(tail -c 300 "$WORK_DIR/e2e-nocreate.out")"

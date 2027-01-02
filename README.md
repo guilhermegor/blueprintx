@@ -217,7 +217,7 @@ project/
 ```
 
 ### MVC service — Native DB (templates/mvc-service-native-db)
-Layered **Model–View–Controller** skeleton for script/pipeline-style projects, using **native database drivers** (sqlite3, psycopg, mysql-connector, pyodbc, oracledb). The controller (`src/controller/main.py`) is a script-style, top-to-bottom pipeline that wires config → model → view. The model returns pandas DataFrames; the view renders them (e.g. `RenderToExcel`). Flatter than DDD — ideal for data/analytics pipelines and reports. Tests use pytest.
+Layered **Model–View–Controller** skeleton for script/pipeline-style projects, using **native database drivers** (sqlite3, psycopg, mysql-connector, pyodbc, oracledb; Databricks through an ODBC DSN). The controller (`src/controller/main.py`) is a script-style, top-to-bottom pipeline that wires config → model → view. The model returns pandas DataFrames; the view renders them (e.g. `RenderToExcel`). Flatter than DDD — ideal for data/analytics pipelines and reports. Tests use pytest.
 
 ```
 project/

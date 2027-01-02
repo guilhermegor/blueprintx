@@ -69,9 +69,10 @@ if the numbers happen to match some week.
 **Prohibits:** a bare numeric or string literal standing in for a meaning that should have a
 name — most visibly an HTTP status code written as `404` instead of a named constant.
 
-Python's `PLR2004` (part of ruff's `PL` select) is ignored inside `tests/**/*.py`: a literal in
-a test IS the case under test, and naming it moves the case away from the assertion that reads
-it (21 of 29 original findings were in `tests/`, all of that shape).
+Python's `PLR2004` (part of ruff's `PL` select) is enforced everywhere,
+`tests/**/*.py` included (blueprintx#1463). Fix a finding by deriving the expected value from the
+test's own input, and otherwise by giving the number a name that says what it is; no `noqa` and
+no allow-list.
 
 TypeScript's `@typescript-eslint/no-magic-numbers` was wired in blueprintx#453, the newest entry
 in this table and the one that best demonstrates why `quality-rules.yaml` exists: before #453,

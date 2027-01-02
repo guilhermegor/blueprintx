@@ -36,17 +36,24 @@ resolve_linkedin_url() {
 scaffold_filter_archetype_blocks() {
     local str_archetype="$1"
 
-    awk -v keep="$str_archetype" '
+    awk -v keep=" $str_archetype " '
         /^<!--[[:space:]]*only:/ {
             list = $0
             sub(/^<!--[[:space:]]*only:[[:space:]]*/, "", list); sub(/[[:space:]]*-->.*$/, "", list)
             n = split(list, names, /[[:space:]]+/); show = 0
-            for (i = 1; i <= n; i++) if (names[i] == keep) show = 1
+            for (i = 1; i <= n; i++) if (index(keep, " " names[i] " ")) show = 1
             in_block = 1; next
         }
         /^<!--[[:space:]]*\/only[[:space:]]*-->/ { in_block = 0; next }
         !in_block || show { print }
     '
+}
+
+scaffold_package_family() {
+    local str_name="${1,,}"
+
+    [[ "$str_name" =~ ^(opendata|integrations|layouts)[-_] ]] || return 0
+    printf '%s' "${BASH_REMATCH[1]}"
 }
 
 description_reads_as_ptbr() {
@@ -89,12 +96,16 @@ scaffold_render_readme() {
     local path_template="$2"
     local path_dest="$3"
     local str_meta="$BLUEPRINTX_ROOT/templates/$str_skeleton_dir/skeleton.meta"
+    local str_family=""
 
     README_TIER="$str_skeleton_dir"
     README_ARCHETYPE="$(sed -n 's/^readme_archetype=//p' "$str_meta" | head -n1)"
     if [ -z "$README_ARCHETYPE" ]; then
         print_status "error" "templates/$str_skeleton_dir/skeleton.meta has no readme_archetype="
         return 1
+    fi
+    if [ "$README_ARCHETYPE" = "library" ]; then
+        str_family="$(scaffold_package_family "$PROJECT_NAME")"
     fi
     case "$path_template" in
         *.pt-BR.md) scaffold_require_ptbr_description || return 1 ;;
@@ -109,7 +120,7 @@ scaffold_render_readme() {
     export README_TIER README_ARCHETYPE LINKEDIN_URL AUTHOR_NAME PROJECT_LICENSE PROJECT_NAME PROJECT_DESCRIPTION \
         PROJECT_DISPLAY_NAME GITHUB_USERNAME STATE_MANAGEMENT_VARIANT
 
-    scaffold_filter_archetype_blocks "$README_ARCHETYPE" <"$path_template" \
+    scaffold_filter_archetype_blocks "$README_ARCHETYPE $str_family" <"$path_template" \
         | envsubst "$STR_README_VARS" >"$path_dest"
 }
 

@@ -36,7 +36,8 @@ lives here.
 - A `features/<name>/` directory holds at least one of `design.md`, `plan.md` or `tasks.md`.
 - `pr.md` is the PR body; several PRs use `pr-<N>-<kebab-slug>.md`, where `<N>` is an
   ordinal inside the feature, not the PR number (the body exists before the number does).
-  Both are recognized but never sufficient on their own. Any other `pr...md` name fails.
+  Both are recognized but never sufficient on their own. Any other name with `pr` and then a
+  character that is not a letter fails (`pr_draft.md`, `pr.old.md`); `pricing.md` is no PR body.
 - `tasks.md` task lines use `- [ ]` (to-do), `- [~] <type>/<name>` (in progress on that
   branch) or `- [x]` (done). `[~]` carries a branch, never an agent id. A marker is a claim,
   not evidence; the gate cannot check that the branch exists (advisory).

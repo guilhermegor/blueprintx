@@ -911,6 +911,9 @@ class _PollCounter:
         }
 
 
+_INT_MAX_POLLS = 5
+
+
 def _count_polls(monkeypatch: pytest.MonkeyPatch, *, str_declared: str) -> int:
     """Poll a head where only ``tests`` ever reports, and count the check-run reads.
 
@@ -930,7 +933,9 @@ def _count_polls(monkeypatch: pytest.MonkeyPatch, *, str_declared: str) -> int:
     monkeypatch.setenv("GATE_AXES", str_declared)
     monkeypatch.setattr(gate, "_api", cls_api)
     monkeypatch.setattr(gate.time, "sleep", lambda *_: None)
-    gate.poll_axes_until_terminal("o/r", str_head_sha="abc", int_max_polls=5, int_poll_seconds=1)
+    gate.poll_axes_until_terminal(
+        "o/r", str_head_sha="abc", int_max_polls=_INT_MAX_POLLS, int_poll_seconds=1
+    )
     return cls_api.int_reads
 
 
@@ -945,7 +950,7 @@ def test_declared_axis_with_no_check_run_still_polls_to_the_budget(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A declared axis stays ``absent`` (non-terminal): its producer may just be slow."""
-    assert _count_polls(monkeypatch, str_declared="tests,lint") == 5
+    assert _count_polls(monkeypatch, str_declared="tests,lint") == _INT_MAX_POLLS
 
 
 def test_main_keeps_an_armed_auto_merge_without_the_opt_out(

@@ -26,7 +26,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Scan Docstring URLs
-        run: bash bin/test_urls_docstrings.sh . > docstring_urls_report.txt 2>&1 || true
+        run: bash bin/test_urls_docstrings.sh . 2>&1 | tee docstring_urls_report.txt || true
 
       - name: Open or Update Tracking Issue
         env:

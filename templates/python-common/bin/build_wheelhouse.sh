@@ -33,7 +33,7 @@ driver_prune_list() {
 	postgresql) str_keep=psycopg ;;
 	mysql | mariadb) str_keep=mysql-connector-python ;;
 	oracle) str_keep=oracledb ;;
-	mssql) str_keep=pyodbc ;;
+	mssql | databricks) str_keep=pyodbc ;;
 	sqlite) str_keep="" ;;
 	*)
 		print_status "warning" "DB_BACKEND='$DB_BACKEND' is not a known backend — every native-DB driver is being pruned"

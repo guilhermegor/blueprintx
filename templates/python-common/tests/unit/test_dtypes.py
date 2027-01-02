@@ -169,7 +169,8 @@ def test_decimal_cols_sum_exactly() -> None:
 
 def test_binary_floats_miss_the_exact_sum() -> None:
     """Pinned for contrast — the same arithmetic in binary floats misses 0.60 entirely."""
-    assert 0.10 + 0.20 + 0.30 != 0.60
+    float_exact_sum = float("0.60")
+    assert float_exact_sum != 0.10 + 0.20 + 0.30
 
 
 def test_decimal_cols_refuse_a_binary_float() -> None:

@@ -96,6 +96,8 @@ scaffold_copy_shared_tests() {
 	cp "$COMMON_TEMPLATE_ROOT/tests/CLAUDE.md" "$str_project_path/tests/CLAUDE.md"
 	cp "$COMMON_TEMPLATE_ROOT/tests/AGENTS.md" "$str_project_path/tests/AGENTS.md"
 	cp "$COMMON_TEMPLATE_ROOT/tests/conftest.py" "$str_project_path/tests/conftest.py"
+	cp "$COMMON_TEMPLATE_ROOT/tests/unit/test_poe_network_folder.py" \
+		"$str_project_path/tests/unit/test_poe_network_folder.py"
 	cp "$COMMON_TEMPLATE_ROOT/tests/unit/test_pr_gate.py" \
 		"$str_project_path/tests/unit/test_pr_gate.py"
 	cp "$COMMON_TEMPLATE_ROOT/tests/unit/test_backlog_ledger.py" \

@@ -124,9 +124,17 @@ gh_check_scopes() {
 	gh_stop_footer
 }
 
+gh_uses_ssh() {
+	[ "$(gh config get git_protocol -h github.com 2>/dev/null)" = ssh ]
+}
+
 gh_require_workflow_for_https() {
-	[ "$(gh config get git_protocol -h github.com 2>/dev/null)" = ssh ] ||
-		SCAFFOLD_GH_REQUIRED_SCOPES+=" workflow"
+	case "${1:-}" in
+	*https://*) ;;
+	"") ! gh_uses_ssh || return 0 ;;
+	*) return 0 ;;
+	esac
+	SCAFFOLD_GH_REQUIRED_SCOPES+=" workflow"
 }
 
 gh_reset_epoch() {

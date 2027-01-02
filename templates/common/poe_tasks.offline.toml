@@ -1,4 +1,5 @@
 [tool.poe.tasks.new_branch]
+cwd = "."
 cmd = "bash bin/new_branch.sh $name"
 help = "Create a feature branch off the default branch (CONTRIBUTING prefix enforced)"
 
@@ -9,14 +10,17 @@ help = "Create a feature branch off the default branch (CONTRIBUTING prefix enfo
 	help = "branch name, e.g. feat/thing"
 
 [tool.poe.tasks.git_merge_to_main]
+cwd = "."
 cmd = "bash bin/git_merge_to_main.sh"
 help = "Merge the current clean branch into the default branch and delete it"
 
 [tool.poe.tasks.git_diff_export]
+cwd = "."
 cmd = "bash bin/git_diff_export.sh"
 help = "Export the current branch's changes as a shareable diff"
 
 [tool.poe.tasks.git_diff_apply]
+cwd = "."
 cmd = "bash bin/git_diff_apply.sh $file"
 help = "Apply a diff exported from another checkout"
 
@@ -27,6 +31,7 @@ help = "Apply a diff exported from another checkout"
 	help = "path to the .diff file"
 
 [tool.poe.tasks.git_diff_check]
+cwd = "."
 cmd = "bash bin/git_diff_check.sh $file"
 help = "Check whether a diff applies cleanly, without applying it"
 

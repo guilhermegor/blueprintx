@@ -20,6 +20,29 @@
 
 ${PROJECT_DESCRIPTION}
 
+<!-- only: opendata integrations layouts -->
+### Fronteira
+
+<!-- /only -->
+<!-- only: opendata -->
+- Família: `opendata` (lê dados que outros publicam).
+- Rede e banco de dados: faz chamadas de rede para buscar os dados publicados.
+- Direção: leitura.
+
+<!-- /only -->
+<!-- only: integrations -->
+- Família: `integrations` (cliente de um sistema).
+- Rede e banco de dados: faz chamadas de rede a esse sistema.
+- Direção: TODO(boundary): leitura, escrita ou leitura e escrita.
+
+<!-- /only -->
+<!-- only: layouts -->
+- Escopo: TODO(boundary): diga se o arquivo é um envio regulatório ou um padrão de mercado.
+- Família: `layouts` (codec puro: um arquivo ou bytes viram um modelo, e o inverso).
+- Rede e banco de dados: nenhum. Buscar ou enviar o arquivo é papel de um pacote `integrations`.
+- Direção: leitura e escrita.
+
+<!-- /only -->
 <!-- optional section: delete it when the project has no feature list -->
 <!-- slug: features -->
 ## Funcionalidades
