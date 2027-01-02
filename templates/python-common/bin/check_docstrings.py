@@ -585,15 +585,39 @@ def _has_section(docstring: str, *, name: str) -> bool:
     return re.search(str_heading + str_text, docstring, re.IGNORECASE | re.MULTILINE) is not None
 
 
-def _returns_value(node: ast.AST, *, spellings: set[str]) -> bool:
+def _typing_modules(tree: ast.Module) -> set[str]:
+    """Return every name the module imports ``typing`` or ``typing_extensions`` under.
+
+    Order is ignored: an annotation was evaluated where it stands, not after later rebindings.
+
+    Parameters
+    ----------
+    tree : ast.Module
+        The parsed module.
+
+    Returns
+    -------
+    set[str]
+        E.g. ``{"typing", "t"}``.
+    """
+    return {
+        str_bound
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        for str_bound, str_origin in _bindings(node)
+        if str_origin in {"typing", "typing_extensions"}
+    }
+
+
+def _returns_value(node: ast.AST, *, modules: set[str]) -> bool:
     """Return whether the return annotation promises a value.
 
     Parameters
     ----------
     node : ast.AST
         A function-definition node.
-    spellings : set[str]
-        Output of :func:`_overload_spellings`, which names the module's ``typing`` aliases.
+    modules : set[str]
+        Output of :func:`_typing_modules`.
 
     Returns
     -------
@@ -604,20 +628,20 @@ def _returns_value(node: ast.AST, *, spellings: set[str]) -> bool:
         return False
     str_annotation = ast.unparse(node.returns).strip("'\"")
     str_prefix, _, str_name = str_annotation.rpartition(".")
-    if str_prefix and f"{str_prefix}.overload" not in spellings:
+    if str_prefix and str_prefix not in modules:
         return True
     return str_name not in _NO_VALUE_RETURNS
 
 
-def _required_sections(node: ast.AST, *, spellings: set[str]) -> list[str]:
+def _required_sections(node: ast.AST, *, modules: set[str]) -> list[str]:
     """Return the section names the function's signature obliges it to document.
 
     Parameters
     ----------
     node : ast.AST
         A function-definition node.
-    spellings : set[str]
-        Output of :func:`_overload_spellings`.
+    modules : set[str]
+        Output of :func:`_typing_modules`.
 
     Returns
     -------
@@ -633,13 +657,13 @@ def _required_sections(node: ast.AST, *, spellings: set[str]) -> list[str]:
     list_required = ["Parameters"] if list_real and "setter" not in set_decorators else []
     if _is_generator(node):
         return [*list_required, "Yields"]
-    if _returns_value(node, spellings=spellings) and not set_decorators & _ATTRIBUTE_DECORATORS:
+    if _returns_value(node, modules=modules) and not set_decorators & _ATTRIBUTE_DECORATORS:
         list_required.append("Returns")
     return list_required
 
 
 def _check_required(
-    node: ast.AST, *, docstring: str | None, filepath: str, spellings: set[str]
+    node: ast.AST, *, docstring: str | None, filepath: str, modules: set[str]
 ) -> int:
     """Count the hard errors for a missing docstring or required section.
 
@@ -651,8 +675,8 @@ def _check_required(
         The function's cleaned docstring, ``None`` when it has none.
     filepath : str
         Source file (for messages).
-    spellings : set[str]
-        Output of :func:`_overload_spellings`.
+    modules : set[str]
+        Output of :func:`_typing_modules`.
 
     Returns
     -------
@@ -663,7 +687,7 @@ def _check_required(
         print(f"❌ Missing docstring in {node.name}() at line {node.lineno} ({filepath})")
         return 1
     errors = 0
-    for str_name in _required_sections(node, spellings=spellings):
+    for str_name in _required_sections(node, modules=modules):
         if not _has_section(docstring, name=str_name):
             print(
                 f"❌ Missing or empty {str_name} section in {node.name}()"
@@ -694,7 +718,7 @@ def _bindings(node: ast.AST) -> list[tuple[str, str]]:
         return [(a.asname or a.name.split(".")[0], a.name) for a in node.names]
     if isinstance(node, (*_FUNC_TYPES, ast.ClassDef)):
         return [(node.name, "")]
-    if isinstance(node, ast.Assign | ast.AnnAssign):
+    if isinstance(node, ast.Assign | ast.AnnAssign) and node.value is not None:
         list_targets = getattr(node, "targets", None) or [node.target]
         return [
             (n.id, "")
@@ -877,6 +901,7 @@ def check_file(filepath: str, *, strict: bool = False) -> int:
         tree = ast.parse(fh.read(), filename=filepath)
     set_nested = _nested_function_ids(tree)
     set_overloads = _overload_spellings(tree)
+    set_modules = _typing_modules(tree)
     for node in ast.walk(tree):
         bool_required = strict and _strict_applies(
             node, nested=set_nested, overloads=set_overloads
@@ -886,7 +911,7 @@ def check_file(filepath: str, *, strict: bool = False) -> int:
                 node,
                 docstring=ast.get_docstring(node),
                 filepath=filepath,
-                spellings=set_overloads,
+                modules=set_modules,
             )
         if not _is_checkable(node):
             continue

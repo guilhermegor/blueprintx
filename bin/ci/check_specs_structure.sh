@@ -67,7 +67,9 @@ check_tasks_markers() {
         {
             fence = 0; bare = 0
             if (para && depth && col < content[depth] &&
-                substr($0, col + 1) !~ /^(([-*+]|[0-9]+[.)])( |$)|#+( |$)|>|```|~~~|<!--|---|___|\*\*\*)/) next
+                substr($0, col + 1) !~ /^(([-*+]|[0-9]+[.)])( |$)|#+( |$)|>|```|~~~|<[A-Za-z\/!?]|---|___|\*\*\*)/) next
+            base = depth ? content[depth] : 0
+            if (para && col >= base && col < base + 4 && substr($0, col + 1) ~ /^-+ *$/) { para = 0; next }
             while (depth && col < content[depth]) depth--
             if (col >= (depth ? content[depth] : 0) + 4) next
             text = substr($0, col + 1); item = 0; para = 0
@@ -79,7 +81,7 @@ check_tasks_markers() {
             if (match(text, /^([-*+]|[0-9]+[.)]) *$/)) {
                 content[++depth] = col + index(text " ", " "); bare = 1; next
             }
-            para = text != "" && text !~ /^(#+( |$)|>|```|~~~|<!--|---|___|\*\*\*)/
+            para = text != "" && text !~ /^(#+( |$)|>|```|~~~|<[A-Za-z\/!?]|---|___|\*\*\*|\[[^]]+\]: *[^ ]+ *$)/
         }
         match(text, /^(```+|~~~+)/) && (text ~ /^~/ || substr(text, RLENGTH + 1) !~ /`/) {
             fence = 1; fchar = substr(text, 1, 1); flen = RLENGTH; fline = NR

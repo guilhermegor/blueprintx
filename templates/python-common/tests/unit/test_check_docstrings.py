@@ -599,6 +599,10 @@ def test_a_name_that_is_not_typing_overload_exempts_nothing(
         _OVERLOAD + "\n\nREGISTRY = {}\nREGISTRY[overload] = 1\n",
         _OVERLOAD.replace(
             "from typing import overload\n",
+            "from typing import overload\nif FLAG:\n    overload: object\n",
+        ),
+        _OVERLOAD.replace(
+            "from typing import overload\n",
             "if FLAG:\n    from typing import overload\n"
             "else:\n    from typing_extensions import overload\n",
         ),
@@ -615,6 +619,7 @@ def test_a_name_that_is_not_typing_overload_exempts_nothing(
         "setter-through-the-base-class",
         "setter-under-another-name",
         "name-read-in-a-subscript-target",
+        "annotation-without-a-value",
         "typing-in-both-branches",
         "bound-before-the-import",
         "import-with-a-fallback",
@@ -652,3 +657,13 @@ def test_a_no_return_of_an_unrelated_module_named_t_still_needs_returns(*, tmp_p
     cls_run = _run(tmp_path, str_dir="src", str_source=str_source)
 
     assert _reports(cls_run, str_message="Missing or empty Returns section in f()")
+
+
+def test_a_no_return_alias_rebound_later_still_needs_no_returns(*, tmp_path: Path) -> None:
+    """The annotation was evaluated while ``t`` was ``typing``, so a later rebinding is moot."""
+    str_source = (
+        '"""M."""\nimport typing as t\n\n\ndef f() -> t.NoReturn:\n'
+        '    """Do."""\n    raise ValueError\n\n\nt = object()\n'
+    )
+
+    assert _run(tmp_path, str_dir="src", str_source=str_source).returncode == 0
