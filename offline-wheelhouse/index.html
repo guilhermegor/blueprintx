@@ -3079,6 +3079,10 @@ building and installing on the same OS never need to set it.</p>
 <p>Copy <code>../_wheels/&lt;repo-name&gt;/</code> (USB drive, internal file share, whatever the corporate
 network policy allows) so it sits <strong>beside</strong> the offline clone of the project — the same
 sibling relationship it was built in.</p>
+<p>A zip made by <code>poe ship</code> already extracts to a folder named like the source one (<code>&lt;repo-name&gt;/</code>,
+underscores kept; only the archive's file name is kebab-case). That folder must sit directly beside
+<code>_wheels/</code>, with its name unchanged. "Extract All" in Windows Explorer adds an outer folder named
+after the archive: move the inner one out of it.</p>
 <h2 id="installing-on-the-offline-target">Installing (on the OFFLINE target)<a class="headerlink" href="#installing-on-the-offline-target" title="Permanent link">&para;</a></h2>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>bash<span class="w"> </span>bin/venv.sh
 </span></code></pre></div>
