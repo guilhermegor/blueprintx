@@ -1,16 +1,20 @@
 [tool.poe.tasks.unit_tests]
+cwd = "."
 cmd = "pytest tests/unit/"
 help = "Run the unit suite"
 
 [tool.poe.tasks.integration_tests]
+cwd = "."
 cmd = "pytest tests/integration/"
 help = "Run the integration suite (where the bin/*.sh seams are actually executed)"
 
 [tool.poe.tasks.test_cov]
+cwd = "."
 cmd = "bash bin/test_cov.sh"
 help = "Run unit tests with coverage and regenerate the coverage badge"
 
 [tool.poe.tasks.test_cov_report]
+cwd = "."
 sequence = [
 	{ cmd = "pytest tests/unit/ --cov=src --cov-report=term-missing --cov-report=html" },
 	{ cmd = "echo 'HTML coverage report at htmlcov/index.html'" },
@@ -18,10 +22,12 @@ sequence = [
 help = "Whole-tree HTML coverage report at htmlcov/index.html"
 
 [tool.poe.tasks.test_cov_serve]
+cwd = "."
 shell = "cd htmlcov && python3 -m http.server ${PORT:-8000}"
 help = "Serve the HTML coverage report (PORT=8000 by default)"
 
 [tool.poe.tasks.test_slowest]
+cwd = "."
 sequence = [
 	{ cmd = "echo 'Running tests to identify the 20 slowest tests...'" },
 	{ cmd = "pytest tests/unit/ --durations=20 --tb=short" },
@@ -29,5 +35,6 @@ sequence = [
 help = "Report the 20 slowest unit tests"
 
 [tool.poe.tasks.test_urls_docstrings]
+cwd = "."
 cmd = "bash bin/test_urls_docstrings.sh"
 help = "Validate the URLs appearing in docstrings (1-week cache)"

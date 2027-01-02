@@ -1,19 +1,24 @@
 [tool.poe.tasks.run]
+cwd = "."
 cmd = "bash bin/run.sh"
 help = "Run the project entrypoint"
 
 [tool.poe.tasks.wheelhouse]
+cwd = "."
 cmd = "bash bin/build_wheelhouse.sh build"
 help = "Build the offline wheelhouse (../_wheels/<repo>) for a corporate/air-gapped install"
 
 [tool.poe.tasks.wheelhouse_assemble]
+cwd = "."
 cmd = "bash bin/build_wheelhouse.sh assemble"
 help = "Assemble a transferred wheelhouse payload into installable wheels, refusing a mismatch"
 
 [tool.poe.tasks.ship]
+cwd = "."
 cmd = "bash bin/ship.sh"
 help = "Package the committed default-branch tree into dist/<repo>_<timestamp>.zip"
 
 [tool.poe.tasks.fix_playwright]
+cwd = "."
 cmd = "bash bin/fix_playwright.sh"
 help = "Reinstall the Playwright browsers (OS-aware)"

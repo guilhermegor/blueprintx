@@ -428,6 +428,8 @@ lib_minimal_copy_github_assets() {
 lib_minimal_copy_gate_tests() {
     local project_path="$1"
 
+    cp "$COMMON_TEMPLATE_ROOT/tests/unit/test_poe_network_folder.py" \
+        "$project_path/tests/unit/test_poe_network_folder.py"
     cp "$COMMON_TEMPLATE_ROOT/tests/unit/test_layer_imports_gate.py" \
         "$project_path/tests/unit/test_layer_imports_gate.py"
     cp "$COMMON_TEMPLATE_ROOT/tests/unit/test_docs_language_gate.py" \
