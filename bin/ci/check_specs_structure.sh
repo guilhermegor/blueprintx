@@ -73,6 +73,7 @@ check_tasks_markers() {
             while (depth && col < content[depth]) depth--
             if (col >= (depth ? content[depth] : 0) + 4) next
             text = substr($0, col + 1); item = 0; para = 0
+            sub(/ +$/, "", text)
             while (match(text, /^([-*+]|[0-9]+[.)]) +/)) {
                 if (RLENGTH - index(text, " ") >= 4) { content[++depth] = col + index(text, " "); next }
                 col += RLENGTH; content[++depth] = col; item = 1

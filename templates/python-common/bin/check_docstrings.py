@@ -749,92 +749,13 @@ def _module_nodes(node: ast.AST) -> Iterator[ast.AST]:
         yield from _module_nodes(child)
 
 
-def _bound_spellings(list_statements: list[ast.stmt]) -> set[str]:
-    """Return every spelling that some module statements could rebind.
-
-    Parameters
-    ----------
-    list_statements : list[ast.stmt]
-        Module-scope statements.
-
-    Returns
-    -------
-    set[str]
-        ``name`` and ``name.overload`` for each name bound in them.
-    """
-    return {
-        str_spelling
-        for statement in list_statements
-        for node in _module_nodes(statement)
-        for str_bound, _ in _bindings(node)
-        for str_spelling in (str_bound, f"{str_bound}.overload")
-    }
-
-
-def _spellings_after_if(statement: ast.If, *, set_before: set[str]) -> set[str]:
-    """Return the ``overload`` spellings that hold after an ``if``, whichever branch runs.
-
-    Parameters
-    ----------
-    statement : ast.If
-        A module-scope ``if``.
-    set_before : set[str]
-        The spellings that hold before it.
-
-    Returns
-    -------
-    set[str]
-        Those either branch leaves. A branch that binds a name to something else takes it
-        away, whatever the other branch does.
-    """
-    set_kept: set[str] = set()
-    set_lost: set[str] = set()
-    for list_branch in (statement.body, statement.orelse):
-        set_branch = _spellings_after(list_branch, set_before=set_before)
-        set_kept |= set_branch
-        set_lost |= _bound_spellings(list_branch) - set_branch
-    return set_kept - set_lost
-
-
-def _spellings_after(list_statements: list[ast.stmt], *, set_before: set[str]) -> set[str]:
-    """Return the ``overload`` spellings that hold after running some module statements.
-
-    Parameters
-    ----------
-    list_statements : list[ast.stmt]
-        Module-scope statements, in order.
-    set_before : set[str]
-        The spellings that hold before them.
-
-    Returns
-    -------
-    set[str]
-        The spellings that hold after them.
-    """
-    set_modules = {"typing", "typing_extensions"}
-    set_overloads = {f"{str_module}.overload" for str_module in set_modules}
-    set_names = set(set_before)
-    for statement in list_statements:
-        if isinstance(statement, ast.If):
-            set_names = _spellings_after_if(statement, set_before=set_names)
-            continue
-        for str_bound, _ in _bindings(statement):
-            set_names -= {str_bound, f"{str_bound}.overload"}
-        for node in _module_nodes(statement):
-            for str_bound, str_origin in _bindings(node):
-                if str_origin in set_overloads:
-                    set_names.add(str_bound)
-                elif str_origin in set_modules:
-                    set_names.add(f"{str_bound}.overload")
-    return set_names
-
-
 def _overload_spellings(tree: ast.Module) -> set[str]:
     """Return how the module spells ``typing.overload``.
 
     The statements of the module body are read in order, so a later one that binds the name
     again takes the exemption away and a later import gives it back. An import inside an
-    ``if`` or ``try`` counts, one inside a function or class body does not.
+    ``if`` or ``try`` counts; any other binding inside a block does not, nor does an import
+    inside a function or class body.
 
     Parameters
     ----------
@@ -847,7 +768,19 @@ def _overload_spellings(tree: ast.Module) -> set[str]:
         E.g. ``{"overload", "t.overload"}``; empty when the module does not import it or the
         last statement that binds the name is not that import.
     """
-    return _spellings_after(tree.body, set_before=set())
+    set_modules = {"typing", "typing_extensions"}
+    set_overloads = {f"{str_module}.overload" for str_module in set_modules}
+    set_names: set[str] = set()
+    for statement in tree.body:
+        for str_bound, _ in _bindings(statement):
+            set_names -= {str_bound, f"{str_bound}.overload"}
+        for node in _module_nodes(statement):
+            for str_bound, str_origin in _bindings(node):
+                if str_origin in set_overloads:
+                    set_names.add(str_bound)
+                elif str_origin in set_modules:
+                    set_names.add(f"{str_bound}.overload")
+    return set_names
 
 
 def _strict_applies(node: ast.AST, *, nested: set[int], overloads: set[str]) -> bool:

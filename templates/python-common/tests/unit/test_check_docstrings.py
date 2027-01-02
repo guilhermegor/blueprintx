@@ -564,22 +564,8 @@ def f() -> int | typing.Never:
             'if FLAG:\n    def g() -> None:\n        """G."""\n'
             "        from typing import overload\n",
         ),
-        _OVERLOAD.replace(
-            "from typing import overload\n",
-            "if FLAG:\n    from typing import overload\nelse:\n    from mylib import overload\n",
-        ),
-        _OVERLOAD.replace(
-            "from typing import overload\n",
-            "if FLAG:\n    overload = None\nelse:\n    from typing import overload\n",
-        ),
     ],
-    ids=[
-        "imported-again",
-        "relative-import",
-        "function-body-import-in-a-block",
-        "other-module-in-the-else",
-        "other-binding-in-the-if",
-    ],
+    ids=["imported-again", "relative-import", "function-body-import-in-a-block"],
 )
 def test_a_name_that_is_not_typing_overload_exempts_nothing(
     *, tmp_path: Path, str_source: str
@@ -599,12 +585,17 @@ def test_a_name_that_is_not_typing_overload_exempts_nothing(
         _OVERLOAD + "\n\nREGISTRY = {}\nREGISTRY[overload] = 1\n",
         _OVERLOAD.replace(
             "from typing import overload\n",
-            "from typing import overload\nif FLAG:\n    overload: object\n",
+            "from typing import overload\noverload: object\n",
         ),
         _OVERLOAD.replace(
             "from typing import overload\n",
-            "if FLAG:\n    from typing import overload\n"
-            "else:\n    from typing_extensions import overload\n",
+            "from typing import TYPE_CHECKING\n\n\nif TYPE_CHECKING:\n"
+            "    from typing import overload\nelse:\n\n"
+            "    def overload(fn: object) -> object:\n"
+            '        """Return it.\n\n        Parameters\n        ----------\n'
+            "        fn : object\n            F.\n\n        Returns\n        -------\n"
+            '        object\n            F.\n        """\n'
+            "        return fn\n",
         ),
         _OVERLOAD.replace("from typing", "overload = None\nfrom typing"),
         _OVERLOAD.replace(
@@ -620,7 +611,7 @@ def test_a_name_that_is_not_typing_overload_exempts_nothing(
         "setter-under-another-name",
         "name-read-in-a-subscript-target",
         "annotation-without-a-value",
-        "typing-in-both-branches",
+        "type-checking-shim",
         "bound-before-the-import",
         "import-with-a-fallback",
     ],

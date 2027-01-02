@@ -261,7 +261,7 @@ test_a_list_owned_fence_ends_with_its_item() {
 
 test_bare_bullets_and_lazy_lines_keep_the_list_depth() {
     local str_root str_line
-    for str_line in '-\n    - [?] a' '- a\n\n  -\n      - [?] a' '- [ ] a\nlazy\n    - [?] a'; do
+    for str_line in '-\n    - [?] a' '-    \n    - [?] a' '- a\n\n  -\n      - [?] a' '- [ ] a\nlazy\n    - [?] a'; do
         str_root="$(make_tree)"
         feature "$str_root" "one-thing" design.md
         printf '%b\n' "$str_line" >"$str_root/.specs/features/one-thing/tasks.md"
@@ -269,7 +269,7 @@ test_bare_bullets_and_lazy_lines_keep_the_list_depth() {
     done
     for str_line in '-\n\n    - [?] code' '- [ ] a\n\ntext\n\n    - [?] code' \
         '- [ ] a\n# heading\n    - [?] code' '- [ ] a\n<hr>\n\n    - [?] code' \
-        '- a\n  -\n      - [?] code' '- [x]: /url\ntext\n    - [?] code'; do
+        '- a\n  -\n      - [?] code' '- [x]: /url\ntext\n    - [?] code' '- \n\n    - [?] code'; do
         str_root="$(make_tree)"
         feature "$str_root" "one-thing" design.md
         printf '%b\n' "$str_line" >"$str_root/.specs/features/one-thing/tasks.md"
